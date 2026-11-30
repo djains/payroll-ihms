@@ -15,7 +15,7 @@ workflows:
         script: |
           cd ios
           pod install
-      - name: Build iOS Simulator App for Appetize
+      - name: Build iOS Simulator App (.zip for Appetize)
         script: |
           cd ios
           xcodebuild build \
@@ -27,22 +27,48 @@ workflows:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
-          
-          # Locate the actual compiled IH.app
+
           APP_PATH=$(find derived_data -name "IH.app" -type d | head -n 1)
-          echo "Found compiled app at: $APP_PATH"
-          
-          if [ -z "$APP_PATH" ]; then
-            echo "Error: IH.app was not found!"
+          echo "Found simulator app at: $APP_PATH"
+
+          if [ -z "$APP_PATH" ] || [ ! -f "$APP_PATH/Info.plist" ]; then
+            echo "Error: Simulator IH.app or Info.plist was not found!"
             exit 1
           fi
-          
+
           APP_DIR=$(dirname "$APP_PATH")
           cd "$APP_DIR"
           zip -r -X "$CM_BUILD_DIR/NG_Global_Appetize.zip" IH.app
           ls -lh "$CM_BUILD_DIR/NG_Global_Appetize.zip"
+      - name: Build iOS Device App (.ipa with Info.plist)
+        script: |
+          cd ios
+          xcodebuild build \
+            -workspace IH.xcworkspace \
+            -scheme IH \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath derived_data_device \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+          DEVICE_APP_PATH=$(find derived_data_device -name "IH.app" -type d | head -n 1)
+          echo "Found device app at: $DEVICE_APP_PATH"
+
+          if [ -z "$DEVICE_APP_PATH" ] || [ ! -f "$DEVICE_APP_PATH/Info.plist" ]; then
+            echo "Error: Device IH.app or Info.plist was not found!"
+            exit 1
+          fi
+
+          rm -rf ipa_build && mkdir -p ipa_build/Payload
+          cp -R "$DEVICE_APP_PATH" ipa_build/Payload/IH.app
+          cd ipa_build
+          zip -r -X "$CM_BUILD_DIR/NG_Global.ipa" Payload
+          ls -lh "$CM_BUILD_DIR/NG_Global.ipa"
     artifacts:
       - "*.zip"
+      - "*.ipa"
     publishing:
       email:
         recipients:
