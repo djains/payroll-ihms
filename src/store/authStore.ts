@@ -420,6 +420,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
       if (apiRes.success && apiRes.data) {
         const u = apiRes.data;
+        const cookieFromPayload = (u as any).session_cookie || ((u as any).sessionid ? `sessionid=${(u as any).sessionid}` : null);
+        if (cookieFromPayload) {
+          apiClient.setSessionCookie(cookieFromPayload);
+        }
         
         // Dynamic Role resolution directly from backend
         const cleanUserLower = (u.username || '').toLowerCase();

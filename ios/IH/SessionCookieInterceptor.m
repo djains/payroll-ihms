@@ -91,26 +91,6 @@ static NSString *IHMSBuildCookieHeader(NSString *existingCookie) {
     }
   }
 
-  if (sessionId.length == 0) {
-    for (NSHTTPCookie *cookie in [NSHTTPCookieStorage sharedHTTPCookieStorage].cookies) {
-      if ([cookie.name isEqualToString:@"sessionid"] && cookie.value.length > 0) {
-        sessionId = cookie.value;
-        IHMSStoreSessionId(sessionId);
-        break;
-      }
-    }
-  }
-
-  if (csrfToken.length == 0) {
-    for (NSHTTPCookie *cookie in [NSHTTPCookieStorage sharedHTTPCookieStorage].cookies) {
-      if ([cookie.name isEqualToString:@"csrftoken"] && cookie.value.length > 0) {
-        csrfToken = cookie.value;
-        IHMSStoreCsrfToken(csrfToken);
-        break;
-      }
-    }
-  }
-
   NSMutableArray<NSString *> *parts = [NSMutableArray array];
   if (existingCookie.length > 0) {
     [parts addObject:existingCookie];
@@ -125,9 +105,16 @@ static NSString *IHMSBuildCookieHeader(NSString *existingCookie) {
   return parts.count > 0 ? [parts componentsJoinedByString:@"; "] : nil;
 }
 
+/**
+ * Protocol dedicated exclusively to intercepting POST /api/auth/login/.
+ * Extracts Set-Cookie unstripped at the protocol level, and appends `session_cookie`
+ * and `sessionid` into the JSON payload returned to React Native JavaScript.
+ */
 @interface IHMSCookieProtocol : NSURLProtocol <NSURLSessionDataDelegate>
 @property (nonatomic, strong) NSURLSession *internalSession;
 @property (nonatomic, strong) NSURLSessionDataTask *dataTask;
+@property (nonatomic, strong) NSURLResponse *receivedResponse;
+@property (nonatomic, strong) NSMutableData *receivedData;
 @end
 
 @implementation IHMSCookieProtocol
@@ -136,11 +123,10 @@ static NSString *IHMSBuildCookieHeader(NSString *existingCookie) {
   if ([NSURLProtocol propertyForKey:kIHMSHandledKey inRequest:request] != nil) {
     return NO;
   }
-  NSString *host = request.URL.host.lowercaseString;
-  if (host.length == 0) {
-    return NO;
-  }
-  return [host containsString:@"coreal.in"];
+  NSString *path = request.URL.path.lowercaseString;
+  // Intercept ONLY the login endpoint so we capture the true authenticated session,
+  // preventing any 403 or anonymous responses from overwriting the session.
+  return [path containsString:@"/api/auth/login"];
 }
 
 + (NSURLRequest *)canonicalRequestForRequest:(NSURLRequest *)request {
@@ -151,16 +137,12 @@ static NSString *IHMSBuildCookieHeader(NSString *existingCookie) {
   NSMutableURLRequest *mutableRequest = [self.request mutableCopy];
   [NSURLProtocol setProperty:@YES forKey:kIHMSHandledKey inRequest:mutableRequest];
 
-  NSString *existingCookie = [mutableRequest valueForHTTPHeaderField:@"Cookie"];
-  NSString *combinedCookie = IHMSBuildCookieHeader(existingCookie);
-  if (combinedCookie.length > 0) {
-    [mutableRequest setValue:combinedCookie forHTTPHeaderField:@"Cookie"];
-  }
+  self.receivedData = [NSMutableData new];
 
   NSURLSessionConfiguration *config = [NSURLSessionConfiguration ephemeralSessionConfiguration];
-  config.HTTPShouldSetCookies = NO;
-  config.URLCache = nil;
-  config.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+  config.HTTPShouldSetCookies = YES;
+  config.HTTPCookieAcceptPolicy = NSHTTPCookieAcceptPolicyAlways;
+  config.HTTPCookieStorage = [NSHTTPCookieStorage sharedHTTPCookieStorage];
 
   self.internalSession = [NSURLSession sessionWithConfiguration:config delegate:self delegateQueue:nil];
   self.dataTask = [self.internalSession dataTaskWithRequest:mutableRequest];
@@ -180,11 +162,39 @@ static NSString *IHMSBuildCookieHeader(NSString *existingCookie) {
           dataTask:(NSURLSessionDataTask *)dataTask
 didReceiveResponse:(NSURLResponse *)response
  completionHandler:(void (^)(NSURLSessionResponseDisposition))completionHandler {
-  if ([response isKindOfClass:[NSHTTPURLResponse class]]) {
-    NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
+  self.receivedResponse = response;
+  completionHandler(NSURLSessionResponseAllow);
+}
+
+- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)dataTask didReceiveData:(NSData *)data {
+  if (data) {
+    [self.receivedData appendData:data];
+  }
+}
+
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
+  if (error) {
+    if (self.receivedResponse) {
+      [self.client URLProtocol:self didReceiveResponse:self.receivedResponse cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+    }
+    if (self.receivedData.length > 0) {
+      [self.client URLProtocol:self didLoadData:self.receivedData];
+    }
+    [self.client URLProtocol:self didFailWithError:error];
+    [self.internalSession finishTasksAndInvalidate];
+    self.internalSession = nil;
+    return;
+  }
+
+  NSData *finalData = self.receivedData;
+
+  if ([self.receivedResponse isKindOfClass:[NSHTTPURLResponse class]]) {
+    NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)self.receivedResponse;
     NSDictionary *headers = httpResponse.allHeaderFields;
 
-    // Extract Set-Cookie directly from raw HTTP headers (unstripped at NSURLProtocol layer)
+    NSString *capturedSessionId = nil;
+    NSString *capturedCsrfToken = nil;
+
     for (id rawKey in headers) {
       if (![rawKey isKindOfClass:[NSString class]]) continue;
       NSString *key = (NSString *)rawKey;
@@ -192,59 +202,65 @@ didReceiveResponse:(NSURLResponse *)response
         NSString *setCookieVal = [NSString stringWithFormat:@"%@", headers[rawKey]];
         NSString *sid = IHMSExtractCookieValue(setCookieVal, @"sessionid");
         if (sid.length > 0) {
-          IHMSStoreSessionId(sid);
-          NSLog(@"[IHMSCookieProtocol] Captured sessionid from response (%@)", response.URL.path);
+          capturedSessionId = sid;
         }
         NSString *csrf = IHMSExtractCookieValue(setCookieVal, @"csrftoken");
         if (csrf.length > 0) {
-          IHMSStoreCsrfToken(csrf);
-        }
-
-        // Also sync to shared HTTPCookieStorage for WebViews / other consumers
-        if (response.URL) {
-          NSArray<NSHTTPCookie *> *parsedCookies = [NSHTTPCookie cookiesWithResponseHeaderFields:@{@"Set-Cookie": setCookieVal} forURL:response.URL];
-          for (NSHTTPCookie *cookie in parsedCookies) {
-            [[NSHTTPCookieStorage sharedHTTPCookieStorage] setCookie:cookie];
-          }
+          capturedCsrfToken = csrf;
         }
       }
     }
 
-    if ([response.URL.path containsString:@"/api/auth/logout"]) {
-      IHMSStoreSessionId(nil);
-      NSLog(@"[IHMSCookieProtocol] Cleared sessionid on logout");
+    if (httpResponse.statusCode == 200 && capturedSessionId.length > 0) {
+      IHMSStoreSessionId(capturedSessionId);
+      if (capturedCsrfToken.length > 0) {
+        IHMSStoreCsrfToken(capturedCsrfToken);
+      }
+      NSLog(@"[IHMSCookieProtocol] Captured and stored login sessionid: %@", [capturedSessionId substringToIndex:MIN(8, (NSUInteger)capturedSessionId.length)]);
+
+      // Add NSHTTPCookie instances without cross-site / SameSite restrictions
+      NSDictionary *cookieProps = @{
+        NSHTTPCookieName: @"sessionid",
+        NSHTTPCookieValue: capturedSessionId,
+        NSHTTPCookieDomain: @"payroll.coreal.in",
+        NSHTTPCookiePath: @"/",
+        NSHTTPCookieExpires: [NSDate dateWithTimeIntervalSinceNow:86400 * 30]
+      };
+      NSHTTPCookie *cookie = [NSHTTPCookie cookieWithProperties:cookieProps];
+      if (cookie) {
+        [[NSHTTPCookieStorage sharedHTTPCookieStorage] setCookie:cookie];
+      }
+
+      // Inject session_cookie and sessionid directly into the JSON response body
+      // so React Native JavaScript client receives it cleanly in response.json()
+      if (self.receivedData.length > 0) {
+        NSError *jsonErr = nil;
+        id jsonObj = [NSJSONSerialization JSONObjectWithData:self.receivedData options:NSJSONReadingMutableContainers error:&jsonErr];
+        if (!jsonErr && [jsonObj isKindOfClass:[NSMutableDictionary class]]) {
+          NSMutableDictionary *dict = (NSMutableDictionary *)jsonObj;
+          dict[@"session_cookie"] = [NSString stringWithFormat:@"sessionid=%@", capturedSessionId];
+          dict[@"sessionid"] = capturedSessionId;
+          if (capturedCsrfToken.length > 0) {
+            dict[@"csrf_token"] = capturedCsrfToken;
+          }
+          NSData *modifiedData = [NSJSONSerialization dataWithJSONObject:dict options:0 error:nil];
+          if (modifiedData) {
+            finalData = modifiedData;
+            NSLog(@"[IHMSCookieProtocol] Injected session_cookie into login response JSON.");
+          }
+        }
+      }
     }
   }
 
-  [self.client URLProtocol:self didReceiveResponse:response cacheStoragePolicy:NSURLCacheStorageNotAllowed];
-  completionHandler(NSURLSessionResponseAllow);
-}
-
-- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)dataTask didReceiveData:(NSData *)data {
-  [self.client URLProtocol:self didLoadData:data];
-}
-
-- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
-  if (error) {
-    [self.client URLProtocol:self didFailWithError:error];
-  } else {
-    [self.client URLProtocolDidFinishLoading:self];
+  [self.client URLProtocol:self didReceiveResponse:self.receivedResponse cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+  if (finalData.length > 0) {
+    [self.client URLProtocol:self didLoadData:finalData];
   }
+  [self.client URLProtocolDidFinishLoading:self];
+
   [self.internalSession finishTasksAndInvalidate];
   self.internalSession = nil;
-}
-
-- (void)URLSession:(NSURLSession *)session
-                          task:(NSURLSessionTask *)task
-    willPerformHTTPRedirection:(NSHTTPURLResponse *)response
-                    newRequest:(NSURLRequest *)request
-             completionHandler:(void (^)(NSURLRequest * _Nullable))completionHandler {
-  NSMutableURLRequest *redirectRequest = [request mutableCopy];
-  NSString *combinedCookie = IHMSBuildCookieHeader([redirectRequest valueForHTTPHeaderField:@"Cookie"]);
-  if (combinedCookie.length > 0) {
-    [redirectRequest setValue:combinedCookie forHTTPHeaderField:@"Cookie"];
-  }
-  completionHandler(redirectRequest);
 }
 
 @end
@@ -272,7 +288,8 @@ didReceiveResponse:(NSURLResponse *)response
     return config;
   });
 
-  // 2. Also register HTTP request interceptor as a secondary belt-and-suspenders guard
+  // 2. Register HTTP request interceptor so all React Native requests to coreal.in
+  // always carry the Cookie: sessionid=... header even if JavaScript hasn't attached it
   RCTSetCustomHTTPRequestInterceptor(^NSURLRequest * _Nullable(NSURLRequest *request) {
     NSString *host = request.URL.host.lowercaseString;
     if (![host containsString:@"coreal.in"]) {
