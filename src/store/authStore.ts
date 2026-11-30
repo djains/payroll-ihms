@@ -1,4 +1,4 @@
-import { NativeModules, Platform } from 'react-native';
+import { NativeModules, Platform, Settings } from 'react-native';
 import { create } from './createStore';
 import { User, RoleCode } from '../types/models';
 import { showToast } from './toastStore';
@@ -46,6 +46,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const newUser = { ...user, ...updates };
       set({ currentUser: newUser });
       // Persist to hardware keychain so updates like avatarUrl are never lost across restarts
+      if (Platform.OS === 'ios') {
+        try {
+          const raw = Settings.get('ihms_auth_session') as string | undefined;
+          if (raw && typeof raw === 'string' && raw.startsWith('{')) {
+            const data = JSON.parse(raw);
+            data.user = newUser;
+            Settings.set({ ihms_auth_session: JSON.stringify(data) });
+          }
+        } catch {}
+      }
       Keychain.getGenericPassword()
         .then((credentials) => {
           if (credentials && credentials.password) {
@@ -77,6 +87,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         console.warn('[authStore] Keychain access on simulator/device:', kcErr);
       }
 
+      // Fallback 1: Persistent iOS Settings (NSUserDefaults) which does not require keychain entitlements
+      if (!sessionData && Platform.OS === 'ios') {
+        try {
+          const raw = Settings.get('ihms_auth_session') as string | undefined;
+          if (raw && typeof raw === 'string' && raw.startsWith('{')) {
+            sessionData = JSON.parse(raw);
+          }
+        } catch {}
+      }
+
+      // Fallback 2: In-memory cache
       if (!sessionData && memorySessionCache) {
         sessionData = memorySessionCache;
       }
@@ -720,6 +741,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           csrfToken: apiClient.getCsrfToken(),
         };
         memorySessionCache = sessionPayload;
+        if (Platform.OS === 'ios') {
+          try {
+            Settings.set({ ihms_auth_session: JSON.stringify(sessionPayload) });
+          } catch {}
+        }
         Keychain.setGenericPassword('ihms_auth_session', JSON.stringify(sessionPayload)).catch((e) => {
           console.warn('[authStore] Keychain save warning:', e);
         });
@@ -761,8 +787,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // Notify live backend
     authApi.logout().catch(() => { });
 
-    // Clear hardware credentials
+    // Clear hardware credentials & persistent iOS settings
     Keychain.resetGenericPassword().catch(() => { });
+    if (Platform.OS === 'ios') {
+      try {
+        Settings.set({ ihms_auth_session: '', ihms_sessionid: '' });
+      } catch {}
+    }
     apiClient.setSessionCookie('');
 
     // Clear notifications so next login starts completely clean
