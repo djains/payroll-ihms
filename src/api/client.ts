@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+import CookieManager from '@react-native-cookies/cookies';
 import { apiConfig, API_ENDPOINTS } from './config';
 
 export interface ApiResponse<T = any> {
@@ -49,6 +51,17 @@ class ApiClient {
 
   public setSessionCookie(cookie: string) {
     this.sessionCookie = cookie;
+    try {
+      const match = cookie.match(/sessionid=([^;]+)/);
+      if (match) {
+        CookieManager.set(apiConfig.getBaseUrl(), {
+          name: 'sessionid',
+          value: match[1],
+          path: '/',
+          domain: 'payroll.coreal.in',
+        }).catch(() => {});
+      }
+    } catch {}
   }
 
   public getSessionCookie(): string | null {
@@ -129,6 +142,21 @@ class ApiClient {
       await this.ensureCsrfToken();
     }
 
+    // Ensure sessionCookie is populated from native iOS/Android cookie jar if not yet set in JS
+    if (!this.sessionCookie) {
+      try {
+        const cookies = await CookieManager.get(apiConfig.getBaseUrl());
+        if (cookies && cookies['sessionid']?.value) {
+          this.sessionCookie = `sessionid=${cookies['sessionid'].value}`;
+        } else if (Platform.OS === 'ios') {
+          const allCookies = await CookieManager.getAll();
+          if (allCookies && allCookies['sessionid']?.value) {
+            this.sessionCookie = `sessionid=${allCookies['sessionid'].value}`;
+          }
+        }
+      } catch {}
+    }
+
     const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const defaultHeaders = this.buildHeaders(isFormData);
     const headers = { ...defaultHeaders, ...(options.headers as Record<string, string>) };
@@ -158,6 +186,24 @@ class ApiClient {
             this.sessionCookie = `sessionid=${match[1]}`;
           }
         }
+      }
+
+      // On iOS WebKit/NSURLSession, Set-Cookie is hidden from JS response.headers.
+      // Query native CookieManager directly after login or auth endpoints:
+      if (!this.sessionCookie) {
+        try {
+          const cookies = await CookieManager.get(apiConfig.getBaseUrl());
+          if (cookies && cookies['sessionid']?.value) {
+            this.sessionCookie = `sessionid=${cookies['sessionid'].value}`;
+            console.log('[ApiClient] Synchronized sessionid from native CookieManager:', this.sessionCookie);
+          } else if (Platform.OS === 'ios') {
+            const allCookies = await CookieManager.getAll();
+            if (allCookies && allCookies['sessionid']?.value) {
+              this.sessionCookie = `sessionid=${allCookies['sessionid'].value}`;
+              console.log('[ApiClient] Synchronized sessionid from native CookieManager getAll:', this.sessionCookie);
+            }
+          }
+        } catch {}
       }
 
       const contentType = response.headers.get('content-type') || '';

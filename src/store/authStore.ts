@@ -31,6 +31,8 @@ export interface AuthState {
 }
 
 
+let memorySessionCache: any = null;
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   currentUser: null,
   isAuthenticated: false,
@@ -61,35 +63,44 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   restoreSession: async () => {
     set({ isRestoring: true });
     try {
-      const credentials = await Keychain.getGenericPassword();
-      if (credentials && credentials.password) {
-        let sessionData: any = null;
-        try {
-          sessionData = JSON.parse(credentials.password);
-        } catch {
-          sessionData = null;
+      let sessionData: any = null;
+      try {
+        const credentials = await Keychain.getGenericPassword();
+        if (credentials && credentials.password) {
+          try {
+            sessionData = JSON.parse(credentials.password);
+          } catch {
+            sessionData = null;
+          }
+        }
+      } catch (kcErr) {
+        console.warn('[authStore] Keychain access on simulator/device:', kcErr);
+      }
+
+      if (!sessionData && memorySessionCache) {
+        sessionData = memorySessionCache;
+      }
+
+      if (sessionData && sessionData.user) {
+        if (sessionData.sessionCookie) {
+          apiClient.setSessionCookie(sessionData.sessionCookie);
+        }
+        if (sessionData.csrfToken) {
+          apiClient.setCsrfToken(sessionData.csrfToken);
         }
 
-        if (sessionData && sessionData.user) {
-          if (sessionData.sessionCookie) {
-            apiClient.setSessionCookie(sessionData.sessionCookie);
+        if (sessionData.user) {
+          if (!sessionData.user.name) {
+            sessionData.user.name = sessionData.user.username;
           }
-          if (sessionData.csrfToken) {
-            apiClient.setCsrfToken(sessionData.csrfToken);
-          }
+        }
 
-          if (sessionData.user) {
-            if (!sessionData.user.name) {
-              sessionData.user.name = sessionData.user.username;
-            }
-          }
-
-          set({
-            currentUser: sessionData.user,
-            token: sessionData.token || credentials.username,
-            isAuthenticated: true,
-            isRestoring: false,
-          });
+        set({
+          currentUser: sessionData.user,
+          token: sessionData.token || 'session_token',
+          isAuthenticated: true,
+          isRestoring: false,
+        });
 
           // In background, refresh permissions & profile from live MySQL
           authApi.getMe().then(async (meRes) => {
@@ -362,8 +373,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
           return true;
         }
-      }
-    } catch (err) {
+      } catch (err) {
       console.warn('[authStore] Failed to restore session:', err);
     } finally {
       set({ isRestoring: false });
@@ -709,7 +719,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           sessionCookie: apiClient.getSessionCookie(),
           csrfToken: apiClient.getCsrfToken(),
         };
-        Keychain.setGenericPassword('ihms_auth_session', JSON.stringify(sessionPayload)).catch(() => { });
+        memorySessionCache = sessionPayload;
+        Keychain.setGenericPassword('ihms_auth_session', JSON.stringify(sessionPayload)).catch((e) => {
+          console.warn('[authStore] Keychain save warning:', e);
+        });
         showToast({
           type: 'success',
           title: 'Sign In Successful',
