@@ -40,7 +40,7 @@ workflows:
           cd "$APP_DIR"
           zip -r -X "$CM_BUILD_DIR/NG_Global_Appetize.zip" IH.app
           ls -lh "$CM_BUILD_DIR/NG_Global_Appetize.zip"
-      - name: Build iOS Device App (.ipa with Info.plist)
+      - name: Build iOS Device App (.ipa with Info.plist, stripped ~20MB)
         script: |
           cd ios
           xcodebuild build \
@@ -51,7 +51,12 @@ workflows:
             -derivedDataPath derived_data_device \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            CODE_SIGN_IDENTITY="" \
+            DEPLOYMENT_POSTPROCESSING=YES \
+            STRIP_INSTALLED_PRODUCT=YES \
+            STRIP_STYLE=non-global \
+            DEAD_CODE_STRIPPING=YES \
+            GCC_GENERATE_DEBUGGING_SYMBOLS=NO
 
           DEVICE_APP_PATH=$(find derived_data_device -name "IH.app" -type d | head -n 1)
           echo "Found device app at: $DEVICE_APP_PATH"
@@ -63,8 +68,10 @@ workflows:
 
           rm -rf ipa_build && mkdir -p ipa_build/Payload
           cp -R "$DEVICE_APP_PATH" ipa_build/Payload/IH.app
+          strip -x ipa_build/Payload/IH.app/IH || true
+          find ipa_build/Payload/IH.app -name "*.dSYM" -exec rm -rf {} + || true
           cd ipa_build
-          zip -r -X "$CM_BUILD_DIR/NG_Global.ipa" Payload
+          zip -r -X -9 "$CM_BUILD_DIR/NG_Global.ipa" Payload
           ls -lh "$CM_BUILD_DIR/NG_Global.ipa"
     artifacts:
       - "*.zip"

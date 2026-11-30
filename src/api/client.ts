@@ -186,13 +186,14 @@ class ApiClient {
 
     const url = apiConfig.getEndpoint(path);
     const method = (options.method || 'GET').toUpperCase();
-    console.log(`[API CALL] ${method} ${path}`);
+    const hasCookieHeader = Boolean(headers['Cookie'] && headers['Cookie'].includes('sessionid='));
+    console.log(`[API CALL] ${method} ${path} | hasCookie=${hasCookieHeader} | cookieLen=${headers['Cookie']?.length || 0}`);
 
     try {
       const response = await fetch(url, {
         ...options,
         headers,
-        credentials: 'include',
+        credentials: Platform.OS === 'ios' && hasCookieHeader ? 'omit' : 'include',
       });
 
       const rawCookie = response.headers.get('set-cookie') || response.headers.get('Set-Cookie');
