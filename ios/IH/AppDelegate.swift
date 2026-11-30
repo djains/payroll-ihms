@@ -6,6 +6,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
-    true
+    // Ensure iOS HTTPCookieStorage accepts and persists all session cookies from Django backend
+    HTTPCookieStorage.shared.cookieAcceptPolicy = .always
+    return true
   }
 }
+

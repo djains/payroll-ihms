@@ -144,11 +144,19 @@ class ApiClient {
         credentials: 'include',
       });
 
-      const rawCookie = response.headers.get('set-cookie');
+      const rawCookie = response.headers.get('set-cookie') || response.headers.get('Set-Cookie');
       if (rawCookie) {
         const match = rawCookie.match(/sessionid=([^;]+)/);
         if (match) {
           this.sessionCookie = `sessionid=${match[1]}`;
+        }
+      } else if (!this.sessionCookie && (response.headers as any).map) {
+        const mapCookie = (response.headers as any).map['set-cookie'] || (response.headers as any).map['Set-Cookie'];
+        if (typeof mapCookie === 'string') {
+          const match = mapCookie.match(/sessionid=([^;]+)/);
+          if (match) {
+            this.sessionCookie = `sessionid=${match[1]}`;
+          }
         }
       }
 
@@ -166,21 +174,13 @@ class ApiClient {
       console.log(`[API RESPONSE] ${method} ${path} (${response.status}):`, data);
 
       if (!response.ok) {
-        // ONLY auto-logout on 401 Unauthorized (authentic session expired / unauthenticated).
-        // Standard 403 Forbidden means logged in, but specific permission level denied (DO NOT logout).
-        // Only trigger logout on 403 if response explicitly indicates session invalidation/missing cookie.
-        const isSessionExpired =
-          response.status === 401 ||
-          (response.status === 403 &&
-            data &&
-            typeof data === 'object' &&
-            (data.detail?.includes('authentication credentials') ||
-              data.detail?.includes('Session') ||
-              data.error?.includes('session expired')));
+        // ONLY auto-logout on explicit 401 Unauthorized (session expired / revoked).
+        // 403 Forbidden means access restricted or endpoint requires specific permission (NEVER auto-logout).
+        const isSessionExpired = response.status === 401;
 
         if (isSessionExpired) {
           if (this.onUnauthorizedCallback && !path.includes('/api/auth/login')) {
-            console.warn(`[ApiClient] Authentic session expired (status ${response.status}). Triggering auto-logout.`);
+            console.warn(`[ApiClient] Authentic session expired (status 401). Triggering auto-logout.`);
             this.onUnauthorizedCallback();
           }
         }
