@@ -31,11 +31,15 @@
 	  <!-- Do not change NSAllowsArbitraryLoads to true, or you will risk app rejection! -->
 		<key>NSAllowsArbitraryLoads</key>
 		<false/>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>NG Global requires location access for geofenced attendance punches.</string>
+	<string>NG Global requires location access for geofenced attendance punches and site coordinates.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>NG Global requires location access for geofenced attendance punches and site coordinates.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>NG Global requires camera access to take attendance selfie photos.</string>
 	<key>RCTNewArchEnabled</key>

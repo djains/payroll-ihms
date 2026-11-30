@@ -1525,7 +1525,7 @@ export const GeofencePunchScreen: React.FC = () => {
           <WebViewComponent
             ref={compactWebViewRef}
             originWhitelist={['*']}
-            source={{ html: buildMapHtml(false), baseUrl: 'https://localhost' }}
+            source={{ html: buildMapHtml(false), baseUrl: 'https://unpkg.com' }}
             style={styles.mapWebView}
             javaScriptEnabled={true}
             domStorageEnabled={true}
@@ -1957,7 +1957,7 @@ export const GeofencePunchScreen: React.FC = () => {
             <WebViewComponent
               ref={modalWebViewRef}
               originWhitelist={['*']}
-              source={{ html: buildMapHtml(true), baseUrl: 'https://localhost' }}
+              source={{ html: buildMapHtml(true), baseUrl: 'https://unpkg.com' }}
               style={styles.mapWebView}
               javaScriptEnabled={true}
               domStorageEnabled={true}

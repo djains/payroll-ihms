@@ -517,7 +517,26 @@ export const SiteUnitsScreen: React.FC = () => {
     setMapInitialCenter({ lat: startLat, lon: startLon });
     setMapTempLat(startLat.toFixed(6));
     setMapTempLon(startLon.toFixed(6));
-    setMapPickerVisible(true);
+
+    if (target === 'edit') {
+      // On iOS, presenting a modal while another modal is visible fails or freezes.
+      // Temporarily hide Edit GPS modal before showing Map Picker.
+      setEditGpsModalVisible(false);
+      setTimeout(() => {
+        setMapPickerVisible(true);
+      }, 250);
+    } else {
+      setMapPickerVisible(true);
+    }
+  };
+
+  const closeMapPicker = () => {
+    setMapPickerVisible(false);
+    if (mapPickerTarget === 'edit') {
+      setTimeout(() => {
+        setEditGpsModalVisible(true);
+      }, 250);
+    }
   };
 
   const onMapPickerMessage = (event: any) => {
@@ -545,11 +564,15 @@ export const SiteUnitsScreen: React.FC = () => {
       setLat(mapTempLat);
       setLon(mapTempLon);
       setErrors((prev) => ({ ...prev, lat: '', lon: '' }));
+      setMapPickerVisible(false);
     } else {
       setEditLat(mapTempLat);
       setEditLon(mapTempLon);
+      setMapPickerVisible(false);
+      setTimeout(() => {
+        setEditGpsModalVisible(true);
+      }, 250);
     }
-    setMapPickerVisible(false);
     showToast({
       type: 'success',
       title: 'Location Selected',
@@ -1445,7 +1468,7 @@ export const SiteUnitsScreen: React.FC = () => {
         animationType="slide"
         transparent={false}
         statusBarTranslucent={false}
-        onRequestClose={() => setMapPickerVisible(false)}
+        onRequestClose={closeMapPicker}
       >
         <View style={{ flex: 1, backgroundColor: '#FFFFFF', paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 28 : 0) }}>
           <View
@@ -1470,7 +1493,7 @@ export const SiteUnitsScreen: React.FC = () => {
             </View>
             <TouchableOpacity
               style={styles.modalCloseBtn}
-              onPress={() => setMapPickerVisible(false)}
+              onPress={closeMapPicker}
             >
               <AppIcon name="close" size={16} color="#0F766E" />
             </TouchableOpacity>
@@ -1486,7 +1509,7 @@ export const SiteUnitsScreen: React.FC = () => {
                   mapInitialCenter.lon,
                   parseFloat(mapPickerTarget === 'add' ? radiusMeters : editRadius) || 50
                 ),
-                baseUrl: 'https://localhost',
+                baseUrl: 'https://unpkg.com',
               }}
               onMessage={onMapPickerMessage}
               javaScriptEnabled
