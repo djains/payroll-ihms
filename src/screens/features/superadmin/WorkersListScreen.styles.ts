@@ -321,8 +321,8 @@ export const styles = StyleSheet.create({
   credRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: ms(10),
+    alignItems: 'center',
+    gap: ms(8),
     paddingVertical: ms(4),
   },
   credLabel: {
@@ -330,7 +330,6 @@ export const styles = StyleSheet.create({
     color: '#64748B',
     fontWeight: '600',
     flexShrink: 0,
-    marginTop: ms(1),
   },
   credValueRow: {
     flexDirection: 'row',
@@ -347,7 +346,6 @@ export const styles = StyleSheet.create({
     color: '#0F172A',
     fontWeight: '800',
     textAlign: 'right',
-    flexWrap: 'wrap',
   },
   detailsGrid: {
     flexDirection: 'row',

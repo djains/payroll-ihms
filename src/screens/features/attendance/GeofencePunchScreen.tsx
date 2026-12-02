@@ -30,8 +30,12 @@ import {
   checkDeviceLock,
   bindCurrentDevice,
   verifyOrRegisterFace,
+  hasRegisteredFaceTemplate,
+  enrollMultiAngleFace,
+  verifyHardwareBiometrics,
   verifyEmergencyPin,
   resetDeviceAndFaceLock,
+  recordSosBypass,
   DeviceVerificationStatus,
   FaceVerificationStatus,
 } from '../../../utils/faceAndDeviceSecurity';
@@ -463,6 +467,12 @@ export const GeofencePunchScreen: React.FC = () => {
   const [sosModalVisible, setSosModalVisible] = useState<boolean>(false);
   const [sosPinInput, setSosPinInput] = useState<string>('');
 
+  // First-Time Multi-Angle Face Enrollment (Front + Side) Modal state
+  const [faceEnrollModalVisible, setFaceEnrollModalVisible] = useState<boolean>(false);
+  const [enrollStep, setEnrollStep] = useState<'FRONT' | 'SIDE'>('FRONT');
+  const [enrollFrontShot, setEnrollFrontShot] = useState<{ imageUri: string; base64Photo: string; fileName?: string; type?: string } | null>(null);
+  const [enrollProcessing, setEnrollProcessing] = useState<boolean>(false);
+
   useEffect(() => {
     const empCode = currentUser?.empCode || currentUser?.username || '';
     if (!empCode) return;
@@ -793,6 +803,20 @@ export const GeofencePunchScreen: React.FC = () => {
       }
     }
 
+    const empCodeCheck = currentUser?.empCode || currentUser?.username || '';
+    if (!isEmergencyBypassActive && empCodeCheck) {
+      const alreadyEnrolled = await hasRegisteredFaceTemplate(
+        empCodeCheck,
+        currentUser?.companyId || undefined
+      );
+      if (!alreadyEnrolled) {
+        setEnrollStep('FRONT');
+        setEnrollFrontShot(null);
+        setFaceEnrollModalVisible(true);
+        return;
+      }
+    }
+
     setCameraLoading(true);
 
     try {
@@ -888,6 +912,85 @@ export const GeofencePunchScreen: React.FC = () => {
         camErr?.message || 'Unable to open camera hardware. Please check app permissions.',
         'danger'
       );
+    }
+  };
+
+  // ─── First-Time 2-Angle Face Enrollment Capture (Front + Side) ────────
+  const handleEnrollCapture = async () => {
+    try {
+      const response = await launchCamera({
+        mediaType: 'photo',
+        cameraType: 'front',
+        maxWidth: 1024,
+        maxHeight: 1024,
+        quality: 0.7,
+        saveToPhotos: false,
+        includeBase64: true,
+      });
+      if (response.didCancel || response.errorCode) return;
+      const asset = response.assets?.[0];
+      if (!asset?.uri) return;
+
+      const shot = {
+        imageUri: asset.uri,
+        base64Photo: asset.base64 || '',
+        fileName: asset.fileName,
+        type: asset.type,
+      };
+
+      if (enrollStep === 'FRONT') {
+        setEnrollFrontShot(shot);
+        setEnrollStep('SIDE');
+        showToast({
+          type: 'info',
+          title: 'Step 1 Complete',
+          message: 'Now turn slightly left or right for Step 2 (Side Angle).',
+          duration: 3000,
+        });
+        return;
+      }
+
+      if (!enrollFrontShot) {
+        setEnrollStep('FRONT');
+        return;
+      }
+
+      setEnrollProcessing(true);
+      const empCode = currentUser?.empCode || currentUser?.username || '';
+      const res = await enrollMultiAngleFace(
+        empCode,
+        [
+          { imageUri: enrollFrontShot.imageUri, base64Photo: enrollFrontShot.base64Photo },
+          { imageUri: shot.imageUri, base64Photo: shot.base64Photo },
+        ],
+        currentUser?.companyId || undefined
+      );
+      setEnrollProcessing(false);
+
+      if (res.status === 'REGISTERED' || res.status === 'MATCHED') {
+        setCapturedImageUri(enrollFrontShot.imageUri);
+        setCapturedImageBase64(enrollFrontShot.base64Photo);
+        setCapturedImageName(enrollFrontShot.fileName || `punch_${Date.now()}.jpg`);
+        setCapturedImageType(enrollFrontShot.type || 'image/jpeg');
+        setFaceStatus('REGISTERED');
+        setFaceMatchScore(100);
+        setFaceEnrollModalVisible(false);
+        showToast({
+          type: 'success',
+          title: 'Multi-Angle Face Saved',
+          message: res.message,
+          duration: 3500,
+        });
+      } else {
+        showToast({
+          type: 'error',
+          title: 'Face Scan Unclear',
+          message: res.message,
+          duration: 3500,
+        });
+      }
+    } catch {
+      setEnrollProcessing(false);
     }
   };
 
@@ -1015,6 +1118,22 @@ export const GeofencePunchScreen: React.FC = () => {
             },
           ]
         );
+        return;
+      }
+    }
+
+    // 3b. Native Hardware Biometric Check (Face ID on iOS / Fingerprint-Face on Android)
+    if (!isEmergencyBypassActive) {
+      const bioRes = await verifyHardwareBiometrics(
+        `Verify Face ID / Biometric to mark Punch ${type}`
+      );
+      if (!bioRes.ok) {
+        showToast({
+          type: 'warning',
+          title: 'Biometric Required',
+          message: bioRes.message || 'Please complete Face ID / Biometric check to punch.',
+          duration: 3500,
+        });
         return;
       }
     }
@@ -2045,6 +2164,8 @@ export const GeofencePunchScreen: React.FC = () => {
                   setDeviceStatus('BYPASSED');
                   setFaceStatus('BYPASSED');
                   setSosModalVisible(false);
+                  const empCode = currentUser?.empCode || currentUser?.username || '';
+                  recordSosBypass(empCode, sosPinInput).catch(() => {});
                   showToast({
                     type: 'warning',
                     title: 'Admin SOS Bypass Active',
@@ -2071,7 +2192,7 @@ export const GeofencePunchScreen: React.FC = () => {
                     return;
                   }
                   const empCode = currentUser?.empCode || currentUser?.username || '';
-                  await resetDeviceAndFaceLock(empCode);
+                  await resetDeviceAndFaceLock(empCode, sosPinInput);
                   await bindCurrentDevice(empCode);
                   setIsEmergencyBypassActive(false);
                   setDeviceStatus('VERIFIED');
@@ -2091,6 +2212,285 @@ export const GeofencePunchScreen: React.FC = () => {
                 <Text style={styles.sosResetBtnText}>Reset Device &amp; Face Permanently</Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* First-Time Multi-Angle Face Enrollment Modal (Front + Side) */}
+      <Modal
+        visible={faceEnrollModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!enrollProcessing) setFaceEnrollModalVisible(false);
+        }}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(15, 23, 42, 0.72)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            paddingHorizontal: ms(20),
+          }}
+        >
+          <View
+            style={{
+              width: '100%',
+              maxWidth: ms(390),
+              backgroundColor: '#FFFFFF',
+              borderRadius: ms(24),
+              padding: ms(22),
+              borderWidth: 1,
+              borderColor: '#E2E8F0',
+            }}
+          >
+            {/* Header */}
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: ms(14),
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(8) }}>
+                <View
+                  style={{
+                    width: ms(32),
+                    height: ms(32),
+                    borderRadius: ms(10),
+                    backgroundColor: '#ECFDF5',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <AppIcon name="fingerprint" size={ms(18)} color="#059669" />
+                </View>
+                <Text style={{ fontSize: ms(16), fontWeight: '800', color: '#0F172A' }}>
+                  Biometric Face Setup
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => {
+                  if (!enrollProcessing) setFaceEnrollModalVisible(false);
+                }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <AppIcon name="close" size={ms(20)} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            {/* 2-Step Progress Indicator */}
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginBottom: ms(18),
+                gap: ms(8),
+              }}
+            >
+              <View
+                style={{
+                  flex: 1,
+                  paddingVertical: ms(7),
+                  paddingHorizontal: ms(10),
+                  borderRadius: ms(10),
+                  backgroundColor: enrollStep === 'FRONT' ? '#111827' : '#ECFDF5',
+                  borderWidth: 1,
+                  borderColor: enrollStep === 'FRONT' ? '#111827' : '#A7F3D0',
+                  alignItems: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: ms(11),
+                    fontWeight: '700',
+                    color: enrollStep === 'FRONT' ? '#FFFFFF' : '#047857',
+                  }}
+                  numberOfLines={1}
+                >
+                  {enrollStep === 'FRONT' ? '1. Front View' : '1. Front ✓'}
+                </Text>
+              </View>
+
+              <View style={{ width: ms(14), height: 2, backgroundColor: '#CBD5E1' }} />
+
+              <View
+                style={{
+                  flex: 1,
+                  paddingVertical: ms(7),
+                  paddingHorizontal: ms(10),
+                  borderRadius: ms(10),
+                  backgroundColor: enrollStep === 'SIDE' ? '#111827' : '#F8FAFC',
+                  borderWidth: 1,
+                  borderColor: enrollStep === 'SIDE' ? '#111827' : '#E2E8F0',
+                  alignItems: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: ms(11),
+                    fontWeight: '700',
+                    color: enrollStep === 'SIDE' ? '#FFFFFF' : '#64748B',
+                  }}
+                  numberOfLines={1}
+                >
+                  2. Side Angle
+                </Text>
+              </View>
+            </View>
+
+            {/* Center Visual Scan Frame / Preview */}
+            <View style={{ alignItems: 'center', marginBottom: ms(16) }}>
+              <View
+                style={{
+                  width: ms(112),
+                  height: ms(112),
+                  borderRadius: ms(56),
+                  backgroundColor: '#FAF8F2',
+                  borderWidth: 2.5,
+                  borderColor: enrollStep === 'SIDE' ? '#10B981' : '#111827',
+                  borderStyle: enrollStep === 'SIDE' ? 'solid' : 'dashed',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                }}
+              >
+                {enrollStep === 'SIDE' && enrollFrontShot?.imageUri ? (
+                  <Image
+                    source={{ uri: enrollFrontShot.imageUri }}
+                    style={{ width: '100%', height: '100%' }}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={{ alignItems: 'center' }}>
+                    <AppIcon name="camera" size={ms(34)} color="#111827" />
+                    <Text
+                      style={{
+                        fontSize: ms(10),
+                        fontWeight: '700',
+                        color: '#64748B',
+                        marginTop: ms(4),
+                      }}
+                    >
+                      LOOK STRAIGHT
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              {enrollStep === 'SIDE' ? (
+                <View
+                  style={{
+                    marginTop: -ms(12),
+                    backgroundColor: '#059669',
+                    paddingHorizontal: ms(10),
+                    paddingVertical: ms(3),
+                    borderRadius: ms(12),
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: ms(10), fontWeight: '800' }}>
+                    FRONT SAVED ✓
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+
+            {/* Title & Description */}
+            <Text
+              style={{
+                fontSize: ms(15),
+                fontWeight: '800',
+                color: '#0F172A',
+                textAlign: 'center',
+                marginBottom: ms(6),
+              }}
+            >
+              {enrollStep === 'FRONT' ? 'Capture Front-Facing Selfie' : 'Capture Side-Angle Selfie'}
+            </Text>
+            <Text
+              style={{
+                fontSize: ms(12.5),
+                color: '#475569',
+                textAlign: 'center',
+                lineHeight: ms(18),
+                marginBottom: ms(14),
+              }}
+            >
+              {enrollStep === 'FRONT'
+                ? 'Look straight into the front camera with good lighting and keep both eyes open.'
+                : 'Turn your face slightly left or right (15°–25°) so we can verify you from any angle.'}
+            </Text>
+
+            {/* Compact Tips Row */}
+            <View
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'center',
+                flexWrap: 'wrap',
+                gap: ms(6),
+                marginBottom: ms(18),
+              }}
+            >
+              {['Good Light', 'Eyes Open', '1 Face Only'].map((tip) => (
+                <View
+                  key={tip}
+                  style={{
+                    backgroundColor: '#F1F5F9',
+                    paddingHorizontal: ms(9),
+                    paddingVertical: ms(4),
+                    borderRadius: ms(8),
+                  }}
+                >
+                  <Text style={{ fontSize: ms(10.5), fontWeight: '600', color: '#334155' }}>
+                    {tip}
+                  </Text>
+                </View>
+              ))}
+            </View>
+
+            {/* Actions */}
+            <TouchableOpacity
+              style={{
+                backgroundColor: '#111827',
+                borderRadius: ms(14),
+                paddingVertical: ms(14),
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginBottom: enrollStep === 'SIDE' ? ms(10) : 0,
+              }}
+              activeOpacity={0.85}
+              disabled={enrollProcessing}
+              onPress={handleEnrollCapture}
+            >
+              {enrollProcessing ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: ms(14) }}>
+                  {enrollStep === 'FRONT' ? 'Open Camera • Step 1/2' : 'Open Camera • Step 2/2'}
+                </Text>
+              )}
+            </TouchableOpacity>
+
+            {enrollStep === 'SIDE' && !enrollProcessing ? (
+              <TouchableOpacity
+                style={{
+                  paddingVertical: ms(10),
+                  alignItems: 'center',
+                }}
+                activeOpacity={0.75}
+                onPress={() => {
+                  setEnrollStep('FRONT');
+                  setEnrollFrontShot(null);
+                }}
+              >
+                <Text style={{ color: '#64748B', fontWeight: '700', fontSize: ms(12.5) }}>
+                  ← Retake Front Selfie
+                </Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         </View>
       </Modal>

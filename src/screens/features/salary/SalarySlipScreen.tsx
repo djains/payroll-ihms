@@ -1336,7 +1336,7 @@ export const SalarySlipScreen: React.FC = () => {
                   originWhitelist={['*']}
                   source={{
                     html: slipHtml,
-                    baseUrl: 'https://localhost',
+                    baseUrl: 'about:blank',
                   }}
                   style={{ flex: 1, backgroundColor: '#F1F5F9' }}
                   javaScriptEnabled={true}

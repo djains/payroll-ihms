@@ -107,6 +107,8 @@ export const LiveShiftTracker: React.FC = () => {
   const cachedAddrRef = useRef<string>('');
   const lastReverseGeoTimeRef = useRef<number>(0);
   const lastPingSentTimeRef = useRef<number>(0);
+  const kalmanRef = useRef<{ lat: number; lon: number; variance: number; ts: number } | null>(null);
+  const pendingJumpRef = useRef<{ lat: number; lon: number } | null>(null);
 
   const empCode = currentUser?.empCode || currentUser?.username || '';
   const role = currentUser?.role;
@@ -316,17 +318,46 @@ export const LiveShiftTracker: React.FC = () => {
       const data = JSON.parse(event.nativeEvent.data);
       if (data.type !== 'LOCATION' || !data.latitude || !data.longitude) return;
 
-      const currentLat = parseFloat(data.latitude);
-      const currentLon = parseFloat(data.longitude);
-      if (isNaN(currentLat) || isNaN(currentLon) || currentLat === 0 || currentLon === 0) return;
+      const rawLat = parseFloat(data.latitude);
+      const rawLon = parseFloat(data.longitude);
+      if (isNaN(rawLat) || isNaN(rawLon) || rawLat === 0 || rawLon === 0) return;
 
-      // 1. Filter out low accuracy GPS readings (> 30 meters) to avoid false distance jumps
-      if (data.accuracy && data.accuracy > 30) {
+      // 0. Reject stale GPS fixes older than 10 seconds
+      const nowMs = Date.now();
+      const fixTs = Number(data.timestamp || 0);
+      if (fixTs > 0 && nowMs - fixTs > 10_000) {
         return;
       }
 
+      // 1. Filter out low accuracy GPS readings (> 25 meters) to avoid false distance jumps
+      const accuracy = Math.max(3, Number(data.accuracy || 10));
+      if (data.accuracy && accuracy > 25) {
+        return;
+      }
+
+      // 1b. Adaptive 2D Kalman Filter to smooth indoor 5-15m GPS jitter
+      let currentLat = rawLat;
+      let currentLon = rawLon;
+      const kPrev = kalmanRef.current;
+      if (!kPrev) {
+        kalmanRef.current = { lat: rawLat, lon: rawLon, variance: accuracy * accuracy, ts: nowMs };
+      } else {
+        const dtSec = Math.max(0.1, (nowMs - kPrev.ts) / 1000);
+        // Q = 3 m/s walking process noise
+        const predVar = kPrev.variance + dtSec * 9;
+        const measVar = accuracy * accuracy;
+        const gain = predVar / (predVar + measVar);
+        currentLat = kPrev.lat + gain * (rawLat - kPrev.lat);
+        currentLon = kPrev.lon + gain * (rawLon - kPrev.lon);
+        kalmanRef.current = {
+          lat: currentLat,
+          lon: currentLon,
+          variance: (1 - gain) * predVar,
+          ts: nowMs,
+        };
+      }
+
       // 2. Enforce 30-second minimum cooldown so out-of-location API is not spammed
-      const nowMs = Date.now();
       if (lastPingSentTimeRef.current > 0 && nowMs - lastPingSentTimeRef.current < 30_000) {
         return;
       }
@@ -350,9 +381,9 @@ export const LiveShiftTracker: React.FC = () => {
           return;
         }
 
-        // CASE 2: Worker pehli baar unit se bahar nikla (> perimeterRadius + 10m hysteresis prevents boundary jitter)
+        // CASE 2: Worker pehli baar unit se bahar nikla (> perimeterRadius + 15m hysteresis prevents boundary jitter)
         if (!isOutsideUnitRef.current) {
-          if (distFromUnit > (perimeterRadius + 10)) {
+          if (distFromUnit > (perimeterRadius + 15)) {
             isOutsideUnitRef.current = true;
             const distText = `${Math.round(distFromUnit)}m from site`;
             useNotificationStore.getState().addNotification({
@@ -375,7 +406,7 @@ export const LiveShiftTracker: React.FC = () => {
         }
       }
 
-      // CASE 3: Worker pehle se bahar hai -> Check if moved >= 20 meters from last logged location
+      // CASE 3: Worker pehle se bahar hai -> Check if moved >= 35 meters from last logged location
       if (lastLoggedRef.current) {
         const distFromLastPing = getDistanceInMeters(
           currentLat,
@@ -384,12 +415,43 @@ export const LiveShiftTracker: React.FC = () => {
           lastLoggedRef.current.lon
         );
 
-        if (distFromLastPing >= 20) {
-          // Moved >= 20 meters further! Log next record
+        // Teleportation / Cell-tower jump filter: Reject speed > 25 m/s (90 km/h)
+        const timeDeltaSec = (nowMs - lastPingSentTimeRef.current) / 1000;
+        if (timeDeltaSec > 0 && (distFromLastPing / timeDeltaSec) > 25) {
+          showToast({
+            type: 'warning',
+            title: 'GPS Drift Filtered',
+            message: `Sudden signal jump (+${Math.round(distFromLastPing)}m) ignored to maintain accurate tracking.`,
+            duration: 3500,
+          });
+          return; // Ignore impossible jump
+        }
+
+        if (distFromLastPing >= 35) {
+          // 2-Sample Confirmation for large jumps (> 80m) to eliminate single-point cell-tower bounces
+          if (distFromLastPing > 80) {
+            const pending = pendingJumpRef.current;
+            if (!pending) {
+              pendingJumpRef.current = { lat: currentLat, lon: currentLon };
+              return;
+            }
+            const distFromPending = getDistanceInMeters(
+              currentLat,
+              currentLon,
+              pending.lat,
+              pending.lon
+            );
+            if (distFromPending > 45) {
+              pendingJumpRef.current = { lat: currentLat, lon: currentLon };
+              return;
+            }
+          }
+          pendingJumpRef.current = null;
+          // Moved >= 35 meters genuinely! Log next record
           await sendPingToBackend(currentLat, currentLon, `Moved +${Math.round(distFromLastPing)}m`);
         }
       } else {
-        // Fallback if no unit coordinates were configured: log every 20 meters movement
+        // Fallback if no unit coordinates were configured: log genuine movement >= 35 meters
         await sendPingToBackend(currentLat, currentLon, 'On-field tracking');
       }
     } catch {
@@ -405,7 +467,7 @@ export const LiveShiftTracker: React.FC = () => {
       <WebViewComponent
         ref={webViewRef}
         originWhitelist={['*']}
-        source={{ html: TRACKER_HTML, baseUrl: 'https://localhost' }}
+        source={{ html: TRACKER_HTML, baseUrl: 'https://unpkg.com' }}
         onMessage={handleMessage}
         javaScriptEnabled
         domStorageEnabled

@@ -1,3 +1,4 @@
+import { Platform, Settings } from 'react-native';
 import { create } from './createStore';
 import * as Keychain from 'react-native-keychain';
 import {
@@ -104,6 +105,11 @@ export const usePermissionStore = create<PermissionStoreState>((set, get) => ({
 
   markAsSeen: async () => {
     try {
+      if (Platform.OS === 'ios') {
+        try {
+          Settings.set({ ihms_permission_granted: 'true' });
+        } catch {}
+      }
       await Keychain.setGenericPassword('seen', 'true', {
         service: PERMISSION_PROMPT_SEEN_KEY,
       });
@@ -115,6 +121,11 @@ export const usePermissionStore = create<PermissionStoreState>((set, get) => ({
 
   resetSeenFlag: async () => {
     try {
+      if (Platform.OS === 'ios') {
+        try {
+          Settings.set({ ihms_permission_granted: 'false' });
+        } catch {}
+      }
       await Keychain.resetGenericPassword({
         service: PERMISSION_PROMPT_SEEN_KEY,
       });

@@ -10,6 +10,7 @@ import { DynamicBottomTabs } from './DynamicBottomTabs';
 import { SplashScreen } from '../screens/common/SplashScreen';
 
 // Auth Screens
+import { CompanySelectScreen, CompanyOption } from '../screens/auth/CompanySelectScreen';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 
@@ -163,7 +164,8 @@ const TAB_SCREEN_NAMES = [
 
 const NavigationRouter: React.FC = () => {
   const [showSplash, setShowSplash] = useState(true);
-  const { isAuthenticated, currentUser, restoreSession, isRestoring } = useAuthStore();
+  const [selectedCompany, setSelectedCompany] = useState<CompanyOption | null>(null);
+  const { isAuthenticated, currentUser, restoreSession, isRestoring, pendingDeviceSwitch } = useAuthStore();
   const { currentRoute, history } = useNavigationState();
   const { reset, goBack } = useNavigation();
 
@@ -241,12 +243,24 @@ const NavigationRouter: React.FC = () => {
     );
   }
 
-  // If not authenticated, ensure we show Login or ForgotPassword
-  if (!isAuthenticated) {
-    if (currentRoute.name === 'ForgotPassword') {
+  // If not authenticated OR waiting for device switch resolution, show CompanySelect -> Login
+  if (!isAuthenticated || pendingDeviceSwitch) {
+    if (!isAuthenticated && currentRoute.name === 'ForgotPassword') {
       return <ForgotPasswordScreen />;
     }
-    return <LoginScreen />;
+    if (!isAuthenticated && !selectedCompany) {
+      return (
+        <CompanySelectScreen
+          onSelectCompany={(company) => setSelectedCompany(company)}
+        />
+      );
+    }
+    return (
+      <LoginScreen
+        selectedCompany={selectedCompany}
+        onChangeCompany={() => setSelectedCompany(null)}
+      />
+    );
   }
 
   // Route resolution based on role

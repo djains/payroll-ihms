@@ -693,7 +693,10 @@ export const DocumentVerifyScreen: React.FC = () => {
               <View style={styles.previewActions}>
                 <TouchableOpacity
                   style={[styles.actionBtn, styles.approveBtn, { flex: 1 }]}
-                  onPress={() => { setPreviewVisible(false); handleApprove(previewDoc); }}
+                  onPress={() => {
+                    setPreviewVisible(false);
+                    setTimeout(() => handleApprove(previewDoc), 250);
+                  }}
                   activeOpacity={0.8}
                 >
                   <AppIcon name="check" size={14} color="#FFFFFF" />
@@ -701,7 +704,10 @@ export const DocumentVerifyScreen: React.FC = () => {
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.actionBtn, styles.rejectBtn, { flex: 1 }]}
-                  onPress={() => { setPreviewVisible(false); openRejectModal(previewDoc); }}
+                  onPress={() => {
+                    setPreviewVisible(false);
+                    setTimeout(() => openRejectModal(previewDoc), 250);
+                  }}
                   activeOpacity={0.8}
                 >
                   <AppIcon name="close" size={14} color="#DC2626" />

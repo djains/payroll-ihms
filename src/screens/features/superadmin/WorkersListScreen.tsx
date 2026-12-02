@@ -222,6 +222,105 @@ interface MapRoutePoint {
   address: string;
 }
 
+/**
+ * Haversine distance formula in meters
+ */
+function getDistanceInMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371e3;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+/**
+ * Intelligent GPS Drift, Spike & Stationary Cluster Filter:
+ * 1. Despike Filter: Detects and eliminates isolated cell-tower/multipath bounces (A -> B -> C where A & C are close but B jumps > 100m).
+ * 2. Speed Physics Check: Rejects impossible teleportation velocities (> 100 km/h for walking/guard duty).
+ * 3. Anti-Spiderweb Stationary Cluster: Suppresses chaotic back-and-forth lines while staying inside the same building/zone (< 35m).
+ */
+function filterGpsDriftAndSpikes(pings: any[], pointA?: { lat: number; lng: number }): any[] {
+  if (!pings || pings.length === 0) return [];
+
+  const parsed = pings.map((p) => {
+    const lat = parseFloat(p.cur_latitude);
+    const lng = parseFloat(p.cur_longtitude);
+    const rawTime = p.cur_date || p.date_time || p.cur_time;
+    let ts = 0;
+    if (rawTime) {
+      const parsedTs = new Date(rawTime).getTime();
+      if (!isNaN(parsedTs)) ts = parsedTs;
+    }
+    return { ...p, _lat: lat, _lng: lng, _ts: ts };
+  }).filter((p) => !isNaN(p._lat) && !isNaN(p._lng) && p._lat !== 0 && p._lng !== 0);
+
+  if (parsed.length <= 1) return parsed;
+
+  // Stage 1: Triangular Despike & Teleportation Filter
+  const despiked: typeof parsed = [];
+  for (let i = 0; i < parsed.length; i++) {
+    const curr = parsed[i];
+    const prev = despiked[despiked.length - 1] || (pointA ? { _lat: pointA.lat, _lng: pointA.lng, _ts: 0 } : null);
+    const next = parsed[i + 1];
+
+    if (prev && next) {
+      const dPrevCurr = getDistanceInMeters(prev._lat, prev._lng, curr._lat, curr._lng);
+      const dCurrNext = getDistanceInMeters(curr._lat, curr._lng, next._lat, next._lng);
+      const dPrevNext = getDistanceInMeters(prev._lat, prev._lng, next._lat, next._lng);
+
+      // Isolated spike: jumped > 100m away, but next point immediately returns within 60m of previous
+      if (dPrevCurr > 100 && dCurrNext > 100 && dPrevNext < 60) {
+        continue;
+      }
+
+      // Physics speed check: if time diff <= 120s and speed > 28 m/s (100 km/h) -> Glitch
+      if (curr._ts > 0 && prev._ts > 0) {
+        const dtSec = Math.abs(curr._ts - prev._ts) / 1000;
+        if (dtSec > 0 && dtSec <= 120 && (dPrevCurr / dtSec) > 28) {
+          continue;
+        }
+      }
+    }
+    despiked.push(curr);
+  }
+
+  // Stage 2: Anti-Spiderweb Stationary Zone Clumping (< 35 meters)
+  const clustered: typeof parsed = [];
+  let anchor = pointA ? { lat: pointA.lat, lng: pointA.lng } : null;
+
+  for (const ping of despiked) {
+    if (!anchor) {
+      clustered.push(ping);
+      anchor = { lat: ping._lat, lng: ping._lng };
+      continue;
+    }
+
+    const distFromAnchor = getDistanceInMeters(anchor.lat, anchor.lng, ping._lat, ping._lng);
+    if (distFromAnchor >= 35) {
+      clustered.push(ping);
+      anchor = { lat: ping._lat, lng: ping._lng };
+    }
+  }
+
+  // Ensure latest live reading is retained if user is >= 15m from previous waypoint
+  if (despiked.length > 0 && clustered.length > 0) {
+    const lastDespiked = despiked[despiked.length - 1];
+    const lastClustered = clustered[clustered.length - 1];
+    if (lastDespiked !== lastClustered) {
+      const dist = getDistanceInMeters(lastClustered._lat, lastClustered._lng, lastDespiked._lat, lastDespiked._lng);
+      if (dist >= 15) {
+        clustered.push(lastDespiked);
+      }
+    }
+  }
+
+  return clustered.length > 0 ? clustered : despiked;
+}
+
 const generateRouteMapHtml = (points: MapRoutePoint[]): string => {
   if (!points || points.length === 0) {
     return `<!DOCTYPE html><html><body style="display:flex;align-items:center;justify-content:center;height:100vh;margin:0;font-family:sans-serif;color:#64748B;background:#F8FAFC;"><p style="font-size:12px;font-weight:700;">No coordinates to plot</p></body></html>`;
@@ -353,20 +452,32 @@ const generateRouteMapHtml = (points: MapRoutePoint[]): string => {
     });
 
     if (latlngs.length > 1) {
-      // Border line
-      L.polyline(latlngs, {
-        color: '#1E40AF',
-        weight: 6,
-        opacity: 0.25
-      }).addTo(map);
+      function haversineM(a, b) {
+        var R = 6371000;
+        var toR = function(d) { return d * Math.PI / 180; };
+        var dLat = toR(b[0] - a[0]);
+        var dLon = toR(b[1] - a[1]);
+        var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(toR(a[0])) * Math.cos(toR(b[0])) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+      }
 
-      // Main route polyline
-      L.polyline(latlngs, {
-        color: '#2563EB',
-        weight: 3.5,
-        opacity: 0.9,
-        dashArray: '8, 6'
-      }).addTo(map);
+      for (var s = 0; s < latlngs.length - 1; s++) {
+        var seg = [latlngs[s], latlngs[s + 1]];
+        var segDist = haversineM(seg[0], seg[1]);
+        if (segDist > 1000) {
+          // Large GPS gap (> 1 km): draw subtle dashed connector instead of solid route line
+          L.polyline(seg, {
+            color: '#94A3B8',
+            weight: 2.5,
+            opacity: 0.7,
+            dashArray: '6, 8'
+          }).addTo(map);
+        } else {
+          L.polyline(seg, { color: '#1E40AF', weight: 6, opacity: 0.22 }).addTo(map);
+          L.polyline(seg, { color: '#2563EB', weight: 3.5, opacity: 0.92 }).addTo(map);
+        }
+      }
 
       var bounds = L.latLngBounds(latlngs);
       map.fitBounds(bounds, { padding: [35, 35], maxZoom: 17 });
@@ -997,27 +1108,8 @@ export const WorkersListScreen: React.FC = () => {
       .slice()
       .reverse();
 
-    // Deduplicate pings that are at the exact same location (< 15 meters)
-    const filteredPings: any[] = [];
-    validPings.forEach((ping) => {
-      const pLat = parseFloat(ping.cur_latitude);
-      const pLng = parseFloat(ping.cur_longtitude);
-      const last = filteredPings[filteredPings.length - 1];
-      if (!last) {
-        if (hasPointA && pts[0]) {
-          const distFromA = Math.hypot(pLat - pts[0].lat, pLng - pts[0].lng);
-          if (distFromA < 0.00015) return;
-        }
-        filteredPings.push(ping);
-      } else {
-        const lastLat = parseFloat(last.cur_latitude);
-        const lastLng = parseFloat(last.cur_longtitude);
-        const diff = Math.hypot(pLat - lastLat, pLng - lastLng);
-        if (diff >= 0.00015) {
-          filteredPings.push(ping);
-        }
-      }
-    });
+    // Intelligent GPS Drift, Spike & Stationary Cluster Filter (Eliminates spiderwebs & cell-tower jumps)
+    const filteredPings = filterGpsDriftAndSpikes(validPings, hasPointA && pts[0] ? pts[0] : undefined);
 
     const alphabet = 'BCDEFGHIJKLMNOPQRSTUVWXYZ';
     filteredPings.forEach((ping, idx) => {
@@ -1342,7 +1434,14 @@ NG GLOBAL Administration`,
               <View style={styles.credRow}>
                 <Text style={styles.credLabel}>Login ID (Username):</Text>
                 <View style={styles.credValueRow}>
-                  <Text style={styles.credValue}>{item.emp_code}</Text>
+                  <Text
+                    style={styles.credValue}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.8}
+                  >
+                    {item.emp_code}
+                  </Text>
                 </View>
               </View>
 
@@ -1350,7 +1449,14 @@ NG GLOBAL Administration`,
               {item.emp_mobile_no ? (
                 <View style={styles.credRow}>
                   <Text style={styles.credLabel}>Contact Mobile:</Text>
-                  <Text style={styles.credValue}>{item.emp_mobile_no}</Text>
+                  <Text
+                    style={styles.credValue}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.8}
+                  >
+                    {item.emp_mobile_no}
+                  </Text>
                 </View>
               ) : null}
 
@@ -1358,7 +1464,13 @@ NG GLOBAL Administration`,
               {item.emp_email_id ? (
                 <View style={styles.credRow}>
                   <Text style={styles.credLabel}>Email ID:</Text>
-                  <Text style={styles.credValue}>
+                  <Text
+                    style={styles.credValue}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                    ellipsizeMode="middle"
+                  >
                     {item.emp_email_id}
                   </Text>
                 </View>
@@ -1999,7 +2111,7 @@ NG GLOBAL Administration`,
                   <View style={styles.trackingMapContainer}>
                     <WebViewComponent
                       originWhitelist={['*']}
-                      source={{ html: generateRouteMapHtml(routePoints), baseUrl: 'https://localhost' }}
+                      source={{ html: generateRouteMapHtml(routePoints), baseUrl: 'https://unpkg.com' }}
                       style={styles.trackingMapWebView}
                       javaScriptEnabled={true}
                       domStorageEnabled={true}

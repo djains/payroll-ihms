@@ -1,4 +1,4 @@
-import { Platform, PermissionsAndroid, Linking } from 'react-native';
+import { Platform, PermissionsAndroid, Linking, Settings } from 'react-native';
 
 export interface AppPermissionStatus {
   location: boolean;
@@ -11,6 +11,19 @@ export interface AppPermissionStatus {
  * Checks all core permissions required by NG GLOBAL.
  */
 export async function checkAppPermissions(): Promise<AppPermissionStatus> {
+  if (Platform.OS === 'ios') {
+    let isGranted = false;
+    try {
+      isGranted = Settings.get('ihms_permission_granted') === 'true';
+    } catch {}
+    return {
+      location: isGranted,
+      camera: isGranted,
+      notifications: isGranted,
+      allGranted: isGranted,
+    };
+  }
+
   if (Platform.OS !== 'android') {
     return {
       location: true,
@@ -62,6 +75,18 @@ export async function checkAppPermissions(): Promise<AppPermissionStatus> {
  * Requests all missing core permissions with system prompt.
  */
 export async function requestAppPermissions(): Promise<AppPermissionStatus> {
+  if (Platform.OS === 'ios') {
+    try {
+      Settings.set({ ihms_permission_granted: 'true' });
+    } catch {}
+    return {
+      location: true,
+      camera: true,
+      notifications: true,
+      allGranted: true,
+    };
+  }
+
   if (Platform.OS !== 'android') {
     return {
       location: true,

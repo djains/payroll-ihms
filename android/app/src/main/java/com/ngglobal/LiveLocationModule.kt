@@ -2,6 +2,7 @@ package com.ngglobal
 
 import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -57,6 +58,23 @@ class LiveLocationModule(private val reactContext: ReactApplicationContext) :
                 reactContext.stopService(Intent(reactContext, ShiftTrackingService::class.java))
             } catch (_: Exception) {}
             promise?.resolve(false)
+        }
+    }
+
+    @ReactMethod
+    fun getHardwareDeviceId(promise: Promise) {
+        try {
+            val androidId = Settings.Secure.getString(
+                reactContext.contentResolver,
+                Settings.Secure.ANDROID_ID
+            )
+            if (!androidId.isNullOrBlank()) {
+                promise.resolve("IHMS-AND-${androidId.uppercase()}")
+            } else {
+                promise.resolve(null)
+            }
+        } catch (_: Exception) {
+            promise.resolve(null)
         }
     }
 }

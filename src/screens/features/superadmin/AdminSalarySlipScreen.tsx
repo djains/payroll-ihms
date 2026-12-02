@@ -2357,7 +2357,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
               {slipModalHtml ? (
                 <WebViewComponent
                   originWhitelist={['*']}
-                  source={{ html: slipModalHtml, baseUrl: 'https://localhost' }}
+                  source={{ html: slipModalHtml, baseUrl: 'about:blank' }}
                   style={{ flex: 1, backgroundColor: '#F1F5F9' }}
                   javaScriptEnabled={true}
                   domStorageEnabled={true}

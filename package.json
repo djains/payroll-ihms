@@ -7,7 +7,8 @@
     "ios": "node node_modules/@react-native-community/cli/build/bin.js run-ios",
     "lint": "eslint .",
     "start": "node node_modules/@react-native-community/cli/build/bin.js start",
-    "test": "jest"
+    "test": "jest",
+    "postinstall": "node -e \"const fs = require('fs'); const p = 'node_modules/@react-native-cookies/cookies/android/build.gradle'; if (fs.existsSync(p)) { let c = fs.readFileSync(p, 'utf8'); c = c.replace(/\\bjcenter\\(\\)/g, 'mavenCentral()'); fs.writeFileSync(p, c); }\""
   },
   "dependencies": {
     "@react-native-community/netinfo": "^12.0.1",
@@ -17,8 +18,11 @@
     "@react-navigation/bottom-tabs": "^7.21.0",
     "@react-navigation/native": "^7.5.1",
     "@react-navigation/native-stack": "^7.21.0",
+    "jpeg-js": "^0.4.4",
     "react": "19.3.0",
     "react-native": "0.88.1",
+    "react-native-biometrics": "^3.0.1",
+    "react-native-device-info": "^15.0.2",
     "react-native-image-picker": "^8.3.0",
     "react-native-keychain": "^10.0.0",
     "react-native-safe-area-context": "^5.5.2",

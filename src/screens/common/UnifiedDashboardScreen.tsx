@@ -27,7 +27,11 @@ import { useSuperAdminStore } from '../../store/superAdminStore';
 import { useNotificationStore } from '../../store/notificationStore';
 import { useShiftTrackingStore } from '../../store/shiftTrackingStore';
 import { showToast } from '../../store/toastStore';
-import { getTodayEmergencyPin, getTodayDateKey } from '../../utils/faceAndDeviceSecurity';
+import {
+  getTodayEmergencyPin,
+  getTodayDateKey,
+  checkDeviceLock,
+} from '../../utils/faceAndDeviceSecurity';
 import {
   getAppRatingState,
   markAppAsRated,
@@ -190,6 +194,35 @@ export const UnifiedDashboardScreen: React.FC = () => {
   const [adminUnitsCount, setAdminUnitsCount] = useState<number>(
     initialCache?.adminUnitsCount ?? 0
   );
+  const [dashboardAvatarError, setDashboardAvatarError] = useState<boolean>(false);
+  useEffect(() => {
+    setDashboardAvatarError(false);
+  }, [currentUser?.avatarUrl]);
+
+  // Enforce single-device session: if user signed in on another phone, auto sign out old device
+  useEffect(() => {
+    if (!currentUser || currentUser.role === 'SUPER_ADMIN') return;
+    const empCode = currentUser.empCode || currentUser.username || '';
+    if (!empCode) return;
+    let active = true;
+    checkDeviceLock(empCode, currentUser.companyId || undefined)
+      .then((res) => {
+        if (!active) return;
+        if (res.status === 'MISMATCH') {
+          showToast({
+            type: 'warning',
+            title: 'Signed Out',
+            message: 'Your account was logged in on another device.',
+            duration: 4500,
+          });
+          useAuthStore.getState().logout();
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.empCode, currentUser?.username, currentUser?.role, currentUser?.companyId]);
   const [adminWorkersCount, setAdminWorkersCount] = useState<number>(
     initialCache?.adminWorkersCount ?? 0
   );
@@ -740,10 +773,11 @@ export const UnifiedDashboardScreen: React.FC = () => {
                 useAuthStore.getState().updateCurrentUser({ joiningDate: item.JOINING_DATE });
               }
             }
-            if (item?.DEPT_CODE && (String(item.DEPT_CODE).includes('.') || String(item.DEPT_CODE).startsWith('http'))) {
+            if (item?.DEPT_CODE && /\.(jpg|jpeg|png|webp|gif)$/i.test(String(item.DEPT_CODE).trim())) {
               const pStr = String(item.DEPT_CODE).trim();
               const avatarUri = pStr.startsWith('http') ? pStr : `/media/documents/${pStr.replace(/^\/+/, '')}`;
-              if (currentUser && currentUser.avatarUrl !== avatarUri) {
+              const currentUrl = currentUser?.avatarUrl || '';
+              if (!currentUrl.startsWith('file://') && currentUser && currentUser.avatarUrl !== avatarUri) {
                 useAuthStore.getState().updateCurrentUser({ avatarUrl: avatarUri });
               }
             } else if (currentUser && !currentUser.avatarUrl) {
@@ -2269,11 +2303,12 @@ export const UnifiedDashboardScreen: React.FC = () => {
             }
           >
             <View style={[styles.avatarCircle, { backgroundColor: brandColor, overflow: 'hidden' }]}>
-              {currentUser?.avatarUrl && apiClient.getImageSource(currentUser.avatarUrl) ? (
+              {currentUser?.avatarUrl && !dashboardAvatarError && apiClient.getImageSource(currentUser.avatarUrl) ? (
                 <Image
                   source={apiClient.getImageSource(currentUser.avatarUrl)!}
                   style={{ width: '100%', height: '100%' }}
                   resizeMode="cover"
+                  onError={() => setDashboardAvatarError(true)}
                 />
               ) : (
                 <Text style={styles.avatarInitials}>

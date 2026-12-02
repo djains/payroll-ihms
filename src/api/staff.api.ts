@@ -545,6 +545,31 @@ export const staffApi = {
   },
 
   /**
+   * Mobile App Settings & Security Sync -> POST /api/attendance/mobile-settings/
+   */
+  async mobileSettings(payload: {
+    emp_code: string;
+    comp_code?: string;
+    action: 'GET_SETTINGS' | 'BIND_DEVICE_FACE' | 'INCREMENT_PUNCH' | 'MARK_RATED' | 'SOS_RESET';
+    device_id?: string;
+    face_vector?: string;
+    never_ask_rating?: 0 | 1;
+    sos_reason?: 'BYPASS' | 'RESET';
+    sos_pin?: string;
+  }) {
+    return apiClient.post<any>(
+      API_ENDPOINTS.MOBILE_SETTINGS,
+      {
+        comp_code: 'C01',
+        ...payload,
+      },
+      {
+        'X-API-Key': ANDROID_API_KEY,
+      }
+    );
+  },
+
+  /**
    * Register/Deploy Employee (Staff / Worker) -> POST /api/hr/employees/
    */
   async createEmployee(payload: {

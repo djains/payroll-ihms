@@ -1,3 +1,10 @@
+// Intercept legacy jcenter() calls from older libraries in Gradle 9+ and redirect to mavenCentral()
+try {
+    org.gradle.api.artifacts.dsl.RepositoryHandler.metaClass.jcenter = { ->
+        delegate.mavenCentral()
+    }
+} catch (Throwable ignored) {}
+
 buildscript {
     ext {
         buildToolsVersion = "37.0.0"

@@ -68,6 +68,13 @@ class ShiftTrackingService : Service() {
     private var lastReverseGeoTimeMs: Long = 0L
     private var lastPingSentTimeMs: Long = 0L
 
+    private var kalmanLat: Double = 0.0
+    private var kalmanLon: Double = 0.0
+    private var kalmanVariance: Double = -1.0
+    private var kalmanTsMs: Long = 0L
+    private var pendingJumpLat: Double = 0.0
+    private var pendingJumpLon: Double = 0.0
+
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             handleLocation(location)
@@ -230,7 +237,7 @@ class ShiftTrackingService : Service() {
                 lm.requestLocationUpdates(
                     LocationManager.GPS_PROVIDER,
                     15_000L,
-                    20f, // Movement-based (smallestDisplacement = 20m)
+                    35f, // Movement-based (smallestDisplacement = 35m)
                     locationListener,
                     Looper.getMainLooper()
                 )
@@ -246,7 +253,7 @@ class ShiftTrackingService : Service() {
                 lm.requestLocationUpdates(
                     LocationManager.NETWORK_PROVIDER,
                     20_000L,
-                    20f, // Movement-based (smallestDisplacement = 20m)
+                    35f, // Movement-based (smallestDisplacement = 35m)
                     locationListener,
                     Looper.getMainLooper()
                 )
@@ -271,22 +278,51 @@ class ShiftTrackingService : Service() {
             return
         }
 
-        // 2. Reject low-accuracy GPS readings (> 30 meters) to avoid false jumps
-        if (location.hasAccuracy() && location.accuracy > 30f) {
+        // 2. Reject low-accuracy GPS readings (> 25 meters) to avoid false jumps
+        if (location.hasAccuracy() && location.accuracy > 25f) {
             return
         }
 
-        val currentLat = location.latitude
-        val currentLon = location.longitude
-        if (currentLat == 0.0 || currentLon == 0.0) return
+        // 2b. Reject stale cached GPS fixes older than 10 seconds
+        val nowMs = System.currentTimeMillis()
+        if (location.time > 0L && (nowMs - location.time) > 10_000L) {
+            return
+        }
+
+        val rawLat = location.latitude
+        val rawLon = location.longitude
+        if (rawLat == 0.0 || rawLon == 0.0) return
+
+        // 2c. Adaptive 2D Kalman Filter to smooth indoor 5-15m GPS jitter
+        val accMeters = if (location.hasAccuracy() && location.accuracy >= 3f) location.accuracy.toDouble() else 10.0
+        val currentLat: Double
+        val currentLon: Double
+        if (kalmanVariance < 0.0) {
+            kalmanLat = rawLat
+            kalmanLon = rawLon
+            kalmanVariance = accMeters * accMeters
+            kalmanTsMs = nowMs
+            currentLat = rawLat
+            currentLon = rawLon
+        } else {
+            val dtSec = ((nowMs - kalmanTsMs).coerceAtLeast(100L)) / 1000.0
+            val predVar = kalmanVariance + dtSec * 9.0
+            val measVar = accMeters * accMeters
+            val gain = predVar / (predVar + measVar)
+            kalmanLat += gain * (rawLat - kalmanLat)
+            kalmanLon += gain * (rawLon - kalmanLon)
+            kalmanVariance = (1.0 - gain) * predVar
+            kalmanTsMs = nowMs
+            currentLat = kalmanLat
+            currentLon = kalmanLon
+        }
 
         // Enforce 30-second minimum cooldown to prevent repeated API spam
-        val nowMs = System.currentTimeMillis()
         if (lastPingSentTimeMs > 0L && (nowMs - lastPingSentTimeMs) < 30_000L) {
             return
         }
 
-        // 3. Movement Tracker with Hysteresis (20m inside, >30m outside to prevent boundary flip-flop)
+        // 3. Movement Tracker with Hysteresis (20m inside, >35m outside to prevent boundary flip-flop)
         if (unitLat != 0.0 && unitLon != 0.0) {
             val distFromUnit = getDistanceMeters(currentLat, currentLon, unitLat, unitLon)
             if (distFromUnit <= 20.0) {
@@ -297,8 +333,8 @@ class ShiftTrackingService : Service() {
             }
 
             if (!isOutsideUnit) {
-                // Only trigger out-of-location ping if strictly > 30m (prevents 20m jitter spam)
-                if (distFromUnit > 30.0) {
+                // Only trigger out-of-location ping if strictly > 35m (prevents jitter spam)
+                if (distFromUnit > 35.0) {
                     isOutsideUnit = true
                     val distText = "${distFromUnit.roundToInt()}m from site"
                     sendPingToBackend(currentLat, currentLon, distText)
@@ -309,7 +345,28 @@ class ShiftTrackingService : Service() {
 
         if (lastLoggedLat != 0.0) {
             val distFromLast = getDistanceMeters(currentLat, currentLon, lastLoggedLat, lastLoggedLon)
-            if (distFromLast >= 20.0) {
+            val dtSec = (nowMs - lastPingSentTimeMs) / 1000L
+            // Teleportation / Cell-tower jump filter: Reject speed > 25 m/s (90 km/h)
+            if (dtSec > 0L && (distFromLast / dtSec) > 25.0) {
+                return
+            }
+            if (distFromLast >= 35.0) {
+                // 2-Sample Confirmation for large jumps (> 80m)
+                if (distFromLast > 80.0) {
+                    if (pendingJumpLat == 0.0) {
+                        pendingJumpLat = currentLat
+                        pendingJumpLon = currentLon
+                        return
+                    }
+                    val distPending = getDistanceMeters(currentLat, currentLon, pendingJumpLat, pendingJumpLon)
+                    if (distPending > 45.0) {
+                        pendingJumpLat = currentLat
+                        pendingJumpLon = currentLon
+                        return
+                    }
+                }
+                pendingJumpLat = 0.0
+                pendingJumpLon = 0.0
                 sendPingToBackend(currentLat, currentLon, "Moved +${distFromLast.roundToInt()}m")
             }
         } else {

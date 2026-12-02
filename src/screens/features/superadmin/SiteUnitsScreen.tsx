@@ -498,6 +498,65 @@ export const SiteUnitsScreen: React.FC = () => {
     }
   };
 
+  const openClientPicker = () => {
+    Keyboard.dismiss();
+    setClientSearch('');
+    if (availableClients.length === 0) fetchClients();
+    if (modalVisible) {
+      setModalVisible(false);
+      setTimeout(() => setClientPickerVisible(true), 250);
+    } else {
+      setClientPickerVisible(true);
+    }
+  };
+
+  const closeClientPicker = () => {
+    setClientPickerVisible(false);
+    setTimeout(() => setModalVisible(true), 250);
+  };
+
+  const openStatePicker = () => {
+    Keyboard.dismiss();
+    setStateSearch('');
+    if (availableStates.length === 0) fetchStates();
+    if (modalVisible) {
+      setModalVisible(false);
+      setTimeout(() => setStatePickerVisible(true), 250);
+    } else {
+      setStatePickerVisible(true);
+    }
+  };
+
+  const closeStatePicker = () => {
+    setStatePickerVisible(false);
+    setTimeout(() => setModalVisible(true), 250);
+  };
+
+  const openCityPicker = () => {
+    Keyboard.dismiss();
+    if (!stateName.trim()) {
+      showToast({
+        type: 'warning',
+        title: 'Select State First',
+        message: 'Please select a Branch State first to load its cities.',
+      });
+      return;
+    }
+    setCitySearch('');
+    fetchCitiesForState(stateName);
+    if (modalVisible) {
+      setModalVisible(false);
+      setTimeout(() => setCityPickerVisible(true), 250);
+    } else {
+      setCityPickerVisible(true);
+    }
+  };
+
+  const closeCityPicker = () => {
+    setCityPickerVisible(false);
+    setTimeout(() => setModalVisible(true), 250);
+  };
+
   const openMapPicker = async (target: 'add' | 'edit') => {
     Keyboard.dismiss();
     if (Platform.OS === 'android') {
@@ -525,6 +584,15 @@ export const SiteUnitsScreen: React.FC = () => {
       setTimeout(() => {
         setMapPickerVisible(true);
       }, 250);
+    } else if (target === 'add') {
+      if (modalVisible) {
+        setModalVisible(false);
+        setTimeout(() => {
+          setMapPickerVisible(true);
+        }, 250);
+      } else {
+        setMapPickerVisible(true);
+      }
     } else {
       setMapPickerVisible(true);
     }
@@ -535,6 +603,10 @@ export const SiteUnitsScreen: React.FC = () => {
     if (mapPickerTarget === 'edit') {
       setTimeout(() => {
         setEditGpsModalVisible(true);
+      }, 250);
+    } else if (mapPickerTarget === 'add') {
+      setTimeout(() => {
+        setModalVisible(true);
       }, 250);
     }
   };
@@ -565,6 +637,9 @@ export const SiteUnitsScreen: React.FC = () => {
       setLon(mapTempLon);
       setErrors((prev) => ({ ...prev, lat: '', lon: '' }));
       setMapPickerVisible(false);
+      setTimeout(() => {
+        setModalVisible(true);
+      }, 250);
     } else {
       setEditLat(mapTempLat);
       setEditLon(mapTempLon);
@@ -1022,11 +1097,7 @@ export const SiteUnitsScreen: React.FC = () => {
               <TouchableOpacity
                 style={styles.selectorBox}
                 activeOpacity={0.8}
-                onPress={() => {
-                  Keyboard.dismiss();
-                  setClientPickerVisible(true);
-                  if (availableClients.length === 0) fetchClients();
-                }}
+                onPress={openClientPicker}
               >
                 <Text style={clientCode ? styles.selectorBoxText : styles.selectorBoxPlaceholder}>
                   {clientName ? `${clientName} (${clientCode})` : clientCode || 'Select Client (Default: Main Company)'}
@@ -1066,11 +1137,7 @@ export const SiteUnitsScreen: React.FC = () => {
                   errors.stateName ? styles.selectorBoxError : null,
                 ]}
                 activeOpacity={0.8}
-                onPress={() => {
-                  Keyboard.dismiss();
-                  setStatePickerVisible(true);
-                  if (availableStates.length === 0) fetchStates();
-                }}
+                onPress={openStatePicker}
               >
                 <Text style={stateName ? styles.selectorBoxText : styles.selectorBoxPlaceholder}>
                   {stateName || 'Select Branch State'}
@@ -1089,20 +1156,7 @@ export const SiteUnitsScreen: React.FC = () => {
                   errors.unitCity ? styles.selectorBoxError : null,
                 ]}
                 activeOpacity={0.8}
-                onPress={() => {
-                  Keyboard.dismiss();
-                  if (!stateName.trim()) {
-                    showToast({
-                      type: 'warning',
-                      title: 'Select State First',
-                      message: 'Please select a Branch State first to load its cities.',
-                    });
-                    return;
-                  }
-                  setCitySearch('');
-                  setCityPickerVisible(true);
-                  fetchCitiesForState(stateName);
-                }}
+                onPress={openCityPicker}
               >
                 <Text style={unitCity ? styles.selectorBoxText : styles.selectorBoxPlaceholder}>
                   {unitCity || (stateName ? `Select City in ${stateName}` : 'Select State First')}
@@ -1562,13 +1616,13 @@ export const SiteUnitsScreen: React.FC = () => {
       visible={clientPickerVisible}
       transparent
       animationType="slide"
-      onRequestClose={() => setClientPickerVisible(false)}
+      onRequestClose={closeClientPicker}
     >
       <View style={styles.modalOverlay}>
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
-          onPress={() => setClientPickerVisible(false)}
+          onPress={closeClientPicker}
         />
         <View style={[styles.pickerSheetContent, { paddingBottom: bottomInset + 10 }]}>
           <View style={styles.modalHeader}>
@@ -1580,7 +1634,7 @@ export const SiteUnitsScreen: React.FC = () => {
             </View>
             <TouchableOpacity
               style={styles.modalCloseBtn}
-              onPress={() => setClientPickerVisible(false)}
+              onPress={closeClientPicker}
             >
               <AppIcon name="close" size={16} color="#0F766E" />
             </TouchableOpacity>
@@ -1620,7 +1674,7 @@ export const SiteUnitsScreen: React.FC = () => {
                       setClientCode(item.client_code);
                       setClientName(item.client_name);
                       if (errors.clientCode) setErrors((prev) => ({ ...prev, clientCode: '' }));
-                      setClientPickerVisible(false);
+                      closeClientPicker();
                     }}
                   >
                     <View style={{ flex: 1 }}>
@@ -1647,20 +1701,20 @@ export const SiteUnitsScreen: React.FC = () => {
       visible={statePickerVisible}
       transparent
       animationType="slide"
-      onRequestClose={() => setStatePickerVisible(false)}
+      onRequestClose={closeStatePicker}
     >
       <View style={styles.modalOverlay}>
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
-          onPress={() => setStatePickerVisible(false)}
+          onPress={closeStatePicker}
         />
         <View style={[styles.pickerSheetContent, { paddingBottom: bottomInset + 10 }]}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Select Branch State</Text>
             <TouchableOpacity
               style={styles.modalCloseBtn}
-              onPress={() => setStatePickerVisible(false)}
+              onPress={closeStatePicker}
             >
               <AppIcon name="close" size={16} color="#0F766E" />
             </TouchableOpacity>
@@ -1703,7 +1757,7 @@ export const SiteUnitsScreen: React.FC = () => {
                       }
                       setStateName(item.sName);
                       if (errors.stateName) setErrors((prev) => ({ ...prev, stateName: '' }));
-                      setStatePickerVisible(false);
+                      closeStatePicker();
                       fetchCitiesForState(item.sName);
                     }}
                   >
@@ -1728,20 +1782,20 @@ export const SiteUnitsScreen: React.FC = () => {
       visible={cityPickerVisible}
       transparent
       animationType="slide"
-      onRequestClose={() => setCityPickerVisible(false)}
+      onRequestClose={closeCityPicker}
     >
       <View style={styles.modalOverlay}>
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
-          onPress={() => setCityPickerVisible(false)}
+          onPress={closeCityPicker}
         />
         <View style={[styles.pickerSheetContent, { paddingBottom: bottomInset + 10 }]}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Select City ({stateName})</Text>
             <TouchableOpacity
               style={styles.modalCloseBtn}
-              onPress={() => setCityPickerVisible(false)}
+              onPress={closeCityPicker}
             >
               <AppIcon name="close" size={16} color="#0F766E" />
             </TouchableOpacity>
@@ -1780,7 +1834,7 @@ export const SiteUnitsScreen: React.FC = () => {
                     onPress={() => {
                       setUnitCity(item);
                       if (errors.unitCity) setErrors((prev) => ({ ...prev, unitCity: '' }));
-                      setCityPickerVisible(false);
+                      closeCityPicker();
                     }}
                   >
                     <Text style={styles.pickerItemText}>{item}</Text>
@@ -1806,7 +1860,7 @@ export const SiteUnitsScreen: React.FC = () => {
                       onPress={() => {
                         setUnitCity(citySearch.trim());
                         if (errors.unitCity) setErrors((prev) => ({ ...prev, unitCity: '' }));
-                        setCityPickerVisible(false);
+                        closeCityPicker();
                       }}
                     >
                       <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>

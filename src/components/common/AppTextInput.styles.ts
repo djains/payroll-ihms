@@ -1,7 +1,7 @@
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Platform } from 'react-native';
 import { colors } from '../../theme/colors';
 import { spacing, borderRadius } from '../../theme/spacing';
-import { typography, fontSizes } from '../../theme/typography';
+import { typography, fontSizes, fontFamilies, fontWeights } from '../../theme/typography';
 import { ms } from '../../theme/responsive';
 
 export const styles = StyleSheet.create({
@@ -24,6 +24,7 @@ export const styles = StyleSheet.create({
     borderColor: '#EFEBE0',
     borderRadius: ms(14),
     paddingHorizontal: spacing.md,
+    height: ms(50),
     minHeight: ms(50),
   },
   inputFocused: {
@@ -40,17 +41,26 @@ export const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    ...typography.body1,
-    color: '#111827',
-    paddingVertical: spacing.sm,
+    fontFamily: fontFamilies.regular,
+    fontWeight: fontWeights.regular,
     fontSize: fontSizes.sm,
+    color: '#111827',
+    paddingVertical: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+    height: '100%',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   iconLeft: {
     marginRight: spacing.sm,
+    alignSelf: 'center',
   },
   iconRightButton: {
     padding: spacing.xs,
     marginLeft: spacing.xs,
+    alignSelf: 'center',
+    justifyContent: 'center',
   },
   errorText: {
     ...typography.caption,

@@ -479,10 +479,13 @@ export const ProfileScreen: React.FC = () => {
           const imgSource = apiClient.getImageSource(resolvedPhotoPath);
           if (imgSource) {
             newAvatar = imgSource;
-            setAvatarSource(imgSource);
-            setAvatarError(false);
-            if (!currentUser?.avatarUrl) {
-              updateCurrentUser({ avatarUrl: imgSource.uri });
+            const curAvatar = currentUser?.avatarUrl || '';
+            if (!curAvatar || (!curAvatar.startsWith('file://') && !avatarSource)) {
+              setAvatarSource(imgSource);
+              setAvatarError(false);
+              if (!currentUser?.avatarUrl) {
+                updateCurrentUser({ avatarUrl: imgSource.uri });
+              }
             }
           }
         }

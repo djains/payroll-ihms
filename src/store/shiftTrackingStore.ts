@@ -39,8 +39,12 @@ export const useShiftTrackingStore = create<ShiftTrackingState>((set) => ({
         const list = Array.isArray(inOutRes.data) ? inOutRes.data : [inOutRes.data];
         if (list.length > 0 && list[0]?.Status !== undefined) {
           const st = String(list[0].Status || '').trim().toUpperCase();
-          set({ isShiftActive: st === 'IN' });
-          return;
+          if (st === 'IN') {
+            set({ isShiftActive: true });
+            return;
+          }
+          // Do NOT return false here: after 12:00 AM, legacy GETINOUTTIME only checks today's date
+          // and misses active Night / ongoing shifts from yesterday. Fall through to android-logs lookback.
         }
       }
 
@@ -82,10 +86,24 @@ export const useShiftTrackingStore = create<ShiftTrackingState>((set) => ({
               const yOut = yestPunch.camera_outtime || yestPunch.Camera_outtime || yestPunch.attendances_outtime;
               if (yIn && (!yOut || yOut === '--:--')) {
                 try {
-                  const inD = new Date(String(yIn).replace(' ', 'T'));
-                  const diffH = (now.getTime() - inD.getTime()) / (1000 * 60 * 60);
-                  if (diffH >= 0 && diffH < 18) {
+                  const s = String(yIn).trim();
+                  let inD = new Date(s.replace(' ', 'T'));
+                  if (isNaN(inD.getTime()) && s.includes('/')) {
+                    const [dPart, tPart] = s.split(/\s+/);
+                    const dp = dPart.split('/');
+                    if (dp.length === 3) {
+                      const iso = `${dp[2]}-${dp[1].padStart(2, '0')}-${dp[0].padStart(2, '0')}T${tPart || '00:00:00'}`;
+                      inD = new Date(iso);
+                    }
+                  }
+                  if (isNaN(inD.getTime())) {
+                    // Time-only or unparseable format, but row already matched yesterday's date
                     punchToUse = yestPunch;
+                  } else {
+                    const diffH = (now.getTime() - inD.getTime()) / (1000 * 60 * 60);
+                    if (diffH >= 0 && diffH < 18) {
+                      punchToUse = yestPunch;
+                    }
                   }
                 } catch {
                   punchToUse = yestPunch;

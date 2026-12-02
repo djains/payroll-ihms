@@ -90,7 +90,13 @@ class ApiClient {
     const base = apiConfig.getBaseUrl().replace(/\/+$/, '');
     let resolvedUri = '';
 
-    if (urlOrPath.startsWith('data:image')) {
+    if (
+      urlOrPath.startsWith('data:image') ||
+      urlOrPath.startsWith('file://') ||
+      urlOrPath.startsWith('content://') ||
+      urlOrPath.startsWith('ph://') ||
+      urlOrPath.startsWith('assets-library://')
+    ) {
       return { uri: urlOrPath };
     }
 

@@ -8,6 +8,20 @@ import { ANDROID_API_KEY } from '../api/config';
 import { useNotificationStore } from './notificationStore';
 import { useSuperAdminStore } from './superAdminStore';
 import { useShiftTrackingStore } from './shiftTrackingStore';
+import {
+  checkDeviceLock,
+  bindCurrentDevice,
+  setActiveSecurityCompanyCode,
+} from '../utils/faceAndDeviceSecurity';
+
+export interface PendingDeviceSwitch {
+  empCode: string;
+  compCode: string;
+  boundDeviceId?: string;
+  currentDeviceId: string;
+  userName: string;
+  role: RoleCode;
+}
 
 export interface AuthState {
   currentUser: User | null;
@@ -15,9 +29,11 @@ export interface AuthState {
   token: string | null;
   isLoading: boolean;
   isRestoring: boolean;
+  pendingDeviceSwitch: PendingDeviceSwitch | null;
 
   // Actions
   updateCurrentUser: (updates: Partial<User>) => void;
+  clearPendingDeviceSwitch: () => void;
   login: (companyCode: string, usernameOrCode: string, password?: string) => Promise<boolean>;
   logout: () => void;
   restoreSession: () => Promise<boolean>;
@@ -39,6 +55,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   token: null,
   isLoading: false,
   isRestoring: true,
+  pendingDeviceSwitch: null,
+
+  clearPendingDeviceSwitch: () => {
+    set({ pendingDeviceSwitch: null });
+  },
 
   updateCurrentUser: (updates: Partial<User>) => {
     const user = get().currentUser;
@@ -730,12 +751,35 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           scope: resolvedScope,
         };
 
+        const empLockCode = backendUser.empCode || backendUser.username;
+        setActiveSecurityCompanyCode(backendUser.companyId);
+
+        let deviceSwitchInfo: PendingDeviceSwitch | null = null;
+        if (userRole !== 'SUPER_ADMIN' && empLockCode) {
+          try {
+            const devRes = await checkDeviceLock(empLockCode, backendUser.companyId || undefined);
+            if (devRes.status === 'UNBOUND') {
+              await bindCurrentDevice(empLockCode, backendUser.companyId || undefined);
+            } else if (devRes.status === 'MISMATCH') {
+              deviceSwitchInfo = {
+                empCode: empLockCode,
+                compCode: backendUser.companyId || 'C01',
+                boundDeviceId: devRes.boundDeviceId,
+                currentDeviceId: devRes.currentDeviceId,
+                userName: backendUser.name,
+                role: userRole,
+              };
+            }
+          } catch {}
+        }
+
         const authToken = `session_${Date.now()}`;
         set({
           currentUser: backendUser,
           isAuthenticated: true,
           token: authToken,
           isLoading: false,
+          pendingDeviceSwitch: deviceSwitchInfo,
         });
 
         const sessionPayload = {
@@ -753,11 +797,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         Keychain.setGenericPassword('ihms_auth_session', JSON.stringify(sessionPayload)).catch((e) => {
           console.warn('[authStore] Keychain save warning:', e);
         });
-        showToast({
-          type: 'success',
-          title: 'Sign In Successful',
-          message: `Logged in as ${backendUser.name}`,
-        });
+        if (!deviceSwitchInfo) {
+          showToast({
+            type: 'success',
+            title: 'Sign In Successful',
+            message: `Logged in as ${backendUser.name}`,
+          });
+        }
         return true;
       } else {
         set({ isLoading: false });
@@ -783,6 +829,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: () => {
     // Stop background shift GPS tracking immediately on logout
+    set({ pendingDeviceSwitch: null });
     useShiftTrackingStore.getState().setShiftActive(false);
     if (Platform.OS === 'android') {
       NativeModules.LiveLocationModule?.stopTracking?.().catch?.(() => {});

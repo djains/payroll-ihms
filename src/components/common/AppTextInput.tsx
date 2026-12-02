@@ -61,6 +61,7 @@ export const AppTextInput: React.FC<AppTextInputProps> = ({
           secureTextEntry={isPassword && !showPassword}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
+          textAlignVertical="center"
           style={[styles.input, style]}
           {...rest}
         />
