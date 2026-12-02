@@ -11,6 +11,7 @@ import { useShiftTrackingStore } from './shiftTrackingStore';
 import {
   checkDeviceLock,
   bindCurrentDevice,
+  hasRegisteredFaceTemplate,
   setActiveSecurityCompanyCode,
 } from '../utils/faceAndDeviceSecurity';
 
@@ -30,10 +31,12 @@ export interface AuthState {
   isLoading: boolean;
   isRestoring: boolean;
   pendingDeviceSwitch: PendingDeviceSwitch | null;
+  pendingFaceEnroll: boolean;
 
   // Actions
   updateCurrentUser: (updates: Partial<User>) => void;
   clearPendingDeviceSwitch: () => void;
+  clearPendingFaceEnroll: () => void;
   login: (companyCode: string, usernameOrCode: string, password?: string) => Promise<boolean>;
   logout: () => void;
   restoreSession: () => Promise<boolean>;
@@ -56,9 +59,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isLoading: false,
   isRestoring: true,
   pendingDeviceSwitch: null,
+  pendingFaceEnroll: false,
 
   clearPendingDeviceSwitch: () => {
     set({ pendingDeviceSwitch: null });
+  },
+
+  clearPendingFaceEnroll: () => {
+    set({ pendingFaceEnroll: false });
   },
 
   updateCurrentUser: (updates: Partial<User>) => {
@@ -137,11 +145,44 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           }
         }
 
+        const restoredUser = sessionData.user;
+        const empLockCode = restoredUser.empCode || restoredUser.username || '';
+        setActiveSecurityCompanyCode(restoredUser.companyId);
+
+        let restoredDeviceSwitch: PendingDeviceSwitch | null = null;
+        let restoredNeedsFace = false;
+        if (
+          restoredUser.role !== 'SUPER_ADMIN' &&
+          restoredUser.role !== 'COMPANY_ADMIN' &&
+          empLockCode
+        ) {
+          try {
+            const devRes = await checkDeviceLock(empLockCode, restoredUser.companyId || undefined);
+            if (devRes.status === 'MISMATCH') {
+              restoredDeviceSwitch = {
+                empCode: empLockCode,
+                compCode: restoredUser.companyId || 'C01',
+                boundDeviceId: devRes.boundDeviceId,
+                currentDeviceId: devRes.currentDeviceId,
+                userName: restoredUser.name,
+                role: restoredUser.role,
+              };
+            }
+            const hasFace = await hasRegisteredFaceTemplate(
+              empLockCode,
+              restoredUser.companyId || undefined
+            );
+            restoredNeedsFace = !hasFace;
+          } catch {}
+        }
+
         set({
-          currentUser: sessionData.user,
+          currentUser: restoredUser,
           token: sessionData.token || 'session_token',
           isAuthenticated: true,
           isRestoring: false,
+          pendingDeviceSwitch: restoredDeviceSwitch,
+          pendingFaceEnroll: restoredNeedsFace,
         });
 
           // In background, refresh permissions & profile from live MySQL
@@ -755,12 +796,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         setActiveSecurityCompanyCode(backendUser.companyId);
 
         let deviceSwitchInfo: PendingDeviceSwitch | null = null;
-        if (userRole !== 'SUPER_ADMIN' && empLockCode) {
+        let needsFaceEnroll = false;
+        if (userRole !== 'SUPER_ADMIN' && userRole !== 'COMPANY_ADMIN' && empLockCode) {
           try {
             const devRes = await checkDeviceLock(empLockCode, backendUser.companyId || undefined);
-            if (devRes.status === 'UNBOUND') {
-              await bindCurrentDevice(empLockCode, backendUser.companyId || undefined);
-            } else if (devRes.status === 'MISMATCH') {
+            if (devRes.status === 'MISMATCH') {
               deviceSwitchInfo = {
                 empCode: empLockCode,
                 compCode: backendUser.companyId || 'C01',
@@ -770,6 +810,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 role: userRole,
               };
             }
+            const hasFace = await hasRegisteredFaceTemplate(
+              empLockCode,
+              backendUser.companyId || undefined
+            );
+            needsFaceEnroll = !hasFace;
           } catch {}
         }
 
@@ -780,6 +825,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           token: authToken,
           isLoading: false,
           pendingDeviceSwitch: deviceSwitchInfo,
+          pendingFaceEnroll: needsFaceEnroll,
         });
 
         const sessionPayload = {
@@ -829,7 +875,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: () => {
     // Stop background shift GPS tracking immediately on logout
-    set({ pendingDeviceSwitch: null });
+    set({ pendingDeviceSwitch: null, pendingFaceEnroll: false });
     useShiftTrackingStore.getState().setShiftActive(false);
     if (Platform.OS === 'android') {
       NativeModules.LiveLocationModule?.stopTracking?.().catch?.(() => {});

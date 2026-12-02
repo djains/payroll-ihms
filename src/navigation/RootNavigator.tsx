@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, BackHandler } from 'react-native';
+import { View, BackHandler, AppState } from 'react-native';
 import { styles } from './RootNavigator.styles';
 import { useAuthStore } from '../store/authStore';
+import { usePermissionStore } from '../store/permissionStore';
 import { showToast } from '../store/toastStore';
 import { useNavigationState, useNavigation, NavigationProvider } from './navigationContext';
 import { DynamicBottomTabs } from './DynamicBottomTabs';
@@ -13,6 +14,7 @@ import { SplashScreen } from '../screens/common/SplashScreen';
 import { CompanySelectScreen, CompanyOption } from '../screens/auth/CompanySelectScreen';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
+import { FaceRegistrationScreen } from '../screens/auth/FaceRegistrationScreen';
 
 // Super Admin Screens
 import { SuperAdminDashboardScreen } from '../screens/features/superadmin/SuperAdminDashboardScreen';
@@ -165,7 +167,26 @@ const TAB_SCREEN_NAMES = [
 const NavigationRouter: React.FC = () => {
   const [showSplash, setShowSplash] = useState(true);
   const [selectedCompany, setSelectedCompany] = useState<CompanyOption | null>(null);
-  const { isAuthenticated, currentUser, restoreSession, isRestoring, pendingDeviceSwitch } = useAuthStore();
+  const {
+    isAuthenticated,
+    currentUser,
+    restoreSession,
+    isRestoring,
+    pendingDeviceSwitch,
+    pendingFaceEnroll,
+  } = useAuthStore();
+  const { status: permStatus, checkPermissions } = usePermissionStore();
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    checkPermissions();
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') {
+        checkPermissions();
+      }
+    });
+    return () => sub.remove();
+  }, [isAuthenticated, checkPermissions]);
   const { currentRoute, history } = useNavigationState();
   const { reset, goBack } = useNavigation();
 
@@ -243,12 +264,12 @@ const NavigationRouter: React.FC = () => {
     );
   }
 
-  // If not authenticated OR waiting for device switch resolution, show CompanySelect -> Login
-  if (!isAuthenticated || pendingDeviceSwitch) {
-    if (!isAuthenticated && currentRoute.name === 'ForgotPassword') {
+  // If not authenticated, show CompanySelect -> Login or ForgotPassword
+  if (!isAuthenticated) {
+    if (currentRoute.name === 'ForgotPassword') {
       return <ForgotPasswordScreen />;
     }
-    if (!isAuthenticated && !selectedCompany) {
+    if (!selectedCompany) {
       return (
         <CompanySelectScreen
           onSelectCompany={(company) => setSelectedCompany(company)}
@@ -261,6 +282,24 @@ const NavigationRouter: React.FC = () => {
         onChangeCompany={() => setSelectedCompany(null)}
       />
     );
+  }
+
+  const missingCompulsoryPerm =
+    permStatus !== null && (!permStatus.location || !permStatus.camera);
+
+  const isAdminRole =
+    currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'COMPANY_ADMIN';
+
+  // Admins only grant app permissions if missing; Employees go through Device -> Permissions -> Face Scan
+  if (isAdminRole && missingCompulsoryPerm) {
+    return <FaceRegistrationScreen initialStep="PERMISSIONS" />;
+  }
+
+  if (
+    !isAdminRole &&
+    (pendingDeviceSwitch || pendingFaceEnroll || missingCompulsoryPerm)
+  ) {
+    return <FaceRegistrationScreen initialStep="DEVICE" />;
   }
 
   // Route resolution based on role

@@ -74,13 +74,25 @@ export const ForgotPasswordScreen: React.FC = () => {
           message: `Official record found for ${item.emp_name || cleanCode}.`,
         });
       } else {
+        const backendErr =
+          typeof res.error === 'string'
+            ? res.error
+            : (res.error as any)?.detail || (res.error as any)?.message || '';
+        const errMsg = !res.success && backendErr
+          ? backendErr
+          : 'No active employee record matched Employee Code, DOB & Aadhaar in database.';
+        console.warn('[ForgotPassword] ❌ Verification failed:', {
+          success: res.success,
+          error: res.error,
+          data: res.data,
+        });
         showToast({
           type: 'error',
-          title: 'Verification Failed',
-          message: 'Details could not be matched with enterprise records. Please verify Employee Code, DOB, and Aadhaar.',
+          title: !res.success ? 'Server / Validation Error' : 'Verification Failed',
+          message: errMsg,
         });
         setFieldErrors({
-          empCode: 'Details could not be matched with enterprise database records',
+          empCode: errMsg,
         });
       }
     } catch (err: any) {

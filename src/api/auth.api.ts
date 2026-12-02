@@ -102,12 +102,41 @@ export const authApi = {
   async verifyForgetPassword(empCode: string, dob: string, aadhaar: string) {
     const cleanCode = empCode.trim().toUpperCase();
     const cleanDob = dob.trim();
-    const cleanAadhaar = aadhaar.trim();
+    const cleanAadhaar = aadhaar.trim().replace(/\s+/g, '');
 
-    return apiClient.get<Array<{ emp_name: string; new_password?: string }>>(
+    console.log(`[ForgotPassword] 🔍 Verifying emp_code=${cleanCode} | birth_day=${cleanDob} | adhar_len=${cleanAadhaar.length}`);
+    const res = await apiClient.get<Array<{ emp_name: string; new_password?: string }>>(
       `/api/mobile/ForgetPassword/?emp_code=${encodeURIComponent(cleanCode)}&birth_day=${encodeURIComponent(cleanDob)}&adhar_card=${encodeURIComponent(cleanAadhaar)}`,
       { 'X-API-Key': ANDROID_API_KEY }
     );
+    console.log(`[ForgotPassword] 📥 Primary response:`, {
+      success: res.success,
+      count: Array.isArray(res.data) ? res.data.length : 0,
+      error: res.error || null,
+    });
+
+    // Fallback: if DB P_TAX_NUMBER was saved with 4-4-4 spaces (e.g. "1234 5678 9001")
+    if (
+      res.success &&
+      Array.isArray(res.data) &&
+      res.data.length === 0 &&
+      /^\d{12}$/.test(cleanAadhaar)
+    ) {
+      const spaced = `${cleanAadhaar.slice(0, 4)} ${cleanAadhaar.slice(4, 8)} ${cleanAadhaar.slice(8, 12)}`;
+      console.log(`[ForgotPassword] 🔁 Retrying with spaced Aadhaar format...`);
+      const resSpaced = await apiClient.get<Array<{ emp_name: string; new_password?: string }>>(
+        `/api/mobile/ForgetPassword/?emp_code=${encodeURIComponent(cleanCode)}&birth_day=${encodeURIComponent(cleanDob)}&adhar_card=${encodeURIComponent(spaced)}`,
+        { 'X-API-Key': ANDROID_API_KEY }
+      );
+      console.log(`[ForgotPassword] 📥 Spaced response:`, {
+        success: resSpaced.success,
+        count: Array.isArray(resSpaced.data) ? resSpaced.data.length : 0,
+        error: resSpaced.error || null,
+      });
+      return resSpaced;
+    }
+
+    return res;
   },
 
   /**

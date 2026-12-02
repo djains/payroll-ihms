@@ -3,6 +3,7 @@ import * as Keychain from 'react-native-keychain';
 import FaceDetection, { Face, Frame } from '@react-native-ml-kit/face-detection';
 import ReactNativeBiometrics from 'react-native-biometrics';
 import DeviceInfo from 'react-native-device-info';
+import { loadTensorflowModel, TensorflowModel } from 'react-native-fast-tflite';
 import jpeg from 'jpeg-js';
 import { staffApi } from '../api/staff.api';
 
@@ -115,8 +116,7 @@ export async function getOrCreateDeviceId(): Promise<string> {
   try {
     const uniqueId = await DeviceInfo.getUniqueId();
     if (uniqueId && String(uniqueId).trim() && String(uniqueId).toLowerCase() !== 'unknown') {
-      const prefix = Platform.OS === 'ios' ? 'IHMS-IOS-' : 'IHMS-AND-';
-      cachedDeviceId = `${prefix}${String(uniqueId).trim().toUpperCase()}`;
+      cachedDeviceId = String(uniqueId).trim();
       return cachedDeviceId;
     }
   } catch {}
@@ -668,13 +668,132 @@ function extractHdFaceDescriptors(
 
 export interface FaceSample {
   vector: number[];
+  embedding?: number[];
   patch?: number[];
   grad?: number[];
 }
 
+let cachedTfliteModel: TensorflowModel | null = null;
+let tfliteLoadAttempted = false;
+
+async function getMobileFaceNetModel(): Promise<TensorflowModel | null> {
+  if (cachedTfliteModel) return cachedTfliteModel;
+  if (tfliteLoadAttempted) return null;
+  tfliteLoadAttempted = true;
+  try {
+    const modelAsset = require('../assests/mobilefacenet.tflite');
+    cachedTfliteModel = await loadTensorflowModel(modelAsset, []);
+    return cachedTfliteModel;
+  } catch (e) {
+    console.warn('[FaceAI] TFLite model load fallback:', e);
+    return null;
+  }
+}
+
+async function extractMobileFaceNetEmbedding(
+  base64Photo: string,
+  frame: Frame
+): Promise<number[] | null> {
+  try {
+    const model = await getMobileFaceNetModel();
+    if (!model || !base64Photo || base64Photo.length < 3000) return null;
+
+    const bytes = base64ToUint8Array(base64Photo);
+    if (bytes.length < 1000) return null;
+
+    const orientation = getJpegExifOrientation(bytes);
+    const decoded = jpeg.decode(bytes, { useTArray: true });
+    const { width, height, data } = decoded;
+    if (!width || !height || !data || data.length < width * height * 4) return null;
+
+    const isSwapped = orientation === 5 || orientation === 6 || orientation === 7 || orientation === 8;
+    const orientedW = isSwapped ? height : width;
+    const orientedH = isSwapped ? width : height;
+
+    const mapPoint = (ox: number, oy: number): [number, number] => {
+      switch (orientation) {
+        case 3:
+          return [width - 1 - ox, height - 1 - oy];
+        case 6:
+          return [oy, height - 1 - ox];
+        case 8:
+          return [width - 1 - oy, ox];
+        default:
+          return [ox, oy];
+      }
+    };
+
+    // 15% square margin around face.frame (matches MobileFaceNet training crop)
+    const cx = frame.left + frame.width / 2;
+    const cy = frame.top + frame.height / 2;
+    const halfSide = Math.max(frame.width, frame.height) * 0.58;
+    const x0 = Math.max(0, Math.min(orientedW - 16, cx - halfSide));
+    const y0 = Math.max(0, Math.min(orientedH - 16, cy - halfSide));
+    const x1 = Math.max(x0 + 16, Math.min(orientedW, cx + halfSide));
+    const y1 = Math.max(y0 + 16, Math.min(orientedH, cy + halfSide));
+
+    const SIZE = 112;
+    const input = new Float32Array(SIZE * SIZE * 3);
+    const scaleX = (x1 - x0) / SIZE;
+    const scaleY = (y1 - y0) / SIZE;
+
+    let outIdx = 0;
+    for (let y = 0; y < SIZE; y++) {
+      const oy = y0 + (y + 0.5) * scaleY;
+      for (let x = 0; x < SIZE; x++) {
+        const ox = x0 + (x + 0.5) * scaleX;
+        const [rx, ry] = mapPoint(ox, oy);
+        const px = Math.max(0, Math.min(width - 1, Math.floor(rx)));
+        const py = Math.max(0, Math.min(height - 1, Math.floor(ry)));
+        const idx = (py * width + px) * 4;
+        input[outIdx++] = (data[idx] - 127.5) / 128.0;
+        input[outIdx++] = (data[idx + 1] - 127.5) / 128.0;
+        input[outIdx++] = (data[idx + 2] - 127.5) / 128.0;
+      }
+    }
+
+    const outputs = model.runSync([input as any]);
+    const rawBuf = outputs?.[0];
+    if (!rawBuf) return null;
+    const rawOut = rawBuf instanceof Float32Array ? rawBuf : new Float32Array(rawBuf as ArrayBuffer);
+    if (rawOut.length < 64) return null;
+
+    let normSq = 0;
+    const vec: number[] = [];
+    for (let i = 0; i < rawOut.length; i++) {
+      const v = Number(rawOut[i]);
+      normSq += v * v;
+      vec.push(v);
+    }
+    const l2 = Math.sqrt(normSq) || 1;
+    return vec.map((v) => Math.round((v / l2) * 10000) / 10000);
+  } catch {
+    return null;
+  }
+}
+
+async function uriToBase64(uri: string): Promise<string> {
+  try {
+    if (!uri) return '';
+    const resp = await fetch(uri);
+    const blob = await resp.blob();
+    return await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        resolve(typeof reader.result === 'string' ? reader.result : '');
+      };
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return '';
+  }
+}
+
 async function extractFaceSampleFromImage(
   imageUri: string,
-  base64Photo: string
+  base64Photo: string,
+  isSideAngle: boolean = false
 ): Promise<{
   ok: boolean;
   error?: string;
@@ -682,6 +801,8 @@ async function extractFaceSampleFromImage(
   sample?: FaceSample;
   fallbackHist?: number[];
 }> {
+  const resolvedBase64 =
+    base64Photo && base64Photo.length > 1000 ? base64Photo : await uriToBase64(imageUri);
   try {
     const faces = await FaceDetection.detect(imageUri, {
       performanceMode: 'accurate',
@@ -698,41 +819,62 @@ async function extractFaceSampleFromImage(
     }
 
     const face = faces[0];
+    const maxYaw = isSideAngle ? 55 : 35;
+    const maxPitch = isSideAngle ? 35 : 30;
+    const maxRoll = isSideAngle ? 35 : 28;
     if (
-      Math.abs(face.rotationY) > 38 ||
-      Math.abs(face.rotationX) > 32 ||
-      Math.abs(face.rotationZ) > 30
+      Math.abs(face.rotationY) > maxYaw ||
+      Math.abs(face.rotationX) > maxPitch ||
+      Math.abs(face.rotationZ) > maxRoll
     ) {
       return { ok: false, usedMlKit: true, error: 'Keep your face within camera view.' };
     }
 
     if (
-      (face.leftEyeOpenProbability !== undefined && face.leftEyeOpenProbability < 0.22) ||
-      (face.rightEyeOpenProbability !== undefined && face.rightEyeOpenProbability < 0.22)
+      !isSideAngle &&
+      ((face.leftEyeOpenProbability !== undefined && face.leftEyeOpenProbability < 0.22) ||
+        (face.rightEyeOpenProbability !== undefined && face.rightEyeOpenProbability < 0.22))
     ) {
       return { ok: false, usedMlKit: true, error: 'Keep both eyes open clearly.' };
     }
 
-    const geom = extractLandmarkGeometry(face);
+    let geom = extractLandmarkGeometry(face);
+    if (!geom && isSideAngle) {
+      // Side-angle fallback: allow partial landmarks (e.g. nose + one eye)
+      const lm = face.landmarks;
+      const eye = lm?.leftEye?.position || lm?.rightEye?.position;
+      const nose = lm?.noseBase?.position;
+      if (eye && nose && face.frame.width > 0) {
+        geom = [
+          dist(eye, nose) / face.frame.width,
+          Math.abs(face.rotationY) / 90,
+          face.frame.height / face.frame.width,
+        ];
+      }
+    }
     if (!geom) {
       return {
         ok: false,
         usedMlKit: true,
-        error: 'Face unclear. Ensure eyes, nose & mouth are visible.',
+        error: isSideAngle
+          ? 'Side face unclear. Keep your face visible in camera.'
+          : 'Face unclear. Ensure eyes, nose & mouth are visible.',
       };
     }
 
-    const hd = extractHdFaceDescriptors(base64Photo, face.frame);
+    const embedding = await extractMobileFaceNetEmbedding(resolvedBase64, face.frame);
+    const hd = !embedding ? extractHdFaceDescriptors(resolvedBase64, face.frame) : null;
     return {
       ok: true,
       usedMlKit: true,
       sample: {
         vector: geom,
+        ...(embedding ? { embedding } : {}),
         ...(hd ? { patch: hd.patch, grad: hd.grad } : {}),
       },
     };
   } catch {
-    const fallbackHist = buildImageHistogram(base64Photo);
+    const fallbackHist = buildImageHistogram(resolvedBase64);
     if (!fallbackHist) {
       return { ok: false, usedMlKit: false, error: 'Photo is blank or unclear. Retake selfie.' };
     }
@@ -796,7 +938,8 @@ export async function enrollMultiAngleFace(
 
   const samples: FaceSample[] = [];
   for (let i = 0; i < shots.length; i++) {
-    const ext = await extractFaceSampleFromImage(shots[i].imageUri, shots[i].base64Photo);
+    const isSide = i > 0;
+    const ext = await extractFaceSampleFromImage(shots[i].imageUri, shots[i].base64Photo, isSide);
     if (!ext.ok) {
       return { status: 'INVALID', score: 0, message: ext.error || 'Invalid face scan.' };
     }
@@ -988,6 +1131,17 @@ export async function verifyOrRegisterFace(
     let bestGeom = 0;
 
     for (const ref of refSamples) {
+      if (ref.embedding && curSample.embedding) {
+        const aiScore = Math.round(
+          Math.max(0, Math.min(100, cosineSimilarity(ref.embedding, curSample.embedding) * 100))
+        );
+        if (aiScore > bestCombined) {
+          bestCombined = aiScore;
+          bestGrad = 100;
+          bestGeom = 100;
+        }
+        continue;
+      }
       const geomScore = compareGeometryVectors(ref.vector, curSample.vector);
       if (ref.patch && curSample.patch && ref.grad && curSample.grad) {
         const patchScore = Math.round(
@@ -1021,7 +1175,10 @@ export async function verifyOrRegisterFace(
       }
     }
 
-    if (bestCombined >= 60 && bestGrad >= 42 && bestGeom >= 58) {
+    const usingAiEmbedding = Boolean(curSample.embedding && refSamples.some((r) => Boolean(r.embedding)));
+    const passThreshold = usingAiEmbedding ? 58 : 60;
+
+    if (bestCombined >= passThreshold && bestGrad >= 42 && bestGeom >= 58) {
       return {
         status: 'MATCHED',
         score: bestCombined,

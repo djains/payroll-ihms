@@ -16,7 +16,7 @@ import { AppIcon } from './AppIcon';
 import { styles } from './PermissionPromptModal.styles';
 
 export const PermissionPromptModal: React.FC = () => {
-  const { isAuthenticated, isRestoring } = useAuthStore();
+  const { isAuthenticated, isRestoring, pendingDeviceSwitch } = useAuthStore();
   const {
     isModalVisible,
     status,
@@ -31,14 +31,14 @@ export const PermissionPromptModal: React.FC = () => {
   const [hasRequestedOnce, setHasRequestedOnce] = useState(false);
 
   useEffect(() => {
-    // Only check and prompt for permissions AFTER user has logged in
-    if (isAuthenticated && !isRestoring) {
+    // Only check and prompt for permissions AFTER user has logged in AND resolved any single-device switch modal
+    if (isAuthenticated && !isRestoring && !pendingDeviceSwitch) {
       checkPermissions();
     }
 
     // Auto re-check permissions when user resumes app (e.g. returning from device App Settings)
     const subscription = AppState.addEventListener('change', (nextAppState) => {
-      if (nextAppState === 'active' && isAuthenticated && !isRestoring) {
+      if (nextAppState === 'active' && isAuthenticated && !isRestoring && !pendingDeviceSwitch) {
         checkPermissions();
       }
     });
@@ -46,10 +46,10 @@ export const PermissionPromptModal: React.FC = () => {
     return () => {
       subscription.remove();
     };
-  }, [isAuthenticated, isRestoring, checkPermissions]);
+  }, [isAuthenticated, isRestoring, pendingDeviceSwitch, checkPermissions]);
 
-  // Never render on unauthenticated login screen or during initial auth restore
-  if (!isAuthenticated || isRestoring || !isModalVisible) {
+  // Never render on unauthenticated login screen, during auth restore, or while single-device switch modal is open
+  if (!isAuthenticated || isRestoring || Boolean(pendingDeviceSwitch) || !isModalVisible) {
     return null;
   }
 
