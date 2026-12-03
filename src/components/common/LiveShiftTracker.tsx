@@ -8,6 +8,7 @@ import { usePermissionStore } from '../../store/permissionStore';
 import { showToast } from '../../store/toastStore';
 import { apiClient, API_ENDPOINTS, staffApi } from '../../api';
 import { ANDROID_API_KEY, apiConfig } from '../../api/config';
+import { reportSiteLeaveAlert } from '../../services/fcmNotificationService';
 
 const { LiveLocationModule } = NativeModules;
 const WebViewComponent: any = WebView;
@@ -134,7 +135,7 @@ export const LiveShiftTracker: React.FC = () => {
     let resolvedLon = currentUser?.assignedUnitLongitude;
 
     if (resolvedLat && resolvedLon && !isNaN(resolvedLat) && !isNaN(resolvedLon)) {
-      setUnitCoords({ lat: resolvedLat, lon: resolvedLon, radius: 100 });
+      setUnitCoords({ lat: resolvedLat, lon: resolvedLon, radius: 50 });
       return;
     }
 
@@ -150,7 +151,7 @@ export const LiveShiftTracker: React.FC = () => {
             const uLon = parseFloat(c.UNIT_LONGTITUDE || c.unit_longitude || c.LONGTITUDE || '0');
             const rad = parseFloat(c.DISTANCE || c.distance || c.AREA_METERS || c.area_meters || '0');
             if (!isNaN(uLat) && !isNaN(uLon) && uLat !== 0 && uLon !== 0) {
-              setUnitCoords({ lat: uLat, lon: uLon, radius: rad > 0 ? rad : 100 });
+              setUnitCoords({ lat: uLat, lon: uLon, radius: rad > 0 ? rad : 50 });
               return;
             }
           }
@@ -353,6 +354,16 @@ export const LiveShiftTracker: React.FC = () => {
         // CASE 2: Worker pehli baar unit se bahar nikla (> perimeterRadius + 10m hysteresis prevents boundary jitter)
         if (!isOutsideUnitRef.current) {
           if (distFromUnit > (perimeterRadius + 10)) {
+            reportSiteLeaveAlert({
+              empCode,
+              empName: currentUser?.name || empCode,
+              compCode: currentUser?.companyId || '',
+              unitName: currentUser?.branchOrUnit || 'Assigned Site',
+              distanceMeters: distFromUnit,
+              allowedRadiusMeters: perimeterRadius,
+              latitude: currentLat,
+              longitude: currentLon,
+            }).catch(() => {});
             isOutsideUnitRef.current = true;
             const distText = `${Math.round(distFromUnit)}m from site`;
             useNotificationStore.getState().addNotification({

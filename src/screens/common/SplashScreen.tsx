@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Animated, StatusBar, Platform } from 'react-native';
+import { View, Text, Animated, Easing, StatusBar, Platform } from 'react-native';
 import { styles } from './SplashScreen.styles';
-import { AppIcon } from '../../components/common/AppIcon';
 
 interface SplashScreenProps {
   onFinish?: () => void;
@@ -13,27 +12,107 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   minDuration = 650,
 }) => {
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.92)).current;
+  const scaleAnim = useRef(new Animated.Value(0.9)).current;
   const progressAnim = useRef(new Animated.Value(0)).current;
+
+  // Pure CSS-style kinetic animations
+  const orbitOuter = useRef(new Animated.Value(0)).current;
+  const orbitInner = useRef(new Animated.Value(0)).current;
+  const pulseCore = useRef(new Animated.Value(0)).current;
+  const bar1 = useRef(new Animated.Value(0.35)).current;
+  const bar2 = useRef(new Animated.Value(0.35)).current;
+  const bar3 = useRef(new Animated.Value(0.35)).current;
+  const bar4 = useRef(new Animated.Value(0.35)).current;
+
   const [statusMessage, setStatusMessage] = useState('Initializing workspace...');
 
   useEffect(() => {
-    // Fast snappy entrance animation
+    // Entrance animation
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 250,
+        duration: 280,
         useNativeDriver: true,
       }),
       Animated.spring(scaleAnim, {
         toValue: 1,
-        friction: 6,
-        tension: 50,
+        friction: 7,
+        tension: 45,
         useNativeDriver: true,
       }),
     ]).start();
 
-    // Fast progress bar fill
+    // Continuous outer ring rotation
+    const outerLoop = Animated.loop(
+      Animated.timing(orbitOuter, {
+        toValue: 1,
+        duration: 2400,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+    outerLoop.start();
+
+    // Continuous inner ring counter-rotation
+    const innerLoop = Animated.loop(
+      Animated.timing(orbitInner, {
+        toValue: 1,
+        duration: 1600,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+    innerLoop.start();
+
+    // Breathing core pulse
+    const pulseLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseCore, {
+          toValue: 1,
+          duration: 750,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseCore, {
+          toValue: 0,
+          duration: 750,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    pulseLoop.start();
+
+    // Staggered kinetic wave bars
+    const createBarLoop = (anim: Animated.Value, delay: number) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(delay),
+          Animated.timing(anim, {
+            toValue: 1,
+            duration: 320,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.timing(anim, {
+            toValue: 0.35,
+            duration: 320,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+        ])
+      );
+
+    const b1 = createBarLoop(bar1, 0);
+    const b2 = createBarLoop(bar2, 110);
+    const b3 = createBarLoop(bar3, 220);
+    const b4 = createBarLoop(bar4, 330);
+    b1.start();
+    b2.start();
+    b3.start();
+    b4.start();
+
+    // Progress bar fill
     Animated.timing(progressAnim, {
       toValue: 1,
       duration: minDuration,
@@ -42,7 +121,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
     const t1 = setTimeout(() => {
       setStatusMessage('Verifying credentials...');
-    }, minDuration * 0.4);
+    }, minDuration * 0.45);
 
     const t2 = setTimeout(() => {
       if (onFinish) {
@@ -53,8 +132,48 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
+      outerLoop.stop();
+      innerLoop.stop();
+      pulseLoop.stop();
+      b1.stop();
+      b2.stop();
+      b3.stop();
+      b4.stop();
     };
-  }, [fadeAnim, scaleAnim, progressAnim, minDuration, onFinish]);
+  }, [
+    fadeAnim,
+    scaleAnim,
+    progressAnim,
+    orbitOuter,
+    orbitInner,
+    pulseCore,
+    bar1,
+    bar2,
+    bar3,
+    bar4,
+    minDuration,
+    onFinish,
+  ]);
+
+  const outerRotate = orbitOuter.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
+
+  const innerRotate = orbitInner.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['360deg', '0deg'],
+  });
+
+  const coreScale = pulseCore.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.92, 1.12],
+  });
+
+  const coreGlowOpacity = pulseCore.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.25, 0.65],
+  });
 
   const progressWidth = progressAnim.interpolate({
     inputRange: [0, 1],
@@ -68,10 +187,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         {...(Platform.OS === 'android' ? ({ backgroundColor: '#FAF8F2' } as any) : {})}
       />
 
-      {/* Top spacing */}
       <View style={styles.topSpacer} />
 
-      {/* Center Branding (Neo-Fintech Editorial Style) */}
+      {/* Pure CSS-Style Animated Geometric Centerpiece */}
       <Animated.View
         style={[
           styles.content,
@@ -81,32 +199,50 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           },
         ]}
       >
-        {/* Pastel Squircle Emblem Badge (Matching Quick-Action Pastel from image) */}
-        <View style={styles.emblemBadge}>
-          <View style={styles.vectorShield}>
-            <View style={styles.shieldOutline}>
-              <View style={styles.shieldCheck} />
+        <View style={styles.orbitalStage}>
+          {/* Outer Rotating Ring */}
+          <Animated.View
+            style={[
+              styles.outerRing,
+              { transform: [{ rotate: outerRotate }] },
+            ]}
+          >
+            <View style={styles.orbitDotTop} />
+            <View style={styles.orbitDotBottom} />
+          </Animated.View>
+
+          {/* Inner Counter-Rotating Ring */}
+          <Animated.View
+            style={[
+              styles.innerRing,
+              { transform: [{ rotate: innerRotate }] },
+            ]}
+          />
+
+          {/* Pulsing Glow Halo */}
+          <Animated.View
+            style={[
+              styles.pulseHalo,
+              {
+                opacity: coreGlowOpacity,
+                transform: [{ scale: coreScale }],
+              },
+            ]}
+          />
+
+          {/* Center Kinetic Wave Bars */}
+          <View style={styles.coreBox}>
+            <View style={styles.waveRow}>
+              <Animated.View style={[styles.waveBar, { transform: [{ scaleY: bar1 }] }]} />
+              <Animated.View style={[styles.waveBar, { transform: [{ scaleY: bar2 }] }]} />
+              <Animated.View style={[styles.waveBar, { transform: [{ scaleY: bar3 }] }]} />
+              <Animated.View style={[styles.waveBar, { transform: [{ scaleY: bar4 }] }]} />
             </View>
           </View>
         </View>
-
-        {/* Editorial Modern Serif Title (Matching $1,642.20 style) */}
-        <Text 
-          style={styles.appTitle} 
-          numberOfLines={1} 
-          adjustsFontSizeToFit
-          minimumFontScale={0.7}
-        >
-          NG GLOBAL
-        </Text>
-        <Text style={styles.appSubtitle}>
-          WORKFORCE & MULTI-COMPANY PLATFORM
-        </Text>
-
-     
       </Animated.View>
 
-      {/* Bottom Loading Indicator (Minimal, Clean, Unobtrusive) */}
+      {/* Bottom Loading Indicator */}
       <View style={styles.footer}>
         <View style={styles.progressBarTrack}>
           <Animated.View style={[styles.progressBarFill, { width: progressWidth }]} />

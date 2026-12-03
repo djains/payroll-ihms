@@ -27,7 +27,7 @@ import { colors } from '../../../theme/colors';
 import { ms } from '../../../theme/responsive';
 
 // Fallback radius if not specified by unit master
-const DEFAULT_GEOFENCE_RADIUS = 100; // metres
+const DEFAULT_GEOFENCE_RADIUS = 50; // metres
 
 /** Haversine formula – returns distance in metres between two GPS coords */
 function haversineMeters(

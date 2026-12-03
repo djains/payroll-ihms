@@ -1,0 +1,343 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  PermissionsAndroid,
+  Platform,
+  ActivityIndicator,
+  StatusBar,
+  useWindowDimensions,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppIcon } from '../../components/common';
+import { usePermissionStore } from '../../store/permissionStore';
+import { useAuthStore } from '../../store/authStore';
+import { openAppSettings } from '../../services/permission.service';
+import { useResponsive } from '../../theme/responsive';
+import { styles } from './PermissionChecklistScreen.styles';
+
+interface PermItem {
+  key: 'location' | 'background' | 'camera' | 'notifications';
+  title: string;
+  description: string;
+  icon: string;
+  granted: boolean;
+}
+
+export const PermissionChecklistScreen: React.FC = () => {
+  const {
+    status,
+    isBackgroundGranted,
+    checkPermissions,
+    requestPermissions,
+    requestBackgroundPermission,
+  } = usePermissionStore();
+  const { logout } = useAuthStore();
+  const { ms, maxContentWidth, isTablet } = useResponsive();
+  const { height } = useWindowDimensions();
+  const isCompact = height < 700;
+  const [busy, setBusy] = useState(false);
+
+  const items: PermItem[] = [
+    {
+      key: 'location',
+      title: 'Location Access',
+      description: 'Required for geofence attendance punch-in & punch-out.',
+      icon: 'location-on',
+      granted: Boolean(status?.location),
+    },
+    {
+      key: 'background',
+      title: 'Background Location (All the time)',
+      description: 'Required for shift tracking when app is minimized.',
+      icon: 'my-location',
+      granted: Boolean(isBackgroundGranted),
+    },
+    {
+      key: 'camera',
+      title: 'Camera Access',
+      description: 'Required for live selfie attendance & document upload.',
+      icon: 'camera-alt',
+      granted: Boolean(status?.camera),
+    },
+    {
+      key: 'notifications',
+      title: 'Push Notifications',
+      description: 'Required for shift reminders & site-leave alerts.',
+      icon: 'notifications-active',
+      granted: Boolean(status?.notifications),
+    },
+  ];
+
+  const grantedCount = items.filter((i) => i.granted).length;
+
+  const handleAllowSingle = async (key: PermItem['key']) => {
+    if (busy || Platform.OS !== 'android') return;
+    setBusy(true);
+    try {
+      if (key === 'location') {
+        const res = await PermissionsAndroid.requestMultiple([
+          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+          PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+        ]);
+        const anyNever =
+          res[PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION] ===
+            PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN ||
+          res[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION] ===
+            PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN;
+        if (anyNever) await openAppSettings();
+      } else if (key === 'background') {
+        if (!status?.location) {
+          await PermissionsAndroid.request(
+            PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
+          );
+        }
+        const ok = await requestBackgroundPermission();
+        if (!ok) {
+          await openAppSettings();
+        }
+      } else if (key === 'camera') {
+        const res = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.CAMERA
+        );
+        if (res === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
+          await openAppSettings();
+        }
+      } else if (key === 'notifications') {
+        if (typeof Platform.Version === 'number' && Platform.Version >= 33) {
+          const res = await PermissionsAndroid.request(
+            'android.permission.POST_NOTIFICATIONS' as any
+          );
+          if (res === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
+            await openAppSettings();
+          }
+        }
+      }
+      await checkPermissions(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAllowAll = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await requestPermissions();
+      const latest = usePermissionStore.getState();
+      if (latest.status?.location && !latest.isBackgroundGranted) {
+        const bgOk = await requestBackgroundPermission();
+        if (!bgOk) {
+          await openAppSettings();
+        }
+      }
+      await checkPermissions(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const badgeSize = isCompact ? ms(42) : ms(50);
+  const rowIconSize = isCompact ? ms(32) : ms(36);
+
+  return (
+    <SafeAreaView
+      style={styles.container}
+      edges={['top', 'bottom', 'left', 'right']}
+    >
+      <StatusBar barStyle="dark-content" />
+      <ScrollView
+        contentContainerStyle={{ flexGrow: 1 }}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
+        <View
+          style={[
+            styles.inner,
+            {
+              paddingHorizontal: ms(16),
+              paddingVertical: isCompact ? ms(10) : ms(16),
+            },
+            isTablet && { maxWidth: maxContentWidth },
+          ]}
+        >
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={[styles.title, { fontSize: isCompact ? ms(18) : ms(20) }]}>
+            Permissions Required
+          </Text>
+          <Text
+            style={[
+              styles.subtitle,
+              {
+                fontSize: isCompact ? ms(11.5) : ms(12.5),
+                lineHeight: isCompact ? ms(16) : ms(18),
+                marginTop: ms(4),
+                paddingHorizontal: ms(6),
+              },
+            ]}
+            numberOfLines={2}
+          >
+            Allow all permissions below to unlock app access.
+          </Text>
+          <View
+            style={[
+              styles.progressPill,
+              {
+                marginTop: isCompact ? ms(6) : ms(8),
+                paddingHorizontal: ms(12),
+                paddingVertical: ms(4),
+              },
+            ]}
+          >
+            <Text style={[styles.progressText, { fontSize: ms(11.5) }]}>
+              {grantedCount} of {items.length} Permissions Granted
+            </Text>
+          </View>
+        </View>
+
+        {/* Checklist */}
+        <View
+          style={[
+            styles.listCard,
+            {
+              padding: isCompact ? ms(8) : ms(10),
+              gap: isCompact ? ms(7) : ms(9),
+            },
+          ]}
+        >
+          {items.map((item) => (
+            <View
+              key={item.key}
+              style={[
+                styles.row,
+                item.granted && styles.rowGranted,
+                {
+                  paddingVertical: isCompact ? ms(8) : ms(10),
+                  paddingHorizontal: ms(10),
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.rowIconBox,
+                  item.granted && styles.rowIconBoxGranted,
+                  {
+                    width: rowIconSize,
+                    height: rowIconSize,
+                    marginRight: ms(10),
+                  },
+                ]}
+              >
+                <AppIcon
+                  name={item.icon as any}
+                  size={isCompact ? ms(18) : ms(20)}
+                  color={item.granted ? '#15803D' : '#D97706'}
+                />
+              </View>
+
+              <View style={[styles.rowBody, { marginRight: ms(8) }]}>
+                <Text
+                  style={[styles.rowTitle, { fontSize: isCompact ? ms(13) : ms(13.5) }]}
+                  numberOfLines={1}
+                >
+                  {item.title}
+                </Text>
+                <Text
+                  style={[
+                    styles.rowDesc,
+                    {
+                      fontSize: isCompact ? ms(10.5) : ms(11.5),
+                      lineHeight: isCompact ? ms(14) : ms(15),
+                      marginTop: 1,
+                    },
+                  ]}
+                  numberOfLines={2}
+                >
+                  {item.description}
+                </Text>
+              </View>
+
+              {item.granted ? (
+                <View
+                  style={[
+                    styles.statusBadgeGranted,
+                    { paddingHorizontal: ms(8), paddingVertical: ms(5) },
+                  ]}
+                >
+                  <AppIcon name="check-circle" size={13} color="#15803D" />
+                  <Text style={[styles.statusTextGranted, { fontSize: ms(11) }]}>
+                    Allowed
+                  </Text>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={[
+                    styles.allowSmallBtn,
+                    { paddingHorizontal: ms(11), paddingVertical: ms(6) },
+                  ]}
+                  onPress={() => handleAllowSingle(item.key)}
+                  disabled={busy}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.allowSmallText, { fontSize: ms(11.5) }]}>
+                    Allow
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ))}
+        </View>
+
+        {/* Footer Actions */}
+        <View style={[styles.footer, { gap: isCompact ? ms(7) : ms(9) }]}>
+          <TouchableOpacity
+            style={[
+              styles.primaryBtn,
+              { paddingVertical: isCompact ? ms(11) : ms(13) },
+            ]}
+            onPress={handleAllowAll}
+            disabled={busy}
+            activeOpacity={0.85}
+          >
+            {busy ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={[styles.primaryBtnText, { fontSize: ms(14.5) }]}>
+                Allow All Permissions
+              </Text>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.secondaryBtn,
+              { paddingVertical: isCompact ? ms(9) : ms(11) },
+            ]}
+            onPress={openAppSettings}
+            disabled={busy}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.secondaryBtnText, { fontSize: ms(13.5) }]}>
+              Open App Settings
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.logoutBtn, { paddingVertical: ms(4) }]}
+            onPress={logout}
+            disabled={busy}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.logoutText, { fontSize: ms(12.5) }]}>
+              Sign Out
+            </Text>
+          </TouchableOpacity>
+        </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+};

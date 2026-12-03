@@ -5,7 +5,6 @@ import { OfflineBanner } from './src/components/common/OfflineBanner';
 import { AppToast } from './src/components/common/AppToast';
 import { LiveShiftTracker } from './src/components/common/LiveShiftTracker';
 import { UpdatePromptModal } from './src/components/common/UpdatePromptModal';
-import { PermissionPromptModal } from './src/components/common/PermissionPromptModal';
 import { checkForInAppUpdate } from './src/services/inAppUpdate.service';
 
 export default function App() {
@@ -20,7 +19,6 @@ export default function App() {
       <OfflineBanner />
       <AppToast />
       <UpdatePromptModal />
-      <PermissionPromptModal />
     </SafeAreaProvider>
   );
 }

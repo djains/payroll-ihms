@@ -11,8 +11,17 @@ import { useAuthStore } from '../../store/authStore';
 import { useNavigation } from '../../navigation/navigationContext';
 import { useResponsive } from '../../theme/responsive';
 import { adminLoginSchema } from '../../utils/validation';
+import { CompanyOption } from './CompanySelectScreen';
 
-export const LoginScreen: React.FC = () => {
+interface LoginScreenProps {
+  selectedCompany?: CompanyOption | null;
+  onChangeCompany?: () => void;
+}
+
+export const LoginScreen: React.FC<LoginScreenProps> = ({
+  selectedCompany,
+  onChangeCompany,
+}) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -72,10 +81,21 @@ export const LoginScreen: React.FC = () => {
         
         {/* Centered App Branding */}
         <View style={styles.brandingHeader}>
-          <Text style={styles.heroTitle}>NG GLOBAL</Text>
+          <Text style={styles.heroTitle}>{selectedCompany?.name || 'NG GLOBAL'}</Text>
           <Text style={styles.heroSubtitle}>
-            INTEGRATED WORKFORCE PLATFORM
+            {selectedCompany?.subtitle?.toUpperCase() || 'INTEGRATED WORKFORCE PLATFORM'}
           </Text>
+          {onChangeCompany ? (
+            <TouchableOpacity
+              onPress={onChangeCompany}
+              activeOpacity={0.7}
+              style={{ marginTop: 8, paddingVertical: 4, paddingHorizontal: 10 }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: '600', color: '#D97706' }}>
+                ← Switch Organization
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         {/* Clean Unified Login Card */}

@@ -165,6 +165,10 @@ export const UnifiedDashboardScreen: React.FC = () => {
   const [kycStatus, setKycStatus] = useState<string>(
     initialCache?.kycStatus ?? 'Not Submitted'
   );
+  const [dashboardAvatarError, setDashboardAvatarError] = useState<boolean>(false);
+  useEffect(() => {
+    setDashboardAvatarError(false);
+  }, [currentUser?.avatarUrl]);
   const [pettyCashCount, setPettyCashCount] = useState<number>(
     initialCache?.pettyCashCount ?? 0
   );
@@ -725,25 +729,26 @@ export const UnifiedDashboardScreen: React.FC = () => {
                 useAuthStore.getState().updateCurrentUser({ joiningDate: item.JOINING_DATE });
               }
             }
-            if (item?.DEPT_CODE && (String(item.DEPT_CODE).includes('.') || String(item.DEPT_CODE).startsWith('http'))) {
+            if (item?.DEPT_CODE && /\.(jpg|jpeg|png|webp|gif)$/i.test(String(item.DEPT_CODE).trim())) {
               const pStr = String(item.DEPT_CODE).trim();
               const avatarUri = pStr.startsWith('http') ? pStr : `/media/documents/${pStr.replace(/^\/+/, '')}`;
-              if (currentUser && currentUser.avatarUrl !== avatarUri) {
+              const currentUrl = currentUser?.avatarUrl || '';
+              if (!currentUrl.startsWith('file://') && currentUser && currentUser.avatarUrl !== avatarUri) {
                 useAuthStore.getState().updateCurrentUser({ avatarUrl: avatarUri });
               }
-            } else if (currentUser && !currentUser.avatarUrl) {
+            } else if (currentUser && !(currentUser.avatarUrl || '').startsWith('file://')) {
               // Modern Web Portal photo fallback (/api/hr/employee-documents/)
               staffApi.getEmployeeDocuments(currentUser.username || empCode).then((mDocRes) => {
                 if (mDocRes.success && mDocRes.data) {
                   const mList = Array.isArray(mDocRes.data.results) ? mDocRes.data.results : (Array.isArray(mDocRes.data) ? mDocRes.data : []);
                   const photoItem = mList.find((d: any) => {
-                    const key = String(d.document_type || '').toLowerCase();
-                    return (key.includes('photo') || key.includes('passport')) && (d.file || d.file_url);
+                    const key = String(d.document_type || d.image_name || '').toLowerCase();
+                    return (key.includes('photo') || key.includes('passport')) && (d.file || d.file_url || d.image_path || d.image_url);
                   });
                   if (photoItem) {
-                    const rawP = photoItem.file || photoItem.file_url;
+                    const rawP = photoItem.file || photoItem.file_url || photoItem.image_path || photoItem.image_url;
                     const src = apiClient.getImageSource(rawP);
-                    if (src?.uri) {
+                    if (src?.uri && currentUser.avatarUrl !== src.uri) {
                       useAuthStore.getState().updateCurrentUser({ avatarUrl: src.uri });
                     }
                   }
@@ -2230,11 +2235,12 @@ export const UnifiedDashboardScreen: React.FC = () => {
             }
           >
             <View style={[styles.avatarCircle, { backgroundColor: brandColor, overflow: 'hidden' }]}>
-              {currentUser?.avatarUrl && apiClient.getImageSource(currentUser.avatarUrl) ? (
+              {currentUser?.avatarUrl && !dashboardAvatarError && apiClient.getImageSource(currentUser.avatarUrl) ? (
                 <Image
                   source={apiClient.getImageSource(currentUser.avatarUrl)!}
                   style={{ width: '100%', height: '100%' }}
                   resizeMode="cover"
+                  onError={() => setDashboardAvatarError(true)}
                 />
               ) : (
                 <Text style={styles.avatarInitials}>

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "451303666857",
+    "project_id": "payroll-ihms",
+    "storage_bucket": "payroll-ihms.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:451303666857:android:d729b49214eb9dfd6ee5b8",
+        "android_client_info": {
+          "package_name": "com.ngglobal"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBrdoan0pHPbDK4_EDXcfaGuNM8OidKi2o"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

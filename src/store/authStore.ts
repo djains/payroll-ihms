@@ -8,6 +8,10 @@ import { ANDROID_API_KEY } from '../api/config';
 import { useNotificationStore } from './notificationStore';
 import { useSuperAdminStore } from './superAdminStore';
 import { useShiftTrackingStore } from './shiftTrackingStore';
+import {
+  initFcmNotifications,
+  cleanupFcmListeners,
+} from '../services/fcmNotificationService';
 
 export interface AuthState {
   currentUser: User | null;
@@ -90,6 +94,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             isAuthenticated: true,
             isRestoring: false,
           });
+          initFcmNotifications(sessionData.user).catch(() => {});
 
           // In background, refresh permissions & profile from live MySQL
           authApi.getMe().then(async (meRes) => {
@@ -702,6 +707,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           token: authToken,
           isLoading: false,
         });
+        initFcmNotifications(backendUser).catch(() => {});
 
         const sessionPayload = {
           user: backendUser,
@@ -739,6 +745,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: () => {
+    cleanupFcmListeners();
     // Stop background shift GPS tracking immediately on logout
     useShiftTrackingStore.getState().setShiftActive(false);
     if (Platform.OS === 'android') {

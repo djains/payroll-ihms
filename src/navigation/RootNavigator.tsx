@@ -1,15 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, BackHandler } from 'react-native';
+import { View, BackHandler, AppState } from 'react-native';
 import { styles } from './RootNavigator.styles';
 import { useAuthStore } from '../store/authStore';
+import { usePermissionStore } from '../store/permissionStore';
+import { initFcmNotifications } from '../services/fcmNotificationService';
 import { showToast } from '../store/toastStore';
 import { useNavigationState, useNavigation, NavigationProvider } from './navigationContext';
 import { DynamicBottomTabs } from './DynamicBottomTabs';
 
 // Splash Screen
 import { SplashScreen } from '../screens/common/SplashScreen';
+import { PermissionChecklistScreen } from '../screens/common/PermissionChecklistScreen';
 
 // Auth Screens
+import { CompanySelectScreen, CompanyOption } from '../screens/auth/CompanySelectScreen';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 
@@ -159,13 +163,42 @@ const TAB_SCREEN_NAMES = [
 
 const NavigationRouter: React.FC = () => {
   const [showSplash, setShowSplash] = useState(true);
+  const [selectedCompany, setSelectedCompany] = useState<CompanyOption | null>(null);
   const { isAuthenticated, currentUser, restoreSession, isRestoring } = useAuthStore();
+  const {
+    status: permStatus,
+    isBackgroundGranted,
+    checkPermissions,
+  } = usePermissionStore();
   const { currentRoute, history } = useNavigationState();
   const { reset, goBack } = useNavigation();
 
   useEffect(() => {
     restoreSession();
   }, [restoreSession]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    checkPermissions(true);
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') {
+        checkPermissions(true);
+      }
+    });
+    return () => sub.remove();
+  }, [isAuthenticated, currentRoute.name, checkPermissions]);
+
+  const allPermissionsGranted =
+    Boolean(permStatus?.location) &&
+    Boolean(permStatus?.camera) &&
+    Boolean(permStatus?.notifications) &&
+    Boolean(isBackgroundGranted);
+
+  useEffect(() => {
+    if (isAuthenticated && allPermissionsGranted && currentUser) {
+      initFcmNotifications(currentUser).catch(() => {});
+    }
+  }, [isAuthenticated, allPermissionsGranted, currentUser]);
 
   const dashboardRoute = currentUser?.role === 'SUPER_ADMIN'
     ? 'SuperAdminDashboard'
@@ -237,12 +270,28 @@ const NavigationRouter: React.FC = () => {
     );
   }
 
-  // If not authenticated, ensure we show Login or ForgotPassword
+  // If not authenticated, show CompanySelect -> Login or ForgotPassword
   if (!isAuthenticated) {
     if (currentRoute.name === 'ForgotPassword') {
       return <ForgotPasswordScreen />;
     }
-    return <LoginScreen />;
+    if (!selectedCompany) {
+      return (
+        <CompanySelectScreen
+          onSelectCompany={(company) => setSelectedCompany(company)}
+        />
+      );
+    }
+    return (
+      <LoginScreen
+        selectedCompany={selectedCompany}
+        onChangeCompany={() => setSelectedCompany(null)}
+      />
+    );
+  }
+
+  if (!allPermissionsGranted) {
+    return <PermissionChecklistScreen />;
   }
 
   // Route resolution based on role
