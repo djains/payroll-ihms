@@ -472,7 +472,20 @@ export const SiteUnitsScreen: React.FC = () => {
         })
       );
 
+      console.log('[SiteUnits] updateUnit response:', res);
       if (res.success) {
+        const updatedList = units.map((u) =>
+          u.id === selectedUnitForGps.id
+            ? {
+                ...u,
+                unit_lattitude: cleanLat,
+                unit_longtitude: cleanLon,
+                area_meters: cleanRadius,
+              }
+            : u
+        );
+        cachedUnits = updatedList;
+        setUnits(updatedList);
         showToast({
           type: 'success',
           title: 'GPS Coordinates Updated',

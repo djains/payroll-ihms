@@ -26,6 +26,7 @@
     "react-native-screens": "^4.30.0",
     "react-native-vector-icons": "^10.3.0",
     "react-native-webview": "^14.0.1",
+    "xlsx": "^0.18.5",
     "zod": "^3.25.76",
     "zustand": "^5.0.16"
   },

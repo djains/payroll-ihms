@@ -22,8 +22,10 @@ import {
 import { useNavigation } from '../../../navigation';
 import { useTenantStore } from '../../../store/tenantStore';
 import { useAuthStore } from '../../../store/authStore';
+import { showToast } from '../../../store/toastStore';
 import { apiClient } from '../../../api/client';
 import { apiConfig } from '../../../api/config';
+import { saveAttendanceExcel, ExcelAttendanceRow } from '../../../utils/excelExport';
 import { colors } from '../../../theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -113,6 +115,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
   );
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [exportingType, setExportingType] = useState<'daily' | 'weekly' | null>(null);
 
   // Live client-side employee filter by name, code or branch
   const filteredRecords = useMemo(() => {
@@ -230,6 +233,85 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
   const onRefresh = () => {
     setRefreshing(true);
     fetchDayAttendance();
+  };
+
+  const mapRecordsToExcelRows = (list: AttendancePunchRecord[], fallbackDate: string): ExcelAttendanceRow[] =>
+    list.map((item) => {
+      const addrStr = String(item.address || '');
+      const upperAddr = addrStr.toUpperCase();
+      const mode = upperAddr.startsWith('[WFH]')
+        ? 'WFH'
+        : upperAddr.startsWith('[OFFSITE]')
+        ? 'OFFSITE'
+        : 'ONSITE';
+      const inRaw = item.camera_intime || item.attendances_intime || item.Date_Time || '';
+      const outRaw = item.camera_outtime || item.attendances_outtime || '';
+      const rawDate = String(item.Date_Time || fallbackDate).split(' ')[0];
+      return {
+        empCode: item.emp_code || '',
+        empName: item.EMP_NAME || 'Staff Member',
+        workMode: mode,
+        unitName: item.unit_name || item.unit_code || 'Site',
+        date: rawDate,
+        punchIn: formatPunchTime(inRaw).formatted,
+        punchOut: formatPunchTime(outRaw).formatted,
+        distance: item.distances ? String(item.distances) : '0',
+        address: addrStr,
+      };
+    });
+
+  const handleExportDaily = async () => {
+    if (exportingType) return;
+    const list = filteredRecords.length > 0 ? filteredRecords : records;
+    if (list.length === 0) {
+      showToast({ type: 'info', title: 'No Data', message: 'No punch records to export for this date.' });
+      return;
+    }
+    setExportingType('daily');
+    try {
+      const dStr = String(selectedDay).padStart(2, '0');
+      const mStr = String(selectedMonth + 1).padStart(2, '0');
+      const yStr = String(selectedYear);
+      const fileName = `Attendance_Daily_${dStr}-${mStr}-${yStr}.xlsx`;
+      const rows = mapRecordsToExcelRows(list, `${dStr}/${mStr}/${yStr}`);
+      const savedPath = await saveAttendanceExcel(fileName, rows, `Daily ${dStr}-${mStr}-${yStr}`);
+      showToast({ type: 'success', title: 'Excel Downloaded', message: `Saved to ${savedPath}` });
+    } catch (e: any) {
+      showToast({ type: 'error', title: 'Export Failed', message: e?.message || 'Could not export Excel.' });
+    } finally {
+      setExportingType(null);
+    }
+  };
+
+  const handleExportWeekly = async () => {
+    if (exportingType) return;
+    setExportingType('weekly');
+    try {
+      const endDate = new Date(selectedYear, selectedMonth, selectedDay);
+      const startDate = new Date(endDate.getTime() - 6 * 24 * 60 * 60 * 1000);
+      const fmt = (d: Date) =>
+        `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+      const fromStr = fmt(startDate);
+      const toStr = fmt(endDate);
+      const url = `/api/attendance/android-logs-portal/attendance-logs/?from_date=${fromStr}&to_date=${toStr}&state_name=ALL&unit_code=ALL&client_code=ALL`;
+      const res = await apiClient.get<any>(url);
+      let list: AttendancePunchRecord[] = [];
+      if (res.success && res.data) {
+        list = Array.isArray(res.data) ? res.data : res.data.results || [];
+      }
+      if (list.length === 0) {
+        showToast({ type: 'info', title: 'No Data', message: `No punch records found from ${fromStr} to ${toStr}.` });
+        return;
+      }
+      const fileName = `Attendance_Weekly_${fromStr.replace(/\//g, '-')}_to_${toStr.replace(/\//g, '-')}.xlsx`;
+      const rows = mapRecordsToExcelRows(list, toStr);
+      const savedPath = await saveAttendanceExcel(fileName, rows, 'Weekly Attendance');
+      showToast({ type: 'success', title: 'Weekly Excel Downloaded', message: `Saved to ${savedPath}` });
+    } catch (e: any) {
+      showToast({ type: 'error', title: 'Export Failed', message: e?.message || 'Could not export weekly Excel.' });
+    } finally {
+      setExportingType(null);
+    }
   };
 
   const buildImageUrl = (fileName?: string) => {
@@ -386,6 +468,59 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
             {records.length} Present
           </Text>
         </View>
+      </View>
+
+      {/* 2a. Daily & Weekly Excel Download Buttons */}
+      <View style={{ flexDirection: 'row', gap: 10, marginHorizontal: 16, marginBottom: 12 }}>
+        <TouchableOpacity
+          style={{
+            flex: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            backgroundColor: '#0F172A',
+            paddingVertical: 10,
+            borderRadius: 10,
+          }}
+          onPress={handleExportDaily}
+          disabled={exportingType !== null}
+          activeOpacity={0.85}
+        >
+          {exportingType === 'daily' ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <AppIcon name="download" size={16} color="#FFFFFF" />
+          )}
+          <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>
+            Daily Excel
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={{
+            flex: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            backgroundColor: '#047857',
+            paddingVertical: 10,
+            borderRadius: 10,
+          }}
+          onPress={handleExportWeekly}
+          disabled={exportingType !== null}
+          activeOpacity={0.85}
+        >
+          {exportingType === 'weekly' ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <AppIcon name="download" size={16} color="#FFFFFF" />
+          )}
+          <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>
+            Weekly Excel
+          </Text>
+        </TouchableOpacity>
       </View>
 
       {/* 2b. Employee Search Bar */}

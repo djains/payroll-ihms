@@ -222,10 +222,18 @@ interface MapRoutePoint {
   address: string;
 }
 
-const generateRouteMapHtml = (points: MapRoutePoint[]): string => {
+const generateRouteMapHtml = (
+  points: MapRoutePoint[],
+  basePoint?: { lat: number; lng: number } | null,
+  baseRadius?: number | null
+): string => {
   if (!points || points.length === 0) {
     return `<!DOCTYPE html><html><body style="display:flex;align-items:center;justify-content:center;height:100vh;margin:0;font-family:sans-serif;color:#64748B;background:#F8FAFC;"><p style="font-size:12px;font-weight:700;">No coordinates to plot</p></body></html>`;
   }
+
+  const safeBaseJson = JSON.stringify(
+    basePoint && baseRadius ? { lat: basePoint.lat, lng: basePoint.lng, radius: baseRadius } : null
+  );
 
   const safePointsJson = JSON.stringify(
     points.map((p) => ({
@@ -309,6 +317,7 @@ const generateRouteMapHtml = (points: MapRoutePoint[]): string => {
   <div id="map"></div>
   <script>
     var points = ${safePointsJson};
+    var baseFence = ${safeBaseJson};
     var map = L.map('map', {
       zoomControl: false,
       attributionControl: false
@@ -317,6 +326,16 @@ const generateRouteMapHtml = (points: MapRoutePoint[]): string => {
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19
     }).addTo(map);
+
+    if (baseFence && baseFence.lat && baseFence.lng && baseFence.radius) {
+      L.circle([baseFence.lat, baseFence.lng], {
+        radius: baseFence.radius,
+        color: '#0F766E',
+        fillColor: '#14B8A6',
+        fillOpacity: 0.12,
+        weight: 1.5
+      }).addTo(map);
+    }
 
     var latlngs = [];
     var markers = [];
@@ -353,23 +372,63 @@ const generateRouteMapHtml = (points: MapRoutePoint[]): string => {
     });
 
     if (latlngs.length > 1) {
-      // Border line
-      L.polyline(latlngs, {
-        color: '#1E40AF',
-        weight: 6,
-        opacity: 0.25
-      }).addTo(map);
-
-      // Main route polyline
-      L.polyline(latlngs, {
-        color: '#2563EB',
-        weight: 3.5,
-        opacity: 0.9,
-        dashArray: '8, 6'
-      }).addTo(map);
-
       var bounds = L.latLngBounds(latlngs);
       map.fitBounds(bounds, { padding: [35, 35], maxZoom: 17 });
+
+      function drawFallbackLine() {
+        L.polyline(latlngs, {
+          color: '#1E40AF',
+          weight: 6,
+          opacity: 0.25
+        }).addTo(map);
+        L.polyline(latlngs, {
+          color: '#2563EB',
+          weight: 3.5,
+          opacity: 0.9,
+          dashArray: '8, 6'
+        }).addTo(map);
+      }
+
+      // Snap route along actual roads using OSRM (Blinkit/Zomato style) with straight-line fallback
+      try {
+        var sampled = latlngs;
+        if (latlngs.length > 25) {
+          sampled = [latlngs[0]];
+          var step = Math.ceil((latlngs.length - 2) / 23);
+          for (var i = 1; i < latlngs.length - 1; i += step) {
+            sampled.push(latlngs[i]);
+          }
+          sampled.push(latlngs[latlngs.length - 1]);
+        }
+        var coordsParam = sampled.map(function(c) { return c[1] + ',' + c[0]; }).join(';');
+        var ctrl = new AbortController();
+        var tId = setTimeout(function() { ctrl.abort(); }, 4000);
+        fetch('https://router.project-osrm.org/route/v1/driving/' + coordsParam + '?overview=full&geometries=geojson', { signal: ctrl.signal })
+          .then(function(r) { clearTimeout(tId); return r.json(); })
+          .then(function(data) {
+            if (data && data.routes && data.routes[0] && data.routes[0].geometry && data.routes[0].geometry.coordinates) {
+              var roadLatLngs = data.routes[0].geometry.coordinates.map(function(pt) { return [pt[1], pt[0]]; });
+              L.polyline(roadLatLngs, {
+                color: '#1E40AF',
+                weight: 7,
+                opacity: 0.28
+              }).addTo(map);
+              L.polyline(roadLatLngs, {
+                color: '#2563EB',
+                weight: 4.5,
+                opacity: 0.95
+              }).addTo(map);
+            } else {
+              drawFallbackLine();
+            }
+          })
+          .catch(function() {
+            clearTimeout(tId);
+            drawFallbackLine();
+          });
+      } catch (e) {
+        drawFallbackLine();
+      }
     } else if (latlngs.length === 1) {
       map.setView(latlngs[0], 16);
       markers[0].openPopup();
@@ -440,6 +499,12 @@ export const WorkersListScreen: React.FC = () => {
   const [loadingTracking, setLoadingTracking] = useState(false);
   const [trackingDaysRange, setTrackingDaysRange] = useState<1 | 7 | 30>(7);
   const [trackingError, setTrackingError] = useState<string | null>(null);
+  const [trackingMeta, setTrackingMeta] = useState<{
+    mode?: string;
+    basePoint?: { lat: number; lng: number } | null;
+    baseRadius?: number | null;
+    geofenceFlag?: string | null;
+  } | null>(null);
   const [todayPunchStatus, setTodayPunchStatus] = useState<'not_punched' | 'active' | 'ended' | null>(null);
   const [todayPunchLabel, setTodayPunchLabel] = useState<string>('');
   const [todayPunchRecord, setTodayPunchRecord] = useState<any | null>(null);
@@ -772,22 +837,53 @@ export const WorkersListScreen: React.FC = () => {
       const toDt = new Date();
       const fromDt = new Date();
       fromDt.setDate(toDt.getDate() - (daysRange - 1));
+      const yyyy = toDt.getFullYear();
+      const mm = String(toDt.getMonth() + 1).padStart(2, '0');
+      const dd = String(toDt.getDate()).padStart(2, '0');
+      const historyDateStr = `${yyyy}-${mm}-${dd}`;
 
       const unitParam = (worker.unit_code || '').trim();
-      const url = `/api/masters/portal/ho/tracking/?unit_code=${encodeURIComponent(
+      const historyUrl = `/api/attendance/tracking/history/?emp_code=${encodeURIComponent(
+        worker.emp_code
+      )}&date=${encodeURIComponent(historyDateStr)}`;
+      const legacyUrl = `/api/masters/portal/ho/tracking/?unit_code=${encodeURIComponent(
         unitParam
       )}&from=${encodeURIComponent(formatDdmmyyyy(fromDt))}&to=${encodeURIComponent(
         formatDdmmyyyy(toDt)
       )}`;
 
-      const [trackResult, punchResult] = await Promise.allSettled([
-        timedWorkersApi(`Live Tracking for Unit ${unitParam} (GET /api/masters/portal/ho/tracking/)`, () =>
-          apiClient.get<any>(url)
+      const [historyResult, punchResult] = await Promise.allSettled([
+        timedWorkersApi(`Tracking History (${worker.emp_code})`, () =>
+          apiClient.get<any>(historyUrl)
         ),
         timedWorkersApi(`Tracking Punch Logs (${worker.emp_code}) (GET /api/attendance/android-logs/)`, () =>
           staffApi.getLivePunchLogs(worker.emp_code)
         ),
       ]);
+
+      let trackResult: PromiseSettledResult<any> = historyResult;
+      const historyPts =
+        historyResult.status === 'fulfilled' &&
+        historyResult.value.success &&
+        Array.isArray(historyResult.value.data?.points)
+          ? historyResult.value.data.points
+          : [];
+
+      if (historyPts.length > 0 && daysRange === 1 && historyResult.status === 'fulfilled') {
+        const hData = historyResult.value.data;
+        setTrackingMeta({
+          mode: hData.mode || undefined,
+          basePoint: hData.base_point || null,
+          baseRadius: hData.base_radius || null,
+          geofenceFlag: hData.geofence_flag || null,
+        });
+      } else {
+        setTrackingMeta(null);
+        const legacyRes = await timedWorkersApi(`Live Tracking for Unit ${unitParam} (GET /api/masters/portal/ho/tracking/)`, () =>
+          apiClient.get<any>(legacyUrl)
+        );
+        trackResult = { status: 'fulfilled', value: legacyRes };
+      }
 
       // Resolve today's punch-in / punch-out status from SQL punch logs
       if (punchResult.status === 'fulfilled' && punchResult.value.success && punchResult.value.data) {
@@ -872,7 +968,49 @@ export const WorkersListScreen: React.FC = () => {
         setTodayPunchLabel('Not Punched In Today');
       }
 
-      if (trackResult.status === 'fulfilled' && trackResult.value.success && trackResult.value.data) {
+      if (historyPts.length > 0 && daysRange === 1) {
+        const formatUtcToLocal = (rawDt: string, rawTime: string): string => {
+          try {
+            if (rawDt && rawDt.includes(' ')) {
+              const iso = rawDt.replace(' ', 'T') + (rawDt.endsWith('Z') ? '' : 'Z');
+              const d = new Date(iso);
+              if (!isNaN(d.getTime())) {
+                return d.toLocaleTimeString('en-IN', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                  hour12: true,
+                });
+              }
+            }
+          } catch {}
+          return rawDt || rawTime || '';
+        };
+
+        const mappedRows = historyPts.map((pt: any) => {
+          let ts = 0;
+          try {
+            const rawDt = String(pt.datetime || '');
+            if (rawDt.includes(' ')) {
+              ts = Date.parse(rawDt.replace(' ', 'T') + (rawDt.endsWith('Z') ? '' : 'Z')) || 0;
+            }
+          } catch {}
+          return {
+            emp_code: worker.emp_code,
+            cur_latitude: String(pt.lat),
+            cur_longtitude: String(pt.lng),
+            cur_date: formatUtcToLocal(pt.datetime || '', pt.time || ''),
+            _ts: ts,
+            cur_address:
+              pt.type === 'START'
+                ? 'Shift Start (Punch-In)'
+                : pt.dist
+                ? `Moved +${Math.round(pt.dist)}m`
+                : 'Live GPS Point',
+          };
+        });
+        setTrackingLogs(mappedRows);
+      } else if (trackResult.status === 'fulfilled' && trackResult.value.success && trackResult.value.data) {
         const resData = trackResult.value.data;
         const list = Array.isArray(resData) ? resData : resData.results || [];
         const targetName = (worker.emp_name || '').trim().toLowerCase();
@@ -987,7 +1125,14 @@ export const WorkersListScreen: React.FC = () => {
       }
     }
 
-    // 2. Intermediate tracking pings (sorted oldest to newest)
+    // 2. Intermediate tracking pings (strictly sorted oldest to newest by timestamp)
+    const parseLogTs = (r: any): number => {
+      if (typeof r._ts === 'number' && r._ts > 0) return r._ts;
+      const raw = String(r.cur_date || '').trim();
+      const parsed = Date.parse(raw.replace(' ', 'T'));
+      return isNaN(parsed) ? 0 : parsed;
+    };
+
     const validPings = trackingLogs
       .filter((r: any) => {
         const lt = parseFloat(r.cur_latitude);
@@ -995,7 +1140,12 @@ export const WorkersListScreen: React.FC = () => {
         return !isNaN(lt) && !isNaN(lg) && lt !== 0 && lg !== 0;
       })
       .slice()
-      .reverse();
+      .sort((a: any, b: any) => {
+        const ta = parseLogTs(a);
+        const tb = parseLogTs(b);
+        if (ta && tb) return ta - tb;
+        return 0;
+      });
 
     // Deduplicate pings that are at the exact same location (< 15 meters)
     const filteredPings: any[] = [];
@@ -1999,7 +2149,14 @@ NG GLOBAL Administration`,
                   <View style={styles.trackingMapContainer}>
                     <WebViewComponent
                       originWhitelist={['*']}
-                      source={{ html: generateRouteMapHtml(routePoints), baseUrl: 'https://localhost' }}
+                      source={{
+                        html: generateRouteMapHtml(
+                          routePoints,
+                          trackingMeta?.mode === 'ONSITE' ? trackingMeta?.basePoint : null,
+                          trackingMeta?.mode === 'ONSITE' ? trackingMeta?.baseRadius : null
+                        ),
+                        baseUrl: 'https://localhost',
+                      }}
                       style={styles.trackingMapWebView}
                       javaScriptEnabled={true}
                       domStorageEnabled={true}

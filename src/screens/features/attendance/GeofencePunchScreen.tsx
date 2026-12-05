@@ -89,6 +89,7 @@ export const GeofencePunchScreen: React.FC = () => {
         const empCode = currentUser?.empCode || currentUser?.username || '';
         const userUnitCode = (currentUser as any)?.scope?.unit_code || currentUser?.branchOrUnit || '';
 
+        let gotLiveRadius = false;
         // 0. Fetch live Master Unit coordinates & Geofence Distance directly from Mobile API (Accessible by staff)
         if (empCode) {
           try {
@@ -100,7 +101,7 @@ export const GeofencePunchScreen: React.FC = () => {
               if (cObj) {
                 const latVal = parseFloat(cObj.UNIT_LATTITUDE || cObj.unit_latitude || cObj.LATTITUDE || cObj.latitude || '0');
                 const lonVal = parseFloat(cObj.UNIT_LONGTITUDE || cObj.unit_longitude || cObj.LONGTITUDE || cObj.longitude || '0');
-                const distVal = parseFloat(cObj.DISTANCE || cObj.distance || cObj.AREA_METERS || cObj.area_meters || '0');
+                const distVal = parseFloat(cObj.UNIT_DISTANCE || cObj.unit_distance || cObj.DISTANCE || cObj.distance || cObj.AREA_METERS || cObj.area_meters || '0');
                 const uName = cObj.UNIT_NAME || cObj.unit_name;
                 const uCode = cObj.UNIT_CODE || cObj.unit_code;
                 const uAddr = cObj.UNIT_ADDRESS || cObj.unit_address || cObj.ADDRESS || cObj.address;
@@ -111,6 +112,7 @@ export const GeofencePunchScreen: React.FC = () => {
                 }
                 if (!isNaN(distVal) && distVal > 0) {
                   setGeofenceRadius(distVal);
+                  gotLiveRadius = true;
                 }
                 if (uName) setUnitName(uName);
                 if (uCode) setUnitCode(uCode);
@@ -151,8 +153,10 @@ export const GeofencePunchScreen: React.FC = () => {
           'ng it': { unit_code: 'NG IT', unit_name: 'It sector', client_code: 'C01', unit_city: 'Pune', state_name: 'Maharashtra', region: 'Maharashtra', unit_add1: 'Phenx mall', area_meters: '100' },
         };
 
+        let fromKnownMap = false;
         if (!resolvedUnitObj && KNOWN_UNITS_MAP[targetLower]) {
           resolvedUnitObj = KNOWN_UNITS_MAP[targetLower];
+          fromKnownMap = true;
         }
 
         if (resolvedUnitObj) {
@@ -165,7 +169,7 @@ export const GeofencePunchScreen: React.FC = () => {
           const area = uObj.unit_add1 || uObj.unit_add2 || uObj.unit_city || 'Premises Address';
           setLocationArea(area);
 
-          if (uObj.area_meters) {
+          if (uObj.area_meters && (!fromKnownMap || !gotLiveRadius)) {
             const rad = parseFloat(uObj.area_meters);
             if (!isNaN(rad) && rad > 0) setGeofenceRadius(rad);
           }
@@ -896,20 +900,33 @@ export const GeofencePunchScreen: React.FC = () => {
       let currentAddrText = resolvedCurrentAddress;
       if (isGeofenceBypassed && !currentAddrText && currentLat && currentLon) {
         try {
-          const ctrl = new AbortController();
-          const tId = setTimeout(() => ctrl.abort(), 3000);
-          const geoRes = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${currentLat}&lon=${currentLon}&zoom=18&addressdetails=1`,
-            { headers: { 'User-Agent': 'IHMS-Mobile-App/1.0' }, signal: ctrl.signal }
-          );
-          clearTimeout(tId);
-          if (geoRes.ok) {
-            const gJson: any = await geoRes.json();
-            if (gJson?.display_name) {
-              currentAddrText = String(gJson.display_name).trim().slice(0, 180);
-              setResolvedCurrentAddress(currentAddrText);
-            }
-          }
+          currentAddrText = await new Promise<string>((resolve) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open(
+              'GET',
+              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${currentLat}&lon=${currentLon}&zoom=18&addressdetails=1`,
+              true
+            );
+            xhr.timeout = 3000;
+            xhr.setRequestHeader('User-Agent', 'IHMS-Mobile-App/1.0');
+            xhr.onload = () => {
+              try {
+                if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText) {
+                  const gJson: any = JSON.parse(xhr.responseText);
+                  if (gJson?.display_name) {
+                    const addr = String(gJson.display_name).trim().slice(0, 180);
+                    setResolvedCurrentAddress(addr);
+                    resolve(addr);
+                    return;
+                  }
+                }
+              } catch {}
+              resolve('');
+            };
+            xhr.onerror = () => resolve('');
+            xhr.ontimeout = () => resolve('');
+            xhr.send();
+          });
         } catch {}
       }
 
@@ -935,6 +952,7 @@ export const GeofencePunchScreen: React.FC = () => {
         unit_emplongtitude: String(currentLon),
         unit_distance: String(distanceMeters),
         unit_empaddress: String(finalAddress).slice(0, 250),
+        work_mode: selectedMode,
         comp_code: currentUser?.companyId || 'C01',
       };
 
@@ -952,6 +970,9 @@ export const GeofencePunchScreen: React.FC = () => {
             inTimeStr: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           }));
           useShiftTrackingStore.getState().setWorkMode(selectedMode);
+          useShiftTrackingStore.getState().setPunchInCoords(
+            currentLat && currentLon ? { lat: currentLat, lon: currentLon } : null
+          );
           useShiftTrackingStore.getState().setShiftActive(true);
         } else {
           setShiftPunchState((prev) => ({
@@ -959,6 +980,7 @@ export const GeofencePunchScreen: React.FC = () => {
             hasPunchedOut: true,
             outTimeStr: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           }));
+          useShiftTrackingStore.getState().setPunchInCoords(null);
           useShiftTrackingStore.getState().setShiftActive(false);
         }
         showAlert(
@@ -1029,14 +1051,17 @@ export const GeofencePunchScreen: React.FC = () => {
       attributionControl: false,
       dragging: ${isInteractive ? 'true' : 'false'},
       touchZoom: ${isInteractive ? 'true' : 'false'}
-    }).setView([${unitLat}, ${unitLon}], 17);
+    }).setView([${isModeBypassed && currentLat !== null ? currentLat : unitLat}, ${isModeBypassed && currentLon !== null ? currentLon : unitLon}], 17);
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
 
-    // Dynamic Geofence Perimeter Circle around Assigned Unit from MySQL
+    ${
+      !isModeBypassed
+        ? `
+    // Dynamic Geofence Perimeter Circle around Assigned Unit (On-Site only)
     var circle = L.circle([${unitLat}, ${unitLon}], {
-      color: '${insideGeofence ? "#10b981" : "#ef4444"}',
-      fillColor: '${insideGeofence ? "#10b981" : "#ef4444"}',
+      color: '${insideGeofence ? '#10b981' : '#ef4444'}',
+      fillColor: '${insideGeofence ? '#10b981' : '#ef4444'}',
       fillOpacity: 0.22,
       weight: 2,
       radius: ${activeRadius}
@@ -1049,6 +1074,9 @@ export const GeofencePunchScreen: React.FC = () => {
       iconAnchor: [50, 13]
     });
     L.marker([${unitLat}, ${unitLon}], { icon: unitIcon }).addTo(map);
+    `
+        : ''
+    }
 
     var userMarker = null;
     var guideLine = null;
@@ -1067,6 +1095,9 @@ export const GeofencePunchScreen: React.FC = () => {
         userMarker.setLatLng([lat, lon]);
       }
 
+      ${
+        !isModeBypassed
+          ? `
       if (!guideLine) {
         guideLine = L.polyline([[lat, lon], [${unitLat}, ${unitLon}]], {
           color: '#64748b',
@@ -1079,6 +1110,11 @@ export const GeofencePunchScreen: React.FC = () => {
 
       var bounds = L.latLngBounds([[lat, lon], [${unitLat}, ${unitLon}]]);
       map.fitBounds(bounds, { padding: [35, 35], maxZoom: 18 });
+      `
+          : `
+      map.setView([lat, lon], 17);
+      `
+      }
     }
 
     ${currentLat !== null && currentLon !== null ? `updatePosition(${currentLat}, ${currentLon}, ${gpsAccuracy || 5});` : ''}
@@ -1356,6 +1392,7 @@ export const GeofencePunchScreen: React.FC = () => {
           style={styles.mapWrapper}
         >
           <WebViewComponent
+            key={`compact-${selectedMode}-${unitLat}-${unitLon}-${geofenceRadius}`}
             ref={compactWebViewRef}
             originWhitelist={['*']}
             source={{ html: buildMapHtml(false), baseUrl: 'https://localhost' }}
@@ -1388,6 +1425,13 @@ export const GeofencePunchScreen: React.FC = () => {
                 <View style={[styles.gpsPulseDot, styles.gpsPulseDotError]} />
                 <Text style={[styles.gpsPillText, { color: '#DC2626' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                   GPS Signal Weak / Disabled
+                </Text>
+              </View>
+            ) : isModeBypassed ? (
+              <View style={[styles.gpsPill, styles.gpsPillSuccess]}>
+                <View style={[styles.gpsPulseDot, styles.gpsPulseDotSuccess]} />
+                <Text style={[styles.gpsPillText, { color: '#059669' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  {selectedMode === 'WFH' ? '🏠 Work From Home (GPS Ready)' : '🚗 Offsite / Field Visit (GPS Ready)'}
                 </Text>
               </View>
             ) : insideGeofence ? (
@@ -1727,6 +1771,7 @@ export const GeofencePunchScreen: React.FC = () => {
 
           <View style={styles.modalMapArea}>
             <WebViewComponent
+              key={`modal-${selectedMode}-${unitLat}-${unitLon}-${geofenceRadius}`}
               ref={modalWebViewRef}
               originWhitelist={['*']}
               source={{ html: buildMapHtml(true), baseUrl: 'https://localhost' }}
@@ -1742,10 +1787,16 @@ export const GeofencePunchScreen: React.FC = () => {
           <View style={[styles.modalBottomBar, { paddingBottom: bottomInset + ms(8) }]}>
             <View style={styles.modalBottomInfo}>
               <Text style={styles.modalBottomDistance} numberOfLines={1}>
-                {insideGeofence ? '✓ Inside Geofence' : '✗ Outside Geofence'} ({distanceMeters ?? '...'}m)
+                {isModeBypassed
+                  ? selectedMode === 'WFH'
+                    ? '🏠 Work From Home Mode'
+                    : '🚗 Offsite / Field Visit Mode'
+                  : `${insideGeofence ? '✓ Inside Geofence' : '✗ Outside Geofence'} (${distanceMeters ?? '...'}m)`}
               </Text>
               <Text style={styles.modalBottomCoords} numberOfLines={1}>
-                Site: {unitName} • GPS: {currentLat?.toFixed(5) ?? '--'}, {currentLon?.toFixed(5) ?? '--'}
+                {isModeBypassed
+                  ? `GPS: ${currentLat?.toFixed(5) ?? '--'}, ${currentLon?.toFixed(5) ?? '--'}`
+                  : `Site: ${unitName} • GPS: ${currentLat?.toFixed(5) ?? '--'}, ${currentLon?.toFixed(5) ?? '--'}`}
               </Text>
             </View>
             <TouchableOpacity

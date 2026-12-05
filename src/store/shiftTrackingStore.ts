@@ -4,17 +4,25 @@ import { ANDROID_API_KEY, API_ENDPOINTS } from '../api/config';
 
 export type WorkMode = 'ONSITE' | 'WFH' | 'OFFSITE';
 
+export interface Coords {
+  lat: number;
+  lon: number;
+}
+
 interface ShiftTrackingState {
   isShiftActive: boolean;
   workMode: WorkMode;
+  punchInCoords: Coords | null;
   setShiftActive: (active: boolean) => void;
   setWorkMode: (mode: WorkMode) => void;
+  setPunchInCoords: (coords: Coords | null) => void;
   syncTodayShiftStatus: (empCode: string) => Promise<void>;
 }
 
 export const useShiftTrackingStore = create<ShiftTrackingState>((set) => ({
   isShiftActive: false,
   workMode: 'ONSITE',
+  punchInCoords: null,
 
   setShiftActive: (active: boolean) => {
     set({ isShiftActive: active });
@@ -22,6 +30,10 @@ export const useShiftTrackingStore = create<ShiftTrackingState>((set) => ({
 
   setWorkMode: (mode: WorkMode) => {
     set({ workMode: mode });
+  },
+
+  setPunchInCoords: (coords: Coords | null) => {
+    set({ punchInCoords: coords });
   },
 
   syncTodayShiftStatus: async (empCode: string) => {
@@ -84,7 +96,7 @@ export const useShiftTrackingStore = create<ShiftTrackingState>((set) => ({
                 try {
                   const inD = new Date(String(yIn).replace(' ', 'T'));
                   const diffH = (now.getTime() - inD.getTime()) / (1000 * 60 * 60);
-                  if (diffH >= 0 && diffH < 18) {
+                  if (diffH >= 0 && diffH < 15) {
                     punchToUse = yestPunch;
                   }
                 } catch {
@@ -109,7 +121,16 @@ export const useShiftTrackingStore = create<ShiftTrackingState>((set) => ({
               : rawAddr.startsWith('[OFFSITE]')
               ? 'OFFSITE'
               : 'ONSITE';
-            set({ isShiftActive: Boolean(rawIn) && !Boolean(rawOut), workMode: inferredMode });
+            const pLat = parseFloat(punchToUse.emp_latitude || punchToUse.EMP_LATITUDE || '0');
+            const pLon = parseFloat(punchToUse.emp_longtitude || punchToUse.EMP_LONGTUTDE || '0');
+            const restoredCoords = !isNaN(pLat) && !isNaN(pLon) && pLat !== 0 && pLon !== 0
+              ? { lat: pLat, lon: pLon }
+              : null;
+            set({
+              isShiftActive: Boolean(rawIn) && !Boolean(rawOut),
+              workMode: inferredMode,
+              punchInCoords: restoredCoords,
+            });
             return;
           }
         }

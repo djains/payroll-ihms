@@ -11,13 +11,16 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
 import android.os.Build
-import android.os.Bundle
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
@@ -26,6 +29,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -40,6 +44,8 @@ class ShiftTrackingService : Service() {
 
         const val KEY_ACTIVE = "is_active"
         const val KEY_EMP_CODE = "emp_code"
+        const val KEY_EMP_NAME = "emp_name"
+        const val KEY_COMP_CODE = "comp_code"
         const val KEY_BASE_URL = "base_url"
         const val KEY_API_KEY = "api_key"
         const val KEY_UNIT_NAME = "unit_name"
@@ -50,11 +56,13 @@ class ShiftTrackingService : Service() {
         const val ACTION_STOP = "com.ngglobal.ACTION_STOP_TRACKING"
     }
 
-    private var locationManager: LocationManager? = null
+    private var fusedLocationClient: FusedLocationProviderClient? = null
     private val executor = Executors.newSingleThreadExecutor()
     private val isSending = AtomicBoolean(false)
 
     private var empCode: String = ""
+    private var empName: String = ""
+    private var compCode: String = ""
     private var baseUrl: String = ""
     private var apiKey: String = ""
     private var unitName: String = "Field Location"
@@ -67,21 +75,25 @@ class ShiftTrackingService : Service() {
     private var cachedAddress: String = ""
     private var lastReverseGeoTimeMs: Long = 0L
     private var lastPingSentTimeMs: Long = 0L
+    private var trackingStartTimeMs: Long = 0L
 
-    private val locationListener = object : LocationListener {
-        override fun onLocationChanged(location: Location) {
-            handleLocation(location)
+    private var kalmanLat: Double = 0.0
+    private var kalmanLon: Double = 0.0
+    private var kalmanVariance: Double = -1.0
+    private var kalmanTsMs: Long = 0L
+    private var pendingJumpLat: Double = 0.0
+    private var pendingJumpLon: Double = 0.0
+    private val loggedAnchors = ArrayList<Pair<Double, Double>>()
+
+    private val locationCallback = object : LocationCallback() {
+        override fun onLocationResult(result: LocationResult) {
+            result.lastLocation?.let { handleLocation(it) }
         }
-
-        @Deprecated("Deprecated in Java")
-        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-        override fun onProviderEnabled(provider: String) {}
-        override fun onProviderDisabled(provider: String) {}
     }
 
     override fun onCreate() {
         super.onCreate()
-        locationManager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
         createNotificationChannel()
     }
 
@@ -94,15 +106,21 @@ class ShiftTrackingService : Service() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (intent != null && intent.action == ACTION_START) {
             empCode = intent.getStringExtra(KEY_EMP_CODE) ?: ""
+            empName = intent.getStringExtra(KEY_EMP_NAME) ?: empCode
+            compCode = intent.getStringExtra(KEY_COMP_CODE) ?: ""
             baseUrl = intent.getStringExtra(KEY_BASE_URL) ?: ""
             apiKey = intent.getStringExtra(KEY_API_KEY) ?: ""
             unitName = intent.getStringExtra(KEY_UNIT_NAME) ?: "Field Location"
             unitLat = intent.getDoubleExtra(KEY_UNIT_LAT, 0.0)
             unitLon = intent.getDoubleExtra(KEY_UNIT_LON, 0.0)
+            trackingStartTimeMs = System.currentTimeMillis()
+            loggedAnchors.clear()
 
             prefs.edit()
                 .putBoolean(KEY_ACTIVE, true)
                 .putString(KEY_EMP_CODE, empCode)
+                .putString(KEY_EMP_NAME, empName)
+                .putString(KEY_COMP_CODE, compCode)
                 .putString(KEY_BASE_URL, baseUrl)
                 .putString(KEY_API_KEY, apiKey)
                 .putString(KEY_UNIT_NAME, unitName)
@@ -220,41 +238,21 @@ class ShiftTrackingService : Service() {
             return
         }
 
-        val lm = locationManager ?: return
+        val client = fusedLocationClient ?: return
         try {
-            lm.removeUpdates(locationListener)
+            client.removeLocationUpdates(locationCallback)
         } catch (_: Exception) {}
 
         try {
-            if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                lm.requestLocationUpdates(
-                    LocationManager.GPS_PROVIDER,
-                    15_000L,
-                    20f, // Movement-based (smallestDisplacement = 20m)
-                    locationListener,
-                    Looper.getMainLooper()
-                )
-            }
+            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 15_000L)
+                .setMinUpdateIntervalMillis(10_000L)
+                .setWaitForAccurateLocation(false)
+                .build()
+            client.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
         } catch (e: SecurityException) {
-            Log.w(TAG, "GPS provider permission denied", e)
+            Log.w(TAG, "Fused location permission denied", e)
         } catch (e: Exception) {
-            Log.w(TAG, "GPS provider error", e)
-        }
-
-        try {
-            if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                lm.requestLocationUpdates(
-                    LocationManager.NETWORK_PROVIDER,
-                    20_000L,
-                    20f, // Movement-based (smallestDisplacement = 20m)
-                    locationListener,
-                    Looper.getMainLooper()
-                )
-            }
-        } catch (e: SecurityException) {
-            Log.w(TAG, "Network provider permission denied", e)
-        } catch (e: Exception) {
-            Log.w(TAG, "Network provider error", e)
+            Log.w(TAG, "Fused location error", e)
         }
     }
 
@@ -271,20 +269,57 @@ class ShiftTrackingService : Service() {
             return
         }
 
-        // 2. Reject low-accuracy GPS readings (> 30 meters) to avoid false jumps
-        if (location.hasAccuracy() && location.accuracy > 30f) {
+        // 1b. Auto-stop after 15 hours (forgotten punch-out safety)
+        val nowMs = System.currentTimeMillis()
+        if (trackingStartTimeMs > 0L && (nowMs - trackingStartTimeMs) > 15L * 3600L * 1000L) {
+            Log.i(TAG, "15-hour tracking limit reached; stopping service")
+            stopTrackingInternal()
             return
         }
 
-        val currentLat = location.latitude
-        val currentLon = location.longitude
-        if (currentLat == 0.0 || currentLon == 0.0) return
+        // 2. Reject low-accuracy GPS readings (> 20 meters) and stale fixes (> 10s)
+        if (location.hasAccuracy() && location.accuracy > 20f) {
+            return
+        }
+        if (location.time > 0L && (nowMs - location.time) > 10_000L) {
+            return
+        }
+
+        val rawLat = location.latitude
+        val rawLon = location.longitude
+        if (rawLat == 0.0 || rawLon == 0.0) return
+
+        // 2b. Adaptive 2D Kalman Filter to smooth indoor 5-15m GPS jitter
+        val accMeters = if (location.hasAccuracy() && location.accuracy >= 3f) location.accuracy.toDouble() else 10.0
+        val currentLat: Double
+        val currentLon: Double
+        if (kalmanVariance < 0.0) {
+            kalmanLat = rawLat
+            kalmanLon = rawLon
+            kalmanVariance = accMeters * accMeters
+            kalmanTsMs = nowMs
+            currentLat = rawLat
+            currentLon = rawLon
+        } else {
+            val dtSec = ((nowMs - kalmanTsMs).coerceAtLeast(100L)) / 1000.0
+            val predVar = kalmanVariance + dtSec * 9.0
+            val measVar = accMeters * accMeters
+            val gain = predVar / (predVar + measVar)
+            kalmanLat += gain * (rawLat - kalmanLat)
+            kalmanLon += gain * (rawLon - kalmanLon)
+            kalmanVariance = (1.0 - gain) * predVar
+            kalmanTsMs = nowMs
+            currentLat = kalmanLat
+            currentLon = kalmanLon
+        }
 
         // Enforce 30-second minimum cooldown to prevent repeated API spam
-        val nowMs = System.currentTimeMillis()
         if (lastPingSentTimeMs > 0L && (nowMs - lastPingSentTimeMs) < 30_000L) {
             return
         }
+
+        val accuracyVal = if (location.hasAccuracy()) location.accuracy else 0f
+        val speedVal = if (location.hasSpeed()) location.speed else 0f
 
         // 3. Movement Tracker with Hysteresis (20m inside, >30m outside to prevent boundary flip-flop)
         if (unitLat != 0.0 && unitLon != 0.0) {
@@ -297,11 +332,13 @@ class ShiftTrackingService : Service() {
             }
 
             if (!isOutsideUnit) {
-                // Only trigger out-of-location ping if strictly > 30m (prevents 20m jitter spam)
                 if (distFromUnit > 30.0) {
                     isOutsideUnit = true
                     val distText = "${distFromUnit.roundToInt()}m from site"
-                    sendPingToBackend(currentLat, currentLon, distText)
+                    sendPingToBackend(currentLat, currentLon, distText, accuracyVal, speedVal)
+                    if (!unitName.startsWith("[WFH]") && !unitName.startsWith("[OFFSITE]")) {
+                        sendSiteLeaveAlert(currentLat, currentLon, distFromUnit.roundToInt(), 50)
+                    }
                 }
                 return
             }
@@ -309,36 +346,73 @@ class ShiftTrackingService : Service() {
 
         if (lastLoggedLat != 0.0) {
             val distFromLast = getDistanceMeters(currentLat, currentLon, lastLoggedLat, lastLoggedLon)
-            if (distFromLast >= 20.0) {
-                sendPingToBackend(currentLat, currentLon, "Moved +${distFromLast.roundToInt()}m")
+            val dtSec = (nowMs - lastPingSentTimeMs) / 1000L
+            // Speed / teleportation filter: reject > 25 m/s (90 km/h)
+            if (dtSec > 0L && (distFromLast / dtSec) > 25.0) {
+                return
+            }
+            val minStepMeters = maxOf(30.0, accuracyVal.toDouble() * 1.5)
+            // Anti-drift A/B/C anchor check: skip if within minStepMeters of any recently logged point
+            if (loggedAnchors.any { getDistanceMeters(currentLat, currentLon, it.first, it.second) < minStepMeters }) {
+                pendingJumpLat = 0.0
+                pendingJumpLon = 0.0
+                return
+            }
+            // Same-route corridor check: skip if returning along an already-travelled A->C segment (< 25m)
+            if (loggedAnchors.size >= 2) {
+                var onExistingCorridor = false
+                for (i in 0 until loggedAnchors.size - 1) {
+                    val segDist = pointToSegmentMeters(
+                        currentLat, currentLon,
+                        loggedAnchors[i].first, loggedAnchors[i].second,
+                        loggedAnchors[i + 1].first, loggedAnchors[i + 1].second
+                    )
+                    if (segDist < 25.0) {
+                        onExistingCorridor = true
+                        break
+                    }
+                }
+                if (onExistingCorridor) {
+                    pendingJumpLat = 0.0
+                    pendingJumpLon = 0.0
+                    return
+                }
+            }
+            if (distFromLast >= minStepMeters) {
+                // 2-Sample Confirmation for ALL movements >= minStepMeters (eliminates single-spike drift)
+                if (pendingJumpLat == 0.0) {
+                    pendingJumpLat = currentLat
+                    pendingJumpLon = currentLon
+                    return
+                }
+                val distPending = getDistanceMeters(currentLat, currentLon, pendingJumpLat, pendingJumpLon)
+                if (distPending > 25.0) {
+                    pendingJumpLat = currentLat
+                    pendingJumpLon = currentLon
+                    return
+                }
+                pendingJumpLat = 0.0
+                pendingJumpLon = 0.0
+                sendPingToBackend(currentLat, currentLon, "Moved +${distFromLast.roundToInt()}m", accuracyVal, speedVal)
             }
         } else {
-            sendPingToBackend(currentLat, currentLon, "On-field tracking")
+            sendPingToBackend(currentLat, currentLon, "On-field tracking", accuracyVal, speedVal)
         }
     }
 
-    private fun sendPingToBackend(lat: Double, lon: Double, distanceInfo: String) {
+    private fun sendPingToBackend(
+        lat: Double,
+        lon: Double,
+        distanceInfo: String,
+        accuracy: Float = 0f,
+        speed: Float = 0f
+    ) {
         if (!isSending.compareAndSet(false, true)) return
 
         executor.execute {
             try {
-                val nowMs = System.currentTimeMillis()
-                if (cachedAddress.isBlank() || (nowMs - lastReverseGeoTimeMs) > 300_000L) {
-                    val resolved = reverseGeocode(lat, lon)
-                    if (!resolved.isNullOrBlank()) {
-                        cachedAddress = resolved.take(200)
-                        lastReverseGeoTimeMs = nowMs
-                    }
-                }
-
-                val addr = if (cachedAddress.isNotBlank()) {
-                    "$cachedAddress ($distanceInfo)"
-                } else {
-                    "$unitName • $distanceInfo"
-                }
-
                 val cleanBase = baseUrl.trimEnd('/')
-                val endpoint = "$cleanBase/api/mobile/Employee_geolocation_lat_long/"
+                val endpoint = "$cleanBase/api/attendance/tracking/location/"
                 val url = URL(endpoint)
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
@@ -352,11 +426,18 @@ class ShiftTrackingService : Service() {
                     }
                 }
 
+                val isoFormat = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                }
+                val recordedAt = isoFormat.format(java.util.Date())
+
                 val body = JSONObject().apply {
                     put("emp_code", empCode)
-                    put("emp_latitude", String.format(java.util.Locale.US, "%.6f", lat))
-                    put("emp_longtitude", String.format(java.util.Locale.US, "%.6f", lon))
-                    put("current_address", addr.take(250))
+                    put("latitude", lat)
+                    put("longitude", lon)
+                    if (accuracy > 0f) put("accuracy", accuracy.toDouble())
+                    if (speed > 0f) put("speed", speed.toDouble())
+                    put("recorded_at", recordedAt)
                 }.toString()
 
                 OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
@@ -371,6 +452,8 @@ class ShiftTrackingService : Service() {
                     lastLoggedLat = lat
                     lastLoggedLon = lon
                     lastPingSentTimeMs = System.currentTimeMillis()
+                    if (loggedAnchors.size >= 200) loggedAnchors.removeAt(0)
+                    loggedAnchors.add(Pair(lat, lon))
                     Log.d(TAG, "Background GPS ping sent ($code): $lat, $lon")
                 } else {
                     Log.w(TAG, "Background GPS ping HTTP $code")
@@ -379,6 +462,47 @@ class ShiftTrackingService : Service() {
                 Log.w(TAG, "Background GPS ping error", e)
             } finally {
                 isSending.set(false)
+            }
+        }
+    }
+
+    private fun sendSiteLeaveAlert(lat: Double, lon: Double, distanceMeters: Int, allowedRadiusMeters: Int) {
+        executor.execute {
+            try {
+                val cleanBase = baseUrl.trimEnd('/')
+                val endpoint = "$cleanBase/api/mobile/site-leave-alert/"
+                val url = URL(endpoint)
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10_000
+                    readTimeout = 10_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "application/json")
+                    if (apiKey.isNotBlank()) {
+                        setRequestProperty("X-API-Key", apiKey)
+                    }
+                }
+                val body = JSONObject().apply {
+                    put("emp_code", empCode)
+                    put("emp_name", empName.ifBlank { empCode })
+                    put("comp_code", compCode)
+                    put("unit_name", unitName)
+                    put("distance_meters", distanceMeters)
+                    put("allowed_radius_meters", allowedRadiusMeters)
+                    put("latitude", String.format(java.util.Locale.US, "%.6f", lat))
+                    put("longitude", String.format(java.util.Locale.US, "%.6f", lon))
+                }.toString()
+
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                    writer.write(body)
+                    writer.flush()
+                }
+                val code = conn.responseCode
+                conn.disconnect()
+                Log.d(TAG, "Site leave alert HTTP $code for $empCode ($distanceMeters m)")
+            } catch (e: Exception) {
+                Log.w(TAG, "Site leave alert error", e)
             }
         }
     }
@@ -419,6 +543,26 @@ class ShiftTrackingService : Service() {
         return r * c
     }
 
+    private fun pointToSegmentMeters(
+        pLat: Double, pLon: Double,
+        aLat: Double, aLon: Double,
+        bLat: Double, bLon: Double
+    ): Double {
+        val avgLatRad = Math.toRadians((aLat + bLat) / 2.0)
+        val kx = 111320.0 * cos(avgLatRad)
+        val ky = 110540.0
+        val px = (pLon - aLon) * kx
+        val py = (pLat - aLat) * ky
+        val bx = (bLon - aLon) * kx
+        val by = (bLat - aLat) * ky
+        val lenSq = bx * bx + by * by
+        if (lenSq < 1e-6) return hypot(px, py)
+        val t = ((px * bx + py * by) / lenSq).coerceIn(0.0, 1.0)
+        val projX = t * bx
+        val projY = t * by
+        return hypot(px - projX, py - projY)
+    }
+
     private fun stopTrackingInternal() {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -426,7 +570,7 @@ class ShiftTrackingService : Service() {
             .apply()
 
         try {
-            locationManager?.removeUpdates(locationListener)
+            fusedLocationClient?.removeLocationUpdates(locationCallback)
         } catch (_: Exception) {}
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -440,7 +584,7 @@ class ShiftTrackingService : Service() {
 
     override fun onDestroy() {
         try {
-            locationManager?.removeUpdates(locationListener)
+            fusedLocationClient?.removeLocationUpdates(locationCallback)
         } catch (_: Exception) {}
         executor.shutdownNow()
         super.onDestroy()

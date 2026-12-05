@@ -95,7 +95,7 @@ function getDistanceInMeters(lat1: number, lon1: number, lat2: number, lon2: num
  */
 export const LiveShiftTracker: React.FC = () => {
   const { isAuthenticated, currentUser } = useAuthStore();
-  const { isShiftActive, workMode, syncTodayShiftStatus, setShiftActive } = useShiftTrackingStore();
+  const { isShiftActive, workMode, punchInCoords, syncTodayShiftStatus, setShiftActive } = useShiftTrackingStore();
   const webViewRef = useRef<any>(null);
 
   // Unit Center Coordinates state
@@ -149,7 +149,7 @@ export const LiveShiftTracker: React.FC = () => {
           if (c) {
             const uLat = parseFloat(c.UNIT_LATTITUDE || c.unit_latitude || c.LATTITUDE || '0');
             const uLon = parseFloat(c.UNIT_LONGTITUDE || c.unit_longitude || c.LONGTITUDE || '0');
-            const rad = parseFloat(c.DISTANCE || c.distance || c.AREA_METERS || c.area_meters || '0');
+            const rad = parseFloat(c.UNIT_DISTANCE || c.unit_distance || c.DISTANCE || c.distance || c.AREA_METERS || c.area_meters || '0');
             if (!isNaN(uLat) && !isNaN(uLon) && uLat !== 0 && uLon !== 0) {
               setUnitCoords({ lat: uLat, lon: uLon, radius: rad > 0 ? rad : 50 });
               return;
@@ -227,13 +227,23 @@ export const LiveShiftTracker: React.FC = () => {
         const baseLabel = currentUser?.branchOrUnit || 'Field Location';
         const unitLabel =
           workMode === 'WFH' ? `[WFH] ${baseLabel}` : workMode === 'OFFSITE' ? `[OFFSITE] ${baseLabel}` : baseLabel;
+        const baseCoords =
+          workMode === 'ONSITE'
+            ? unitCoords
+            : workMode === 'WFH'
+            ? punchInCoords
+            : null;
+        const empName = currentUser?.name || empCode;
+        const compCode = currentUser?.companyId || '';
         await LiveLocationModule.startTracking(
           empCode,
+          empName,
+          compCode,
           apiConfig.getBaseUrl(),
           ANDROID_API_KEY,
           unitLabel,
-          workMode === 'ONSITE' ? (unitCoords?.lat || 0) : 0,
-          workMode === 'ONSITE' ? (unitCoords?.lon || 0) : 0
+          baseCoords?.lat || 0,
+          baseCoords?.lon || 0
         );
       } catch (e) {
         console.warn('[LiveShiftTracker] Native tracking start error:', e);
@@ -245,56 +255,32 @@ export const LiveShiftTracker: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [useNativeAndroidTracker, isTrackableWorker, isShiftActive, workMode, empCode, unitCoords, currentUser?.branchOrUnit]);
+  }, [useNativeAndroidTracker, isTrackableWorker, isShiftActive, workMode, punchInCoords, empCode, unitCoords, currentUser?.branchOrUnit]);
 
   if (!isTrackableWorker || !isShiftActive || useNativeAndroidTracker) {
     return null;
   }
 
   /**
-   * Send live GPS ping to MySQL (pay_geolocation_address)
+   * Send live GPS ping to /api/attendance/tracking/location/
    */
-  const sendPingToBackend = async (lat: number, lon: number, distanceInfo: string) => {
+  const sendPingToBackend = async (
+    lat: number,
+    lon: number,
+    _distanceInfo: string,
+    accuracy?: number
+  ) => {
     if (isSendingRef.current) return;
     isSendingRef.current = true;
     try {
-      let addr = `${currentUser?.branchOrUnit || 'Field Location'} • ${distanceInfo}`;
-
-      // Reverse geocode via OpenStreetMap Nominatim (Throttled to at most once per 5 minutes to prevent spam & save battery)
-      const nowTs = Date.now();
-      if (!cachedAddrRef.current || nowTs - lastReverseGeoTimeRef.current > 300000) {
-        try {
-          const controller = new AbortController();
-          const tid = setTimeout(() => controller.abort(), 4000);
-          const geoRes = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`,
-            {
-              headers: { 'User-Agent': 'IHMS-Mobile-App/1.0' },
-              signal: controller.signal,
-            }
-          );
-          clearTimeout(tid);
-          if (geoRes.ok) {
-            const geoJson: any = await geoRes.json();
-            if (geoJson?.display_name) {
-              cachedAddrRef.current = String(geoJson.display_name).trim().slice(0, 200);
-              lastReverseGeoTimeRef.current = nowTs;
-            }
-          }
-        } catch {}
-      }
-
-      if (cachedAddrRef.current) {
-        addr = `${cachedAddrRef.current} (${distanceInfo})`;
-      }
-
       await apiClient.post<any>(
-        '/api/mobile/Employee_geolocation_lat_long/',
+        '/api/attendance/tracking/location/',
         {
           emp_code: empCode,
-          emp_latitude: lat.toFixed(6),
-          emp_longtitude: lon.toFixed(6),
-          current_address: String(addr).slice(0, 250),
+          latitude: Number(lat.toFixed(6)),
+          longitude: Number(lon.toFixed(6)),
+          accuracy: typeof accuracy === 'number' ? Number(accuracy.toFixed(1)) : undefined,
+          recorded_at: new Date().toISOString(),
         },
         { 'X-API-Key': ANDROID_API_KEY }
       );
@@ -321,8 +307,8 @@ export const LiveShiftTracker: React.FC = () => {
       const currentLon = parseFloat(data.longitude);
       if (isNaN(currentLat) || isNaN(currentLon) || currentLat === 0 || currentLon === 0) return;
 
-      // 1. Filter out low accuracy GPS readings (> 30 meters) to avoid false distance jumps
-      if (data.accuracy && data.accuracy > 30) {
+      // 1. Filter out low accuracy GPS readings (> 25 meters) to avoid false distance jumps
+      if (data.accuracy && data.accuracy > 25) {
         return;
       }
 
@@ -332,18 +318,19 @@ export const LiveShiftTracker: React.FC = () => {
         return;
       }
 
-      // 3. Check distance from Assigned Company / Unit location with hysteresis (On-Site mode only)
-      if (unitCoords && workMode === 'ONSITE') {
+      // 3. Check distance from Assigned Base (On-Site unit or WFH punch-in point)
+      const activeBase = workMode === 'ONSITE' ? unitCoords : workMode === 'WFH' ? punchInCoords : null;
+      if (activeBase && activeBase.lat && activeBase.lon) {
         const distFromUnit = getDistanceInMeters(
           currentLat,
           currentLon,
-          unitCoords.lat,
-          unitCoords.lon
+          activeBase.lat,
+          activeBase.lon
         );
 
-        const perimeterRadius = unitCoords.radius || 100;
+        const perimeterRadius = workMode === 'WFH' ? 20 : unitCoords?.radius || 50;
 
-        // CASE 1: Worker company/unit ke geofence perimeter ke andar hai -> NO RECORD
+        // CASE 1: Worker base perimeter ke andar hai -> NO RECORD
         if (distFromUnit <= perimeterRadius) {
           isOutsideUnitRef.current = false;
           // Reset last logged location so jab woh bahar niklega, turant naya base ban sake
@@ -351,19 +338,21 @@ export const LiveShiftTracker: React.FC = () => {
           return;
         }
 
-        // CASE 2: Worker pehli baar unit se bahar nikla (> perimeterRadius + 10m hysteresis prevents boundary jitter)
+        // CASE 2: Worker pehli baar perimeter se bahar nikla (> perimeterRadius + 10m hysteresis prevents boundary jitter)
         if (!isOutsideUnitRef.current) {
           if (distFromUnit > (perimeterRadius + 10)) {
-            reportSiteLeaveAlert({
-              empCode,
-              empName: currentUser?.name || empCode,
-              compCode: currentUser?.companyId || '',
-              unitName: currentUser?.branchOrUnit || 'Assigned Site',
-              distanceMeters: distFromUnit,
-              allowedRadiusMeters: perimeterRadius,
-              latitude: currentLat,
-              longitude: currentLon,
-            }).catch(() => {});
+            if (workMode === 'ONSITE') {
+              reportSiteLeaveAlert({
+                empCode,
+                empName: currentUser?.name || empCode,
+                compCode: currentUser?.companyId || '',
+                unitName: currentUser?.branchOrUnit || 'Assigned Site',
+                distanceMeters: distFromUnit,
+                allowedRadiusMeters: perimeterRadius,
+                latitude: currentLat,
+                longitude: currentLon,
+              }).catch(() => {});
+            }
             isOutsideUnitRef.current = true;
             const distText = `${Math.round(distFromUnit)}m from site`;
             useNotificationStore.getState().addNotification({

@@ -1,9 +1,11 @@
-import { Platform, PermissionsAndroid } from 'react-native';
+import { Platform, PermissionsAndroid, Vibration } from 'react-native';
 import notifee, { AndroidImportance } from '@notifee/react-native';
 import {
   getMessaging,
   getToken,
   onMessage,
+  onNotificationOpenedApp,
+  getInitialNotification,
   onTokenRefresh,
   requestPermission,
   setBackgroundMessageHandler,
@@ -11,12 +13,51 @@ import {
 } from '@react-native-firebase/messaging';
 import { apiClient } from '../api/client';
 import { ANDROID_API_KEY } from '../api/config';
+import { useNotificationStore } from '../store/notificationStore';
 
-const CHANNEL_ID = 'ihms_alerts';
+const CHANNEL_ID = 'ihms_alerts_v2';
 
 let isInitialized = false;
 let unsubscribeOnMessage: (() => void) | null = null;
 let unsubscribeOnRefresh: (() => void) | null = null;
+let unsubscribeOnOpen: (() => void) | null = null;
+
+function pushFcmToNotificationStore(remoteMessage: any): void {
+  const title =
+    remoteMessage?.notification?.title ||
+    (remoteMessage?.data?.title as string) ||
+    'IHMS Alert';
+  const body =
+    remoteMessage?.notification?.body ||
+    (remoteMessage?.data?.body as string) ||
+    '';
+  if (!title && !body) return;
+
+  const rawType = String(remoteMessage?.data?.type || '').toUpperCase();
+  const category =
+    rawType === 'SITE_LEAVE'
+      ? 'GEOFENCE'
+      : rawType === 'PUNCH_IN_REMINDER'
+      ? 'PUNCH_IN'
+      : rawType === 'PUNCH_OUT_REMINDER'
+      ? 'PUNCH_OUT'
+      : 'NOTICE';
+  const type = rawType === 'SITE_LEAVE' ? 'warning' : 'info';
+
+  useNotificationStore.getState().addNotification({
+    title,
+    message: body,
+    type,
+    category,
+    empCode: remoteMessage?.data?.emp_code
+      ? String(remoteMessage.data.emp_code)
+      : undefined,
+    targetScreen:
+      rawType === 'PUNCH_IN_REMINDER' || rawType === 'PUNCH_OUT_REMINDER'
+        ? 'GeofencePunch'
+        : 'UnifiedDashboard',
+  });
+}
 
 async function ensureNotificationChannel(): Promise<string> {
   if (Platform.OS === 'android') {
@@ -26,6 +67,7 @@ async function ensureNotificationChannel(): Promise<string> {
       importance: AndroidImportance.HIGH,
       sound: 'default',
       vibration: true,
+      vibrationPattern: [300, 500, 300, 500],
     });
   }
   return CHANNEL_ID;
@@ -58,6 +100,8 @@ async function checkNotificationPermission(): Promise<boolean> {
 }
 
 async function displayLocalNotification(remoteMessage: any): Promise<void> {
+  pushFcmToNotificationStore(remoteMessage);
+
   const title =
     remoteMessage.notification?.title ||
     (remoteMessage.data?.title as string) ||
@@ -68,6 +112,10 @@ async function displayLocalNotification(remoteMessage: any): Promise<void> {
     '';
   if (!body && !title) return;
 
+  try {
+    Vibration.vibrate([0, 400, 200, 400]);
+  } catch {}
+
   const channelId = await ensureNotificationChannel();
   await notifee.displayNotification({
     title,
@@ -76,6 +124,8 @@ async function displayLocalNotification(remoteMessage: any): Promise<void> {
     android: {
       channelId,
       importance: AndroidImportance.HIGH,
+      sound: 'default',
+      vibrationPattern: [300, 500, 300, 500],
       pressAction: { id: 'default' },
     },
   });
@@ -163,21 +213,40 @@ export async function initFcmNotifications(user: {
     console.log('[FCM] Foreground message received:', remoteMessage);
     await displayLocalNotification(remoteMessage);
   });
+
+  unsubscribeOnOpen = onNotificationOpenedApp(messagingInstance, (remoteMessage: any) => {
+    if (remoteMessage) {
+      pushFcmToNotificationStore(remoteMessage);
+    }
+  });
+
+  getInitialNotification(messagingInstance)
+    .then((remoteMessage: any) => {
+      if (remoteMessage) {
+        pushFcmToNotificationStore(remoteMessage);
+      }
+    })
+    .catch(() => {});
 }
 
 export function cleanupFcmListeners(): void {
   unsubscribeOnMessage?.();
   unsubscribeOnRefresh?.();
+  unsubscribeOnOpen?.();
   unsubscribeOnMessage = null;
   unsubscribeOnRefresh = null;
+  unsubscribeOnOpen = null;
   isInitialized = false;
 }
 
 export function registerBackgroundFcmHandler(): void {
   try {
     const messagingInstance = getMessaging();
-    setBackgroundMessageHandler(messagingInstance, async (_remoteMessage: any) => {
-      // System automatically displays notification payload in background/killed state
+    setBackgroundMessageHandler(messagingInstance, async (remoteMessage: any) => {
+      try {
+        Vibration.vibrate([0, 400, 200, 400]);
+      } catch {}
+      pushFcmToNotificationStore(remoteMessage);
     });
   } catch {
     // Prevent startup crash if native Firebase module is not ready

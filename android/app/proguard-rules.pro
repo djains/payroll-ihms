@@ -97,3 +97,22 @@
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn javax.annotation.**
+
+# -------------------------------------------------------------
+# 6. AndroidX WorkManager, Room, Firebase & Notifee (Release R8)
+# -------------------------------------------------------------
+-keep class androidx.work.** { *; }
+-keep class * extends androidx.work.Worker { *; }
+-keep class * extends androidx.work.ListenableWorker { *; }
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep class * extends androidx.room.RoomDatabase$Callback { *; }
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao class * { *; }
+-dontwarn androidx.work.**
+-dontwarn androidx.room.**
+
+-keep class io.invertase.firebase.** { *; }
+-keep class app.notifee.** { *; }
+-keep class com.google.firebase.** { *; }
+-dontwarn io.invertase.firebase.**
+-dontwarn app.notifee.**
