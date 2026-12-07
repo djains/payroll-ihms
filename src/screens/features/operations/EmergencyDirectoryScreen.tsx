@@ -16,11 +16,14 @@ import { apiClient } from '../../../api/client';
 import { API_ENDPOINTS } from '../../../api/config';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
+import { useTranslation } from '../../../i18n';
 
 interface ContactItem {
   id: string;
   name: string;
+  nameHi?: string;
   role: string;
+  roleHi?: string;
   phone: string;
   email?: string;
   icon: string;
@@ -33,7 +36,9 @@ const STATIC_EMERGENCY_SERVICES: ContactItem[] = [
   {
     id: 'emg-1',
     name: 'National Emergency Response (Police / PCR)',
+    nameHi: 'राष्ट्रीय आपातकालीन प्रतिक्रिया (पुलिस / पीसीआर)',
     role: 'Central Emergency Control Desk',
+    roleHi: 'केंद्रीय आपातकालीन नियंत्रण डेस्क',
     phone: '112',
     icon: 'police',
     category: 'EMERGENCY_HELPLINE',
@@ -43,7 +48,9 @@ const STATIC_EMERGENCY_SERVICES: ContactItem[] = [
   {
     id: 'emg-2',
     name: 'Ambulance & Trauma Medical Care',
+    nameHi: 'एम्बुलेंस और ट्रॉमा चिकित्सा सेवा',
     role: 'Emergency Medical Services (EMS)',
+    roleHi: 'आपातकालीन चिकित्सा सेवाएं (EMS)',
     phone: '108',
     icon: 'medical',
     category: 'EMERGENCY_HELPLINE',
@@ -53,7 +60,9 @@ const STATIC_EMERGENCY_SERVICES: ContactItem[] = [
   {
     id: 'emg-3',
     name: 'Fire Control Room & Disaster Rescue',
+    nameHi: 'अग्निशमन नियंत्रण कक्ष और आपदा बचाव',
     role: 'Fire & Rescue Authority',
+    roleHi: 'अग्निशमन एवं बचाव प्राधिकरण',
     phone: '101',
     icon: 'fire',
     category: 'EMERGENCY_HELPLINE',
@@ -66,6 +75,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
   const { goBack } = useNavigation();
   const { currentUser } = useAuthStore();
   const { currentCompany } = useTenantStore();
+  const { isHindi } = useTranslation();
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -81,7 +91,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
   const unitName =
     (currentUser as any)?.scope?.unit_name ||
     currentUser?.branchOrUnit ||
-    'Assigned Site';
+    (isHindi ? 'आवंटित साइट' : 'Assigned Site');
 
   const brandColor = currentCompany?.brandColor || colors.primary;
 
@@ -113,6 +123,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
                 id: 'unit-loc-head',
                 name: `${u.location_head_title || 'Mr.'} ${name}`.trim(),
                 role: 'Site Location Head (Incharge)',
+                roleHi: 'साइट लोकेशन प्रमुख (प्रभारी)',
                 phone,
                 email,
                 icon: 'building',
@@ -133,6 +144,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
                 id: 'unit-ops-head',
                 name: `${u.operation_head_title || 'Mr.'} ${name}`.trim(),
                 role: 'Operations Head (Territory Lead)',
+                roleHi: 'संचालन प्रमुख (क्षेत्रीय प्रमुख)',
                 phone,
                 email,
                 icon: 'person',
@@ -152,6 +164,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
                 id: 'unit-adm-head',
                 name,
                 role: 'Facility & Admin Head',
+                roleHi: 'सुविधा एवं प्रशासन प्रमुख',
                 phone,
                 icon: 'shield',
                 category: 'SITE_HEAD',
@@ -196,6 +209,11 @@ export const EmergencyDirectoryScreen: React.FC = () => {
                 : desig.includes('SO') || desig === '0'
                   ? 'Site Operations Officer (SO)'
                   : 'Duty Supervisor',
+              roleHi: desig.includes('JSO')
+                ? 'जूनियर साइट ऑफिसर (JSO)'
+                : desig.includes('SO') || desig === '0'
+                  ? 'साइट संचालन अधिकारी (SO)'
+                  : 'ड्यूटी पर्यवेक्षक',
               phone,
               icon: 'person',
               category: 'FIELD_OFFICER',
@@ -231,8 +249,8 @@ export const EmergencyDirectoryScreen: React.FC = () => {
           <AppIcon name={c.icon as any} size={18} color={c.badgeColor || brandColor} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.contactName} numberOfLines={1}>{c.name}</Text>
-          <Text style={styles.contactRole} numberOfLines={1}>{c.role}</Text>
+          <Text style={styles.contactName} numberOfLines={1}>{isHindi && c.nameHi ? c.nameHi : c.name}</Text>
+          <Text style={styles.contactRole} numberOfLines={1}>{isHindi && c.roleHi ? c.roleHi : c.role}</Text>
           <Text style={styles.phoneText} numberOfLines={1}>{c.phone}</Text>
         </View>
       </View>
@@ -244,7 +262,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
       scrollable
       header={
         <AppHeader
-          title="Emergency & Site Directory"
+          title={isHindi ? 'आपातकालीन एवं साइट निर्देशिका' : 'Emergency & Site Directory'}
           onBack={goBack}
         />
       }
@@ -258,10 +276,12 @@ export const EmergencyDirectoryScreen: React.FC = () => {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.scopeTitle} numberOfLines={1}>
-            Enterprise {currentCompany?.code || 'C01'} • Emergency Directory
+            {isHindi
+              ? `एंटरप्राइज ${currentCompany?.code || 'C01'} • आपातकालीन निर्देशिका`
+              : `Enterprise ${currentCompany?.code || 'C01'} • Emergency Directory`}
           </Text>
           <Text style={styles.scopeSubtitle} numberOfLines={1}>
-            Unit {unitCode} • {unitName}
+            {isHindi ? `यूनिट ${unitCode} • ${unitName}` : `Unit ${unitCode} • ${unitName}`}
           </Text>
         </View>
       </View>
@@ -270,7 +290,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
         <View style={{ paddingVertical: 40, alignItems: 'center' }}>
           <ActivityIndicator size="small" color={brandColor} />
           <Text style={{ marginTop: 10, color: colors.textSecondary, fontSize: 13 }}>
-            Loading live contacts from MySQL...
+            {isHindi ? 'MySQL से लाइव संपर्क लोड हो रहे हैं...' : 'Loading live contacts from MySQL...'}
           </Text>
         </View>
       ) : (
@@ -280,7 +300,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
             <View style={styles.sectionTitleRow}>
               <AppIcon name="building" size={14} color="#0D9488" />
               <Text style={styles.sectionTitle}>
-                Assigned Site Heads (Live SQL)
+                {isHindi ? 'आवंटित साइट प्रमुख (लाइव SQL)' : 'Assigned Site Heads (Live SQL)'}
               </Text>
             </View>
 
@@ -295,7 +315,9 @@ export const EmergencyDirectoryScreen: React.FC = () => {
               <View style={styles.sectionTitleRow}>
                 <AppIcon name="users" size={14} color="#4F46E5" />
                 <Text style={styles.sectionTitle}>
-                  Site Duty Officers ({fieldOfficers.length})
+                  {isHindi
+                    ? `साइट ड्यूटी अधिकारी (${fieldOfficers.length})`
+                    : `Site Duty Officers (${fieldOfficers.length})`}
                 </Text>
               </View>
 
@@ -310,7 +332,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
             <View style={styles.sectionTitleRow}>
               <AppIcon name="shield" size={14} color="#DC2626" />
               <Text style={styles.sectionTitle}>
-                24x7 Emergency First Responders
+                {isHindi ? '24x7 आपातकालीन प्रथम उत्तरदाता' : '24x7 Emergency First Responders'}
               </Text>
             </View>
 

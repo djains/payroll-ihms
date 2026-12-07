@@ -16,11 +16,13 @@ import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
 import { staffApi } from '../../../api';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { useTranslation } from '../../../i18n';
 
 // PAN format: 5 letters, 4 digits, 1 letter
 const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
 
 export const PanUploadScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const [panNumber, setPanNumber] = useState('');
   const [panPhoto, setPanPhoto] = useState<{ uri: string; name: string; type: string } | null>(null);
   const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState(false);
@@ -46,8 +48,8 @@ export const PanUploadScreen: React.FC = () => {
             });
             showToast({
               type: 'success',
-              title: 'Photo Captured',
-              message: 'PAN card photo attached.',
+              title: isHindi ? 'फोटो कैप्चर हुई' : 'Photo Captured',
+              message: isHindi ? 'पैन कार्ड फोटो संलग्न हो गई।' : 'PAN card photo attached.',
             });
           }
         }
@@ -70,8 +72,8 @@ export const PanUploadScreen: React.FC = () => {
           });
           showToast({
             type: 'success',
-            title: 'Photo Selected',
-            message: 'PAN card photo attached.',
+            title: isHindi ? 'फोटो चुनी गई' : 'Photo Selected',
+            message: isHindi ? 'पैन कार्ड फोटो संलग्न हो गई।' : 'PAN card photo attached.',
           });
         }
       });
@@ -81,15 +83,15 @@ export const PanUploadScreen: React.FC = () => {
   const handleSubmit = async () => {
     const cleanPan = panNumber.trim().toUpperCase();
     if (!PAN_REGEX.test(cleanPan)) {
-      setError('Invalid PAN format (e.g. ABCDE1234F).');
+      setError(isHindi ? 'अमान्य पैन प्रारूप (जैसे ABCDE1234F)।' : 'Invalid PAN format (e.g. ABCDE1234F).');
       return;
     }
 
     if (!panPhoto) {
       showToast({
         type: 'warning',
-        title: 'Photo Required',
-        message: 'Please attach a photo of your physical PAN card.',
+        title: isHindi ? 'फोटो आवश्यक' : 'Photo Required',
+        message: isHindi ? 'कृपया अपने भौतिक पैन कार्ड की फोटो संलग्न करें।' : 'Please attach a photo of your physical PAN card.',
       });
       return;
     }
@@ -125,22 +127,22 @@ export const PanUploadScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: 'PAN Card Submitted',
-          message: 'Your PAN card has been submitted for review.',
+          title: isHindi ? 'पैन कार्ड सबमिट किया गया' : 'PAN Card Submitted',
+          message: isHindi ? 'आपका पैन कार्ड समीक्षा के लिए सबमिट कर दिया गया है।' : 'Your PAN card has been submitted for review.',
         });
         goBack();
       } else {
         showToast({
           type: 'error',
-          title: 'Upload Failed',
-          message: res.error || 'Failed to submit PAN card. Please try again.',
+          title: isHindi ? 'अपलोड विफल' : 'Upload Failed',
+          message: res.error || (isHindi ? 'पैन कार्ड सबमिट करने में विफल। कृपया पुनः प्रयास करें।' : 'Failed to submit PAN card. Please try again.'),
         });
       }
     } catch (e: any) {
       showToast({
         type: 'error',
-        title: 'Upload Error',
-        message: e?.message || 'Network error while submitting PAN card.',
+        title: isHindi ? 'अपलोड त्रुटि' : 'Upload Error',
+        message: e?.message || (isHindi ? 'पैन कार्ड सबमिट करते समय नेटवर्क त्रुटि।' : 'Network error while submitting PAN card.'),
       });
     } finally {
       setIsSubmitting(false);
@@ -152,14 +154,14 @@ export const PanUploadScreen: React.FC = () => {
   return (
     <AppScreenContainer scrollable contentContainerStyle={styles.container}>
       <AppHeader
-        title="PAN Card Upload"
+        title={isHindi ? 'पैन कार्ड अपलोड' : 'PAN Card Upload'}
         onBack={goBack}
       />
 
       <View style={styles.card}>
         <AppTextInput
-          label="10-Digit Alphanumeric PAN"
-          placeholder="e.g. ABCDE1234F"
+          label={isHindi ? '10-अंकीय अल्फ़ान्यूमेरिक पैन' : '10-Digit Alphanumeric PAN'}
+          placeholder={isHindi ? 'जैसे ABCDE1234F' : 'e.g. ABCDE1234F'}
           value={panNumber}
           onChangeText={(val) => {
             setPanNumber(val.toUpperCase());
@@ -172,7 +174,7 @@ export const PanUploadScreen: React.FC = () => {
         />
 
         <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginTop: 8 }}>
-          PAN Card Photo
+          {isHindi ? 'पैन कार्ड फोटो' : 'PAN Card Photo'}
         </Text>
 
         {panPhoto ? (
@@ -185,7 +187,7 @@ export const PanUploadScreen: React.FC = () => {
                 activeOpacity={0.8}
               >
                 <AppIcon name="camera" size={14} color="#FFFFFF" />
-                <Text style={styles.changeImageText}>Change</Text>
+                <Text style={styles.changeImageText}>{isHindi ? 'बदलें' : 'Change'}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => setPanPhoto(null)}
@@ -203,12 +205,18 @@ export const PanUploadScreen: React.FC = () => {
             activeOpacity={0.7}
           >
             <AppIcon name="camera" size={32} color={brandColor} />
-            <Text style={styles.photoText}>Tap to photograph physical PAN card</Text>
+            <Text style={styles.photoText}>
+              {isHindi ? 'भौतिक पैन कार्ड की फोटो लेने के लिए टैप करें' : 'Tap to photograph physical PAN card'}
+            </Text>
           </TouchableOpacity>
         )}
 
         <AppButton
-          title={isSubmitting ? 'Submitting...' : 'Submit PAN Card'}
+          title={
+            isSubmitting
+              ? (isHindi ? 'सबमिट हो रहा है...' : 'Submitting...')
+              : (isHindi ? 'पैन कार्ड सबमिट करें' : 'Submit PAN Card')
+          }
           onPress={handleSubmit}
           iconLeft={isSubmitting ? undefined : 'check'}
           disabled={isSubmitting}
@@ -220,23 +228,27 @@ export const PanUploadScreen: React.FC = () => {
       {/* Camera / Gallery Selection Modal */}
       <CustomAlertModal
         visible={isPhotoPickerOpen}
-        title="Upload PAN Photo"
-        message="Choose how you would like to attach your PAN card photo."
+        title={isHindi ? 'पैन फोटो अपलोड करें' : 'Upload PAN Photo'}
+        message={
+          isHindi
+            ? 'चुनें कि आप अपने पैन कार्ड की फोटो कैसे संलग्न करना चाहते हैं।'
+            : 'Choose how you would like to attach your PAN card photo.'
+        }
         type="choose"
         onClose={() => setIsPhotoPickerOpen(false)}
         buttons={[
           {
-            text: 'Camera',
+            text: isHindi ? 'कैमरा' : 'Camera',
             icon: 'camera',
             onPress: openCameraPicker,
           },
           {
-            text: 'Gallery',
+            text: isHindi ? 'गैलरी' : 'Gallery',
             icon: 'document',
             onPress: openGalleryPicker,
           },
           {
-            text: 'Cancel',
+            text: isHindi ? 'रद्द करें' : 'Cancel',
             style: 'cancel',
             onPress: () => setIsPhotoPickerOpen(false),
           },

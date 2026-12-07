@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, Image, RefreshControl } from 'react-native';
 import { styles } from './MonthlyCalendarScreen.styles';
 import { AppScreenContainer, AppHeader } from '../../../components/common';
+import { useTranslation } from '../../../i18n';
 import { useNavigation, useNavigationState } from '../../../navigation/navigationContext';
 import { DayAttendance } from '../../../types/api.types';
 import { useAuthStore } from '../../../store/authStore';
@@ -175,6 +176,7 @@ export const MonthlyCalendarScreen: React.FC = () => {
   const { currentUser } = useAuthStore();
   const { goBack } = useNavigation();
   const { currentRoute } = useNavigationState();
+  const { t, isHindi } = useTranslation();
 
   // Navigation state for month & year (Defaults to CURRENT live month: November 2026)
   const [selectedYear, setSelectedYear] = useState<number>(TODAY_YEAR);
@@ -1005,10 +1007,12 @@ export const MonthlyCalendarScreen: React.FC = () => {
       {/* Attendance Ratio Hero Card */}
       <View style={styles.ratioCard}>
         <View style={styles.ratioTopRow}>
-          <Text style={styles.ratioLabel} numberOfLines={1}>Monthly Attendance</Text>
+          <Text style={styles.ratioLabel} numberOfLines={1}>
+            {isHindi ? 'मासिक उपस्थिति' : 'Monthly Attendance'}
+          </Text>
           <View style={styles.ratioBadge}>
             <Text style={styles.ratioBadgeText} numberOfLines={1} adjustsFontSizeToFit>
-              {compliancePercent}% Compliance
+              {compliancePercent}% {isHindi ? 'उपस्थिति दर' : 'Compliance'}
             </Text>
           </View>
         </View>
@@ -1016,7 +1020,7 @@ export const MonthlyCalendarScreen: React.FC = () => {
         <View style={styles.ratioScoreRow}>
           <Text style={styles.ratioScoreMain}>{totalPayablePresent}</Text>
           <Text style={styles.ratioScoreTotal}>/ {daysInMonth}</Text>
-          <Text style={styles.ratioScoreUnit}>Total Paid Days</Text>
+          <Text style={styles.ratioScoreUnit}>{isHindi ? 'कुल भुगतान दिवस' : 'Total Paid Days'}</Text>
         </View>
 
         {/* Visual Progress Bar */}
@@ -1026,12 +1030,12 @@ export const MonthlyCalendarScreen: React.FC = () => {
 
         <View style={styles.ratioFooterRow}>
           <Text style={styles.ratioFooterText}>
-            Physical Worked: {fullPresentCount + 0.5 * halfDayCount} Days
+            {isHindi ? `कार्य दिवस: ${fullPresentCount + 0.5 * halfDayCount} दिन` : `Physical Worked: ${fullPresentCount + 0.5 * halfDayCount} Days`}
           </Text>
           <Text style={styles.ratioFooterText}>
             {isJoiningMonth
-              ? `Joined: ${joiningDateStr || currentUser?.joiningDate || '—'} • Active: ${effectiveDaysInMonth}d`
-              : `Total Worked: ${totalWorkedHours.toFixed(1)} hrs`}
+              ? `${isHindi ? 'जॉइनिंग' : 'Joined'}: ${joiningDateStr || currentUser?.joiningDate || '—'} • ${isHindi ? 'सक्रिय' : 'Active'}: ${effectiveDaysInMonth}d`
+              : `${isHindi ? 'कुल कार्य' : 'Total Worked'}: ${totalWorkedHours.toFixed(1)} hrs`}
           </Text>
         </View>
       </View>
@@ -1039,7 +1043,7 @@ export const MonthlyCalendarScreen: React.FC = () => {
       {/* Policy Rule Banner */}
       <View style={styles.policyBanner}>
         <Text style={styles.policyBannerText} numberOfLines={1} adjustsFontSizeToFit>
-          📋 Policy: {policyInfo.policyName} • Full: ≥{policyInfo.workingHours}h • Half: ≥{policyInfo.shortHours}h • Off: {policyInfo.weekOffLabel || 'Sun'}
+          📋 {isHindi ? 'नीति' : 'Policy'}: {policyInfo.policyName} • {isHindi ? 'पूर्ण' : 'Full'}: ≥{policyInfo.workingHours}h • {isHindi ? 'आधा' : 'Half'}: ≥{policyInfo.shortHours}h • {isHindi ? 'अवकाश' : 'Off'}: {policyInfo.weekOffLabel || 'Sun'}
         </Text>
       </View>
 
@@ -1049,42 +1053,42 @@ export const MonthlyCalendarScreen: React.FC = () => {
           <Text style={[styles.metricVal, { color: STATUS_COLORS.PRESENT }]}>
             {fullPresentCount}
           </Text>
-          <Text style={styles.metricLabel}>Full Days</Text>
+          <Text style={styles.metricLabel}>{isHindi ? 'पूर्ण दिन' : 'Full Days'}</Text>
         </View>
 
         <View style={styles.metricCard}>
           <Text style={[styles.metricVal, { color: STATUS_COLORS.HALF_DAY }]}>
             {halfDayCount}
           </Text>
-          <Text style={styles.metricLabel}>Half Days</Text>
+          <Text style={styles.metricLabel}>{isHindi ? 'आधे दिन' : 'Half Days'}</Text>
         </View>
 
         <View style={styles.metricCard}>
           <Text style={[styles.metricVal, { color: STATUS_COLORS.ABSENT }]}>
             {absentCount}
           </Text>
-          <Text style={styles.metricLabel}>Absent Days</Text>
+          <Text style={styles.metricLabel}>{isHindi ? 'अनुपस्थित' : 'Absent Days'}</Text>
         </View>
 
         <View style={styles.metricCard}>
           <Text style={[styles.metricVal, { color: STATUS_COLORS.HOLIDAY }]}>
             {holidayCount}
           </Text>
-          <Text style={styles.metricLabel}>Paid Holidays</Text>
+          <Text style={styles.metricLabel}>{isHindi ? 'अवकाश (PH)' : 'Paid Holidays'}</Text>
         </View>
 
         <View style={styles.metricCard}>
           <Text style={[styles.metricVal, { color: STATUS_COLORS.LEAVE }]}>
             {leaveCount}
           </Text>
-          <Text style={styles.metricLabel}>Paid Leaves</Text>
+          <Text style={styles.metricLabel}>{isHindi ? 'सवैतनिक छुट्टी' : 'Paid Leaves'}</Text>
         </View>
 
         <View style={styles.metricCard}>
           <Text style={[styles.metricVal, { color: STATUS_COLORS.WEEKLY_OFF }]}>
             {weeklyOffCount}
           </Text>
-          <Text style={styles.metricLabel}>Weekly Offs</Text>
+          <Text style={styles.metricLabel}>{isHindi ? 'साप्ताहिक ऑफ' : 'Weekly Offs'}</Text>
         </View>
       </View>
 
@@ -1094,33 +1098,33 @@ export const MonthlyCalendarScreen: React.FC = () => {
         <View style={styles.legendRow}>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.PRESENT }]} />
-            <Text style={styles.legendText}>Present (P)</Text>
+            <Text style={styles.legendText}>{isHindi ? 'उपस्थित (P)' : 'Present (P)'}</Text>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.HALF_DAY }]} />
-            <Text style={styles.legendText}>Half Day (HD)</Text>
+            <Text style={styles.legendText}>{isHindi ? 'आधा दिन (HD)' : 'Half Day (HD)'}</Text>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.ABSENT }]} />
-            <Text style={styles.legendText}>Absent (A)</Text>
+            <Text style={styles.legendText}>{isHindi ? 'अनुपस्थित (A)' : 'Absent (A)'}</Text>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.HOLIDAY }]} />
-            <Text style={styles.legendText}>Paid Holiday (PH)</Text>
+            <Text style={styles.legendText}>{isHindi ? 'अवकाश (PH)' : 'Paid Holiday (PH)'}</Text>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.LEAVE }]} />
-            <Text style={styles.legendText}>Paid Leave (PL)</Text>
+            <Text style={styles.legendText}>{isHindi ? 'छुट्टी (PL)' : 'Paid Leave (PL)'}</Text>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.WEEKLY_OFF }]} />
-            <Text style={styles.legendText}>Weekly Off (WO)</Text>
+            <Text style={styles.legendText}>{isHindi ? 'साप्ताहिक ऑफ (WO)' : 'Weekly Off (WO)'}</Text>
           </View>
         </View>
 
         {/* Weekday Row (Sun - Sat) */}
         <View style={styles.weekdayRow}>
-          {WEEKDAYS.map((w) => (
+          {(isHindi ? ['रवि', 'सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि'] : WEEKDAYS).map((w) => (
             <View key={w} style={styles.weekdayCol}>
               <Text style={styles.weekdayText}>{w}</Text>
             </View>

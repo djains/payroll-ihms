@@ -8,16 +8,18 @@ import {
 } from '../../../components/common';
 import { useAuthStore } from '../../../store/authStore';
 import { useNavigation } from '../../../navigation/navigationContext';
+import { useTranslation } from '../../../i18n';
 
 export const ImpersonateUserScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const { currentUser } = useAuthStore();
   const { goBack } = useNavigation();
 
   return (
     <AppScreenContainer scrollable contentContainerStyle={styles.container}>
       <AppHeader
-        title="Active Live Session"
-        subtitle="Connected to MySQL Backend"
+        title={isHindi ? 'सक्रिय लाइव सत्र' : 'Active Live Session'}
+        subtitle={isHindi ? 'MySQL बैकएंड से जुड़ा हुआ' : 'Connected to MySQL Backend'}
         onBack={goBack}
         transparent
       />
@@ -25,23 +27,27 @@ export const ImpersonateUserScreen: React.FC = () => {
       <View style={styles.card}>
         <View style={styles.noticeBox}>
           <Text style={styles.noticeText}>
-            You are authenticated directly against MySQL database `ihms_18_02_2026`. Mock simulation is disabled in live API mode.
+            {isHindi
+              ? 'आप सीधे MySQL डेटाबेस `ihms_18_02_2026` से प्रमाणित हैं। लाइव API मोड में मॉक सिमुलेशन अक्षम है।'
+              : 'You are authenticated directly against MySQL database `ihms_18_02_2026`. Mock simulation is disabled in live API mode.'}
           </Text>
         </View>
 
-        <Text style={styles.sectionTitle}>Current Authenticated Identity</Text>
-        <Text style={styles.sectionSubtitle}>
-          User ID: {currentUser?.username || '—'}
+        <Text style={styles.sectionTitle}>
+          {isHindi ? 'वर्तमान प्रमाणित पहचान' : 'Current Authenticated Identity'}
         </Text>
         <Text style={styles.sectionSubtitle}>
-          Role: {currentUser?.role || '—'}
+          {isHindi ? 'यूज़र आईडी' : 'User ID'}: {currentUser?.username || '—'}
         </Text>
         <Text style={styles.sectionSubtitle}>
-          Company: {currentUser?.companyId || 'Global'}
+          {isHindi ? 'भूमिका' : 'Role'}: {currentUser?.role || '—'}
+        </Text>
+        <Text style={styles.sectionSubtitle}>
+          {isHindi ? 'कंपनी' : 'Company'}: {currentUser?.companyId || (isHindi ? 'ग्लोबल' : 'Global')}
         </Text>
 
         <AppButton
-          title="Return to Console"
+          title={isHindi ? 'कंसोल पर लौटें' : 'Return to Console'}
           onPress={goBack}
           style={{ marginTop: 20 }}
         />

@@ -17,3 +17,4 @@ export * from './UpdatePromptModal';
 export * from './PermissionPromptModal';
 export * from './DatePickerModal';
 export * from './PasswordStrengthMeter';
+export * from './LanguageToggle';

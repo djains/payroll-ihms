@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Animated, Easing, StatusBar, Platform } from 'react-native';
 import { styles } from './SplashScreen.styles';
+import { useTranslation } from '../../i18n';
 
 interface SplashScreenProps {
   onFinish?: () => void;
@@ -11,6 +12,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   onFinish,
   minDuration = 650,
 }) => {
+  const { isHindi } = useTranslation();
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.9)).current;
   const progressAnim = useRef(new Animated.Value(0)).current;
@@ -24,7 +26,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   const bar3 = useRef(new Animated.Value(0.35)).current;
   const bar4 = useRef(new Animated.Value(0.35)).current;
 
-  const [statusMessage, setStatusMessage] = useState('Initializing workspace...');
+  const [statusPhase, setStatusPhase] = useState<'init' | 'verify'>('init');
 
   useEffect(() => {
     // Entrance animation
@@ -120,7 +122,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     }).start();
 
     const t1 = setTimeout(() => {
-      setStatusMessage('Verifying credentials...');
+      setStatusPhase('verify');
     }, minDuration * 0.45);
 
     const t2 = setTimeout(() => {
@@ -248,8 +250,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           <Animated.View style={[styles.progressBarFill, { width: progressWidth }]} />
         </View>
 
-        <Text style={styles.statusMessage}>{statusMessage}</Text>
-        <Text style={styles.versionText}>v2.0 • Secured Workspace</Text>
+        <Text style={styles.statusMessage}>
+          {statusPhase === 'verify'
+            ? (isHindi ? 'क्रेडेंशियल सत्यापित हो रहे हैं...' : 'Verifying credentials...')
+            : (isHindi ? 'वर्कस्पेस शुरू हो रहा है...' : 'Initializing workspace...')}
+        </Text>
+        <Text style={styles.versionText}>
+          {isHindi ? 'v2.0 • सुरक्षित वर्कस्पेस' : 'v2.0 • Secured Workspace'}
+        </Text>
       </View>
     </View>
   );

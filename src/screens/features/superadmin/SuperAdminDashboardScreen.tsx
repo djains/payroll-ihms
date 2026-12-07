@@ -20,6 +20,7 @@ import { useAuthStore } from '../../../store/authStore';
 import { useNavigation } from '../../../navigation/navigationContext';
 import { superadminApi } from '../../../api';
 import { colors, spacing, ms } from '../../../theme';
+import { useTranslation } from '../../../i18n';
 
 // Module-level in-memory cache for instant zero-flicker reload
 let cachedAdminCounts: {
@@ -32,6 +33,7 @@ let cachedAdminCounts: {
 } | null = null;
 
 export const SuperAdminDashboardScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const { currentUser, logout } = useAuthStore();
   const { navigate } = useNavigation();
   const insets = useSafeAreaInsets();
@@ -134,8 +136,8 @@ export const SuperAdminDashboardScreen: React.FC = () => {
   const ADMIN_FEATURES = [
     {
       id: 'company_list',
-      title: 'Company Directory',
-      subtitle: `${companiesCount} Active`,
+      title: isHindi ? 'कंपनी निर्देशिका' : 'Company Directory',
+      subtitle: isHindi ? `${companiesCount} सक्रिय` : `${companiesCount} Active`,
       icon: 'briefcase',
       bgColor: '#EDE9FE',
       iconColor: '#7C3AED',
@@ -144,8 +146,8 @@ export const SuperAdminDashboardScreen: React.FC = () => {
     },
     {
       id: 'add_company',
-      title: 'Add Company',
-      subtitle: '+ New Tenant',
+      title: isHindi ? 'कंपनी जोड़ें' : 'Add Company',
+      subtitle: isHindi ? '+ नया टेनेंट' : '+ New Tenant',
       icon: 'building',
       bgColor: '#E0F2FE',
       iconColor: '#0284C7',
@@ -182,12 +184,14 @@ export const SuperAdminDashboardScreen: React.FC = () => {
             </View>
             <View style={styles.headerTextWrap}>
               <Text style={styles.greetingTitle} numberOfLines={1}>
-                {currentUser?.name || currentUser?.username || 'Super Administrator'}
+                {currentUser?.name || currentUser?.username || (isHindi ? 'सुपर एडमिनिस्ट्रेटर' : 'Super Administrator')}
               </Text>
               <Text style={styles.greetingSubtitle} numberOfLines={1}>
                 {currentUser?.username
                   ? `${currentUser.username}${currentUser?.designation ? ` • ${currentUser.designation}` : ''}`
-                  : 'NG GLOBAL Enterprise Control'}
+                  : isHindi
+                    ? 'NG GLOBAL एंटरप्राइज़ नियंत्रण'
+                    : 'NG GLOBAL Enterprise Control'}
               </Text>
             </View>
           </View>
@@ -203,59 +207,79 @@ export const SuperAdminDashboardScreen: React.FC = () => {
         </View>
 
         {/* Live Enterprise Overview (Read-Only Status Cards) */}
-        <Text style={styles.sectionHeaderTitle}>ENTERPRISE OVERVIEW</Text>
+        <Text style={styles.sectionHeaderTitle}>
+          {isHindi ? 'एंटरप्राइज़ अवलोकन' : 'ENTERPRISE OVERVIEW'}
+        </Text>
         <View style={styles.kpiGrid}>
           {/* 1. Total Units */}
           <View style={styles.kpiTile}>
             <View style={styles.kpiTop}>
-              <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>Units</Text>
+              <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>
+                {isHindi ? 'यूनिट्स' : 'Units'}
+              </Text>
               <View style={[styles.kpiIconDot, { backgroundColor: '#CCFBF1' }]}>
                 <AppIcon name="location" size={14} color="#0F766E" />
               </View>
             </View>
             <Text style={styles.kpiValue}>{loading ? '...' : unitsCount}</Text>
-            <Text style={styles.kpiSubtext} numberOfLines={1}>Geofence Units</Text>
+            <Text style={styles.kpiSubtext} numberOfLines={1}>
+              {isHindi ? 'जियोफेंस यूनिट्स' : 'Geofence Units'}
+            </Text>
           </View>
 
           {/* 2. Total Staff */}
           <View style={styles.kpiTile}>
             <View style={styles.kpiTop}>
-              <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>Staff</Text>
+              <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>
+                {isHindi ? 'स्टाफ' : 'Staff'}
+              </Text>
               <View style={[styles.kpiIconDot, { backgroundColor: '#FCE7F3' }]}>
                 <AppIcon name="person" size={14} color="#DB2777" />
               </View>
             </View>
             <Text style={styles.kpiValue}>{loading ? '...' : usersCount}</Text>
-            <Text style={styles.kpiSubtext} numberOfLines={1}>Active Workforce</Text>
+            <Text style={styles.kpiSubtext} numberOfLines={1}>
+              {isHindi ? 'सक्रिय कार्यबल' : 'Active Workforce'}
+            </Text>
           </View>
 
           {/* 3. Total Roles */}
           <View style={styles.kpiTile}>
             <View style={styles.kpiTop}>
-              <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>Roles</Text>
+              <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>
+                {isHindi ? 'भूमिकाएं' : 'Roles'}
+              </Text>
               <View style={[styles.kpiIconDot, { backgroundColor: '#FEF3C7' }]}>
                 <AppIcon name="shield" size={14} color="#D97706" />
               </View>
             </View>
             <Text style={styles.kpiValue}>{loading ? '...' : rolesCount}</Text>
-            <Text style={styles.kpiSubtext} numberOfLines={1}>Designations</Text>
+            <Text style={styles.kpiSubtext} numberOfLines={1}>
+              {isHindi ? 'पदनाम' : 'Designations'}
+            </Text>
           </View>
 
           {/* 4. Total Companies */}
           <View style={styles.kpiTile}>
             <View style={styles.kpiTop}>
-              <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>Companies</Text>
+              <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>
+                {isHindi ? 'कंपनियां' : 'Companies'}
+              </Text>
               <View style={[styles.kpiIconDot, { backgroundColor: '#E0F2FE' }]}>
                 <AppIcon name="building" size={14} color="#0284C7" />
               </View>
             </View>
             <Text style={styles.kpiValue}>{loading ? '...' : companiesCount}</Text>
-            <Text style={styles.kpiSubtext} numberOfLines={1}>Registered Entities</Text>
+            <Text style={styles.kpiSubtext} numberOfLines={1}>
+              {isHindi ? 'पंजीकृत संस्थाएं' : 'Registered Entities'}
+            </Text>
           </View>
         </View>
 
         {/* 3-COLUMN FEATURE CARDS GRID (EXACT SAME AS STAFF DASHBOARD) */}
-        <Text style={styles.sectionHeaderTitle}>QUICK FEATURES & SERVICES</Text>
+        <Text style={styles.sectionHeaderTitle}>
+          {isHindi ? 'त्वरित सुविधाएं और सेवाएं' : 'QUICK FEATURES & SERVICES'}
+        </Text>
         <View style={styles.cardsGrid}>
           {ADMIN_FEATURES.map((item) => (
             <TouchableOpacity
@@ -294,11 +318,15 @@ export const SuperAdminDashboardScreen: React.FC = () => {
       <CustomAlertModal
         visible={logoutModalVisible}
         type="warning"
-        title="Sign Out"
-        message="Are you sure you want to disconnect from your Super Admin session?"
+        title={isHindi ? 'साइन आउट' : 'Sign Out'}
+        message={
+          isHindi
+            ? 'क्या आप वाकई अपने सुपर एडमिन सत्र से डिस्कनेक्ट होना चाहते हैं?'
+            : 'Are you sure you want to disconnect from your Super Admin session?'
+        }
         buttons={[
           {
-            text: 'Sign Out',
+            text: isHindi ? 'साइन आउट' : 'Sign Out',
             style: 'destructive',
             onPress: () => {
               setLogoutModalVisible(false);
@@ -306,7 +334,7 @@ export const SuperAdminDashboardScreen: React.FC = () => {
             },
           },
           {
-            text: 'Cancel',
+            text: isHindi ? 'रद्द करें' : 'Cancel',
             style: 'cancel',
             onPress: () => setLogoutModalVisible(false),
           },

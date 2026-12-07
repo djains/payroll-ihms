@@ -12,6 +12,7 @@ import { styles } from './CompanyListScreen.styles';
 import { AppScreenContainer, AppHeader, AppIcon } from '../../../components/common';
 import { useNavigation, useNavigationState } from '../../../navigation/navigationContext';
 import { superadminApi, BackendUserItem } from '../../../api';
+import { useTranslation } from '../../../i18n';
 
 interface CompanyItem {
   id: number;
@@ -34,6 +35,7 @@ interface CompanyItem {
 export const CompanyListScreen: React.FC = () => {
   const { goBack, navigate, reset } = useNavigation();
   const { history } = useNavigationState();
+  const { isHindi } = useTranslation();
 
   const handleBack = () => {
     if (history.length > 1) {
@@ -100,7 +102,7 @@ export const CompanyListScreen: React.FC = () => {
 
   const renderCompanyCard = ({ item }: { item: CompanyItem }) => {
     const initial = (item.company_name || 'C').charAt(0).toUpperCase();
-    const locationStr = [item.city, item.state].filter(Boolean).join(', ') || 'Headquarters';
+    const locationStr = [item.city, item.state].filter(Boolean).join(', ') || (isHindi ? 'मुख्यालय' : 'Headquarters');
 
     const compCodeUpper = (item.comp_code || '').trim().toUpperCase();
 
@@ -156,14 +158,14 @@ export const CompanyListScreen: React.FC = () => {
           </View>
           <View style={styles.companyMeta}>
             <Text style={styles.companyName} numberOfLines={1}>
-              {item.company_name || 'Unnamed Company'}
+              {item.company_name || (isHindi ? 'अनाम कंपनी' : 'Unnamed Company')}
             </Text>
             <View style={styles.pillRow}>
               <View style={styles.codeBadge}>
                 <Text style={styles.codeBadgeText}>{item.comp_code}</Text>
               </View>
               <View style={styles.activePill}>
-                <Text style={styles.activePillText}>Active</Text>
+                <Text style={styles.activePillText}>{isHindi ? 'सक्रिय' : 'Active'}</Text>
               </View>
             </View>
           </View>
@@ -175,7 +177,7 @@ export const CompanyListScreen: React.FC = () => {
           <View style={styles.infoRow}>
             <View style={styles.infoLeftWrap}>
               <AppIcon name="map-pin" size={13} color="#64748B" />
-              <Text style={styles.infoLabel}>Location</Text>
+              <Text style={styles.infoLabel}>{isHindi ? 'स्थान' : 'Location'}</Text>
             </View>
             <Text style={styles.infoValue}>{locationStr}</Text>
           </View>
@@ -185,7 +187,7 @@ export const CompanyListScreen: React.FC = () => {
             <View style={styles.infoRow}>
               <View style={styles.infoLeftWrap}>
                 <AppIcon name="shield" size={13} color="#64748B" />
-                <Text style={styles.infoLabel}>Postal Code</Text>
+                <Text style={styles.infoLabel}>{isHindi ? 'पिन कोड' : 'Postal Code'}</Text>
               </View>
               <Text style={styles.infoValue}>{item.pin}</Text>
             </View>
@@ -196,7 +198,7 @@ export const CompanyListScreen: React.FC = () => {
             <View style={styles.infoRow}>
               <View style={styles.infoLeftWrap}>
                 <AppIcon name="document" size={13} color="#64748B" />
-                <Text style={styles.infoLabel}>Company PAN</Text>
+                <Text style={styles.infoLabel}>{isHindi ? 'कंपनी पैन' : 'Company PAN'}</Text>
               </View>
               <Text style={styles.infoValue}>{item.company_pan_no}</Text>
             </View>
@@ -207,7 +209,7 @@ export const CompanyListScreen: React.FC = () => {
             <View style={styles.infoRow}>
               <View style={styles.infoLeftWrap}>
                 <AppIcon name="user" size={13} color="#64748B" />
-                <Text style={styles.infoLabel}>Worker Series</Text>
+                <Text style={styles.infoLabel}>{isHindi ? 'कर्मचारी श्रृंखला' : 'Worker Series'}</Text>
               </View>
               <Text style={styles.infoValue}>{item.emp_series_init}</Text>
             </View>
@@ -217,7 +219,7 @@ export const CompanyListScreen: React.FC = () => {
           <View style={styles.infoRow}>
             <View style={styles.infoLeftWrap}>
               <AppIcon name="user" size={13} color="#0284C7" />
-              <Text style={styles.infoLabel}>Root Admin </Text>
+              <Text style={styles.infoLabel}>{isHindi ? 'रूट एडमिन ' : 'Root Admin '}</Text>
             </View>
             <Text style={[styles.infoValue, { color: '#0369A1', fontWeight: '700' }]}>
               {rootAdminUsername}
@@ -234,8 +236,12 @@ export const CompanyListScreen: React.FC = () => {
       backgroundColor="#F8FAFC"
       header={
         <AppHeader
-          title="Company Directory"
-          subtitle={`${companies.length} ${companies.length === 1 ? 'Company' : 'Companies'} Registered`}
+          title={isHindi ? 'कंपनी निर्देशिका' : 'Company Directory'}
+          subtitle={
+            isHindi
+              ? `${companies.length} ${companies.length === 1 ? 'कंपनी' : 'कंपनियाँ'} पंजीकृत`
+              : `${companies.length} ${companies.length === 1 ? 'Company' : 'Companies'} Registered`
+          }
           onBack={handleBack}
           rightComponent={
             <TouchableOpacity
@@ -244,7 +250,7 @@ export const CompanyListScreen: React.FC = () => {
               activeOpacity={0.8}
             >
               <AppIcon name="plus" size={13} color="#FFFFFF" />
-              <Text style={styles.headerActionText}>Add Company</Text>
+              <Text style={styles.headerActionText}>{isHindi ? 'कंपनी जोड़ें' : 'Add Company'}</Text>
             </TouchableOpacity>
           }
         />
@@ -255,7 +261,7 @@ export const CompanyListScreen: React.FC = () => {
         <View style={styles.searchInputWrap}>
           <AppIcon name="search" size={16} color="#94A3B8" />
           <TextInput
-            placeholder="Search company name, code, or city..."
+            placeholder={isHindi ? 'कंपनी का नाम, कोड या शहर खोजें...' : 'Search company name, code, or city...'}
             placeholderTextColor="#94A3B8"
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -295,12 +301,14 @@ export const CompanyListScreen: React.FC = () => {
                 <AppIcon name="building" size={28} color="#94A3B8" />
               </View>
               <Text style={styles.emptyTitle}>
-                {searchQuery ? 'No Matches Found' : 'No Companies Found'}
+                {searchQuery
+                  ? (isHindi ? 'कोई मिलान नहीं मिला' : 'No Matches Found')
+                  : (isHindi ? 'कोई कंपनी नहीं मिली' : 'No Companies Found')}
               </Text>
               <Text style={styles.emptySubtitle}>
                 {searchQuery
-                  ? `No companies matched "${searchQuery}".`
-                  : 'Start by provisioning your first corporate tenant entity.'}
+                  ? (isHindi ? `"${searchQuery}" से कोई कंपनी मेल नहीं खाई।` : `No companies matched "${searchQuery}".`)
+                  : (isHindi ? 'अपनी पहली कॉर्पोरेट टेनेंट इकाई पंजीकृत करके शुरुआत करें।' : 'Start by provisioning your first corporate tenant entity.')}
               </Text>
               {!searchQuery && (
                 <TouchableOpacity
@@ -308,7 +316,7 @@ export const CompanyListScreen: React.FC = () => {
                   onPress={() => navigate('AddCompany')}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.emptyActionText}>+ Add Company</Text>
+                  <Text style={styles.emptyActionText}>{isHindi ? '+ कंपनी जोड़ें' : '+ Add Company'}</Text>
                 </TouchableOpacity>
               )}
             </View>

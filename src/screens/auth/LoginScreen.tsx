@@ -6,7 +6,9 @@ import {
   AppTextInput,
   AppButton,
   AppIcon,
+  LanguageToggle,
 } from '../../components/common';
+import { useTranslation } from '../../i18n';
 import { useAuthStore } from '../../store/authStore';
 import { useNavigation } from '../../navigation/navigationContext';
 import { useResponsive } from '../../theme/responsive';
@@ -28,6 +30,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
   const { login, isLoading } = useAuthStore();
   const { navigate, reset } = useNavigation();
+  const { t } = useTranslation();
   const { maxContentWidth, isTablet } = useResponsive();
 
   const handleOpenUrl = async (url: string) => {
@@ -78,6 +81,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       keyboardVerticalOffset={Platform.OS === 'ios' ? 40 : 0}
     >
       <View style={[styles.responsiveWrapper, isTablet && { maxWidth: maxContentWidth }]}>
+        <View style={{ alignItems: 'flex-end', marginBottom: 8 }}>
+          <LanguageToggle compact />
+        </View>
         
         {/* Centered App Branding */}
         <View style={styles.brandingHeader}>
@@ -102,8 +108,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         <View style={styles.loginCard}>
           {/* Identifier Input */}
           <AppTextInput
-            label="ID"
-            placeholder="Enter your ID"
+            label={t('emp_code_or_user')}
+            placeholder={t('enter_username')}
             value={username}
             onChangeText={(val) => {
               setUsername(val);
@@ -119,8 +125,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
           {/* Password Input */}
           <AppTextInput
-            label="Password"
-            placeholder="Enter password"
+            label={t('password')}
+            placeholder={t('enter_password')}
             value={password}
             onChangeText={(val) => {
               setPassword(val);
@@ -142,13 +148,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             accessibilityLabel="Forgot Password"
             activeOpacity={0.7}
           >
-            <Text style={styles.forgotLinkText}>Forgot Password?</Text>
+            <Text style={styles.forgotLinkText}>{t('forgot_password')}</Text>
             <AppIcon name="chevronRight" size={13} color="#6B7280" />
           </TouchableOpacity>
 
           {/* Primary Action Button */}
           <AppButton
-            title="Sign In"
+            title={isLoading ? t('signing_in') : t('sign_in')}
             onPress={handleLogin}
             loading={isLoading}
             style={styles.signInButton}

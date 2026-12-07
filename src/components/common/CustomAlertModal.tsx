@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import { AppIcon } from './AppIcon';
 import { showToast } from '../../store/toastStore';
+import { useLanguageStore } from '../../store/languageStore';
+import { autoTranslateUiText } from '../../i18n/autoTranslate';
 import { colors } from '../../theme/colors';
 import { ms } from '../../theme/responsive';
 import { borderRadius, shadows, spacing } from '../../theme/spacing';
@@ -50,6 +52,7 @@ export const CustomAlertModal: React.FC<CustomAlertModalProps> = ({
   // user explicitly requested: "alert modal mat dikho sirf toast message dikaho".
   // So we trigger a toast and auto-dismiss without showing intrusive modal!
   
+  const language = useLanguageStore((s) => s.language);
   const hasMultipleButtons = buttons && buttons.length > 1;
   const isActionDialog = type === 'choose' || !!children || hasMultipleButtons;
   const hasTriggeredToastRef = useRef<boolean>(false);
@@ -120,8 +123,8 @@ export const CustomAlertModal: React.FC<CustomAlertModalProps> = ({
                 <AppIcon name={iconCfg.name} size={28} color={iconCfg.color} />
               </View>
 
-              <Text style={styles.titleText}>{title}</Text>
-              {message ? <Text style={styles.messageText}>{message}</Text> : null}
+              <Text style={styles.titleText}>{autoTranslateUiText(title, language)}</Text>
+              {message ? <Text style={styles.messageText}>{autoTranslateUiText(message, language)}</Text> : null}
 
               {children}
 
@@ -163,7 +166,7 @@ export const CustomAlertModal: React.FC<CustomAlertModalProps> = ({
                         adjustsFontSizeToFit
                         minimumFontScale={0.8}
                       >
-                        {btn.text}
+                        {autoTranslateUiText(btn.text, language)}
                       </Text>
                     </TouchableOpacity>
                   );

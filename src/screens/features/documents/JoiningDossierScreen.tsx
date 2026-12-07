@@ -9,25 +9,29 @@ import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
 import { staffApi } from '../../../api';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { useTranslation } from '../../../i18n';
 
 interface DossierStep {
   id: number;
   key: string;
   title: string;
+  titleHi: string;
   desc: string;
+  descHi: string;
 }
 
 const DOSSIER_STEPS: DossierStep[] = [
-  { id: 1, key: 'passprt_size_photo', title: 'Passport Size Photo', desc: 'White background, clean face' },
-  { id: 2, key: 'adhar_card_upload', title: 'Aadhaar Card Copy', desc: 'Front & back with QR code' },
-  { id: 3, key: 'Pan_card_upload', title: 'PAN Card Copy', desc: 'Legible 10-digit number' },
-  { id: 4, key: 'bank_passbook', title: 'Bank Passbook / Cheque', desc: 'Account number & IFSC clearly visible' },
-  { id: 5, key: 'original_address_proof', title: 'Permanent Address Proof', desc: 'Electricity bill / Voter ID' },
-  { id: 6, key: 'joining_form', title: 'Joining Form', desc: 'Signed employee joining form' },
-  { id: 7, key: 'police_verification_form', title: 'Police Clearance Certificate', desc: 'Local police station verification' },
+  { id: 1, key: 'passprt_size_photo', title: 'Passport Size Photo', titleHi: 'पासपोर्ट साइज़ फोटो', desc: 'White background, clean face', descHi: 'सफ़ेद पृष्ठभूमि, साफ़ चेहरा' },
+  { id: 2, key: 'adhar_card_upload', title: 'Aadhaar Card Copy', titleHi: 'आधार कार्ड कॉपी', desc: 'Front & back with QR code', descHi: 'QR कोड के साथ आगे और पीछे' },
+  { id: 3, key: 'Pan_card_upload', title: 'PAN Card Copy', titleHi: 'पैन कार्ड कॉपी', desc: 'Legible 10-digit number', descHi: 'पठनीय 10-अंकीय नंबर' },
+  { id: 4, key: 'bank_passbook', title: 'Bank Passbook / Cheque', titleHi: 'बैंक पासबुक / चेक', desc: 'Account number & IFSC clearly visible', descHi: 'खाता संख्या और IFSC स्पष्ट दिखें' },
+  { id: 5, key: 'original_address_proof', title: 'Permanent Address Proof', titleHi: 'स्थायी पता प्रमाण', desc: 'Electricity bill / Voter ID', descHi: 'बिजली बिल / मतदाता पहचान पत्र' },
+  { id: 6, key: 'joining_form', title: 'Joining Form', titleHi: 'जॉइनिंग फॉर्म', desc: 'Signed employee joining form', descHi: 'हस्ताक्षरित कर्मचारी जॉइनिंग फॉर्म' },
+  { id: 7, key: 'police_verification_form', title: 'Police Clearance Certificate', titleHi: 'पुलिस क्लीयरेंस प्रमाणपत्र', desc: 'Local police station verification', descHi: 'स्थानीय पुलिस स्टेशन सत्यापन' },
 ];
 
 export const JoiningDossierScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const [docMap, setDocMap] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
   const [activeUploadDoc, setActiveUploadDoc] = useState<DossierStep | null>(null);
@@ -91,22 +95,24 @@ export const JoiningDossierScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: 'Document Uploaded',
-          message: `${activeUploadDoc.title} uploaded successfully.`,
+          title: isHindi ? 'दस्तावेज़ अपलोड हुआ' : 'Document Uploaded',
+          message: isHindi
+            ? `${activeUploadDoc.titleHi} सफलतापूर्वक अपलोड हो गया।`
+            : `${activeUploadDoc.title} uploaded successfully.`,
         });
         await fetchDossierStatus();
       } else {
         showToast({
           type: 'error',
-          title: 'Upload Failed',
-          message: res.error || 'Failed to upload document. Please retry.',
+          title: isHindi ? 'अपलोड विफल' : 'Upload Failed',
+          message: res.error || (isHindi ? 'दस्तावेज़ अपलोड करने में विफल। कृपया पुनः प्रयास करें।' : 'Failed to upload document. Please retry.'),
         });
       }
     } catch (e: any) {
       showToast({
         type: 'error',
-        title: 'Upload Error',
-        message: e?.message || 'Network error while uploading.',
+        title: isHindi ? 'अपलोड त्रुटि' : 'Upload Error',
+        message: e?.message || (isHindi ? 'अपलोड करते समय नेटवर्क त्रुटि।' : 'Network error while uploading.'),
       });
     } finally {
       setIsUploading(false);
@@ -161,14 +167,16 @@ export const JoiningDossierScreen: React.FC = () => {
   return (
     <AppScreenContainer scrollable contentContainerStyle={styles.container}>
       <AppHeader
-        title="Joining Document Dossier"
+        title={isHindi ? 'जॉइनिंग दस्तावेज़ डोजियर' : 'Joining Document Dossier'}
         onBack={goBack}
       />
 
       <View style={styles.card}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }}>
-            Required Joining Documents ({uploadedCount}/7 Completed)
+            {isHindi
+              ? `आवश्यक जॉइनिंग दस्तावेज़ (${uploadedCount}/7 पूर्ण)`
+              : `Required Joining Documents (${uploadedCount}/7 Completed)`}
           </Text>
           {loading && <ActivityIndicator size="small" color={brandColor} />}
         </View>
@@ -191,8 +199,8 @@ export const JoiningDossierScreen: React.FC = () => {
                   )}
                 </View>
                 <View style={{ flex: 1, paddingRight: 8 }}>
-                  <Text style={styles.docName}>{step.title}</Text>
-                  <Text style={styles.docDesc}>{step.desc}</Text>
+                  <Text style={styles.docName}>{isHindi ? step.titleHi : step.title}</Text>
+                  <Text style={styles.docDesc}>{isHindi ? step.descHi : step.desc}</Text>
                   {rec?.comments ? (
                     <Text style={{ fontSize: 11, color: isRejected ? colors.danger : colors.textMuted, marginTop: 2 }}>
                       {rec.comments}
@@ -220,7 +228,13 @@ export const JoiningDossierScreen: React.FC = () => {
                     isPending && { color: colors.warning },
                   ]}
                 >
-                  {isApproved ? 'Approved ✓' : isPending ? 'In Review' : isRejected ? 'Re-Upload' : 'Upload'}
+                  {isApproved
+                    ? (isHindi ? 'स्वीकृत ✓' : 'Approved ✓')
+                    : isPending
+                    ? (isHindi ? 'समीक्षा में' : 'In Review')
+                    : isRejected
+                    ? (isHindi ? 'पुनः अपलोड' : 'Re-Upload')
+                    : (isHindi ? 'अपलोड' : 'Upload')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -231,23 +245,31 @@ export const JoiningDossierScreen: React.FC = () => {
       {/* Camera / Gallery Selection Modal */}
       <CustomAlertModal
         visible={isPhotoPickerOpen}
-        title={`Upload ${activeUploadDoc?.title || 'Document'}`}
-        message="Choose how you would like to photograph or attach this document."
+        title={
+          isHindi
+            ? `${activeUploadDoc?.titleHi || 'दस्तावेज़'} अपलोड करें`
+            : `Upload ${activeUploadDoc?.title || 'Document'}`
+        }
+        message={
+          isHindi
+            ? 'चुनें कि आप इस दस्तावेज़ की फोटो कैसे लेना या संलग्न करना चाहते हैं।'
+            : 'Choose how you would like to photograph or attach this document.'
+        }
         type="choose"
         onClose={() => setIsPhotoPickerOpen(false)}
         buttons={[
           {
-            text: 'Camera',
+            text: isHindi ? 'कैमरा' : 'Camera',
             icon: 'camera',
             onPress: openCameraPicker,
           },
           {
-            text: 'Gallery',
+            text: isHindi ? 'गैलरी' : 'Gallery',
             icon: 'document',
             onPress: openGalleryPicker,
           },
           {
-            text: 'Cancel',
+            text: isHindi ? 'रद्द करें' : 'Cancel',
             style: 'cancel',
             onPress: () => setIsPhotoPickerOpen(false),
           },

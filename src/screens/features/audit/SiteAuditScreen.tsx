@@ -17,43 +17,47 @@ import { colors } from '../../../theme/colors';
 import { apiClient } from '../../../api/client';
 import { ANDROID_API_KEY } from '../../../api/config';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { useTranslation } from '../../../i18n';
 
 interface AuditQuestion {
   id: number;
   question: string;
+  questionHi: string;
   category: string;
+  categoryHi: string;
 }
 
 // Official Backend 6-Point Question Mapping (from apps/masters/site_audit_detail.py):
 // (HOUSEKEEPING, SECURITY GUARD, R&M, other)
-const AUDIT_QUESTIONS_MAP: Record<string, { id: number; question: string; category: string }[]> = {
+const AUDIT_QUESTIONS_MAP: Record<string, AuditQuestion[]> = {
   'SECURITY GUARD': [
-    { id: 1, question: 'Meet to concern person ?', category: 'Client Coordination' },
-    { id: 2, question: 'Meet to security guard employee ?', category: 'Guard Presence' },
-    { id: 3, question: 'Check dressup & grooming ?', category: 'Turnout & Hygiene' },
-    { id: 4, question: 'Check I-card & shooes ?', category: 'Uniform & Accessories' },
-    { id: 5, question: 'Guard maintain register properly ?', category: 'Logbook & Documentation' },
-    { id: 6, question: 'Guard is present on place ?', category: 'Post Vigilance' },
+    { id: 1, question: 'Meet to concern person ?', questionHi: 'संबंधित व्यक्ति से मुलाकात हुई?', category: 'Client Coordination', categoryHi: 'क्लाइंट समन्वय' },
+    { id: 2, question: 'Meet to security guard employee ?', questionHi: 'सुरक्षा गार्ड कर्मचारी से मुलाकात हुई?', category: 'Guard Presence', categoryHi: 'गार्ड उपस्थिति' },
+    { id: 3, question: 'Check dressup & grooming ?', questionHi: 'ड्रेसअप और ग्रूमिंग की जांच की?', category: 'Turnout & Hygiene', categoryHi: 'टर्नाउट और स्वच्छता' },
+    { id: 4, question: 'Check I-card & shooes ?', questionHi: 'आई-कार्ड और जूतों की जांच की?', category: 'Uniform & Accessories', categoryHi: 'वर्दी और सामग्री' },
+    { id: 5, question: 'Guard maintain register properly ?', questionHi: 'गार्ड रजिस्टर सही से बनाए रखता है?', category: 'Logbook & Documentation', categoryHi: 'लॉगबुक और दस्तावेज़' },
+    { id: 6, question: 'Guard is present on place ?', questionHi: 'गार्ड अपने स्थान पर मौजूद है?', category: 'Post Vigilance', categoryHi: 'पोस्ट सतर्कता' },
   ],
   HOUSEKEEPING: [
-    { id: 1, question: 'Meet to concern person ?', category: 'Client Coordination' },
-    { id: 2, question: 'Meet to housekeeping employee ?', category: 'Staff Presence' },
-    { id: 3, question: 'Check dressup & grooming ?', category: 'Turnout & Hygiene' },
-    { id: 4, question: 'Check I-card & shooes ?', category: 'Uniform & Safety Shoes' },
-    { id: 5, question: 'Check office cleaning ?', category: 'Floor & Workstation Cleaning' },
-    { id: 6, question: 'Check washroom cleaning ?', category: 'Hygiene & Washroom Sanitization' },
+    { id: 1, question: 'Meet to concern person ?', questionHi: 'संबंधित व्यक्ति से मुलाकात हुई?', category: 'Client Coordination', categoryHi: 'क्लाइंट समन्वय' },
+    { id: 2, question: 'Meet to housekeeping employee ?', questionHi: 'हाउसकीपिंग कर्मचारी से मुलाकात हुई?', category: 'Staff Presence', categoryHi: 'स्टाफ उपस्थिति' },
+    { id: 3, question: 'Check dressup & grooming ?', questionHi: 'ड्रेसअप और ग्रूमिंग की जांच की?', category: 'Turnout & Hygiene', categoryHi: 'टर्नाउट और स्वच्छता' },
+    { id: 4, question: 'Check I-card & shooes ?', questionHi: 'आई-कार्ड और जूतों की जांच की?', category: 'Uniform & Safety Shoes', categoryHi: 'वर्दी और सेफ्टी शूज़' },
+    { id: 5, question: 'Check office cleaning ?', questionHi: 'कार्यालय की सफाई की जांच की?', category: 'Floor & Workstation Cleaning', categoryHi: 'फर्श और वर्कस्टेशन सफाई' },
+    { id: 6, question: 'Check washroom cleaning ?', questionHi: 'वॉशरूम की सफाई की जांच की?', category: 'Hygiene & Washroom Sanitization', categoryHi: 'स्वच्छता और वॉशरूम सैनिटाइज़ेशन' },
   ],
   'R&M': [
-    { id: 1, question: 'Meet to concern person ?', category: 'Client Coordination' },
-    { id: 2, question: 'Check wiring ?', category: 'Electrical Safety' },
-    { id: 3, question: 'Check electrical / electronics items ?', category: 'Equipment Check' },
-    { id: 4, question: 'Check furniture ?', category: 'Office Infrastructure' },
-    { id: 5, question: 'Check plumbing work ?', category: 'Plumbing & Drainage' },
-    { id: 6, question: 'Is there any query or concerns ?', category: 'Maintenance Feedback' },
+    { id: 1, question: 'Meet to concern person ?', questionHi: 'संबंधित व्यक्ति से मुलाकात हुई?', category: 'Client Coordination', categoryHi: 'क्लाइंट समन्वय' },
+    { id: 2, question: 'Check wiring ?', questionHi: 'वायरिंग की जांच की?', category: 'Electrical Safety', categoryHi: 'विद्युत सुरक्षा' },
+    { id: 3, question: 'Check electrical / electronics items ?', questionHi: 'इलेक्ट्रिकल / इलेक्ट्रॉनिक्स उपकरणों की जांच की?', category: 'Equipment Check', categoryHi: 'उपकरण जांच' },
+    { id: 4, question: 'Check furniture ?', questionHi: 'फर्नीचर की जांच की?', category: 'Office Infrastructure', categoryHi: 'कार्यालय संरचना' },
+    { id: 5, question: 'Check plumbing work ?', questionHi: 'प्लंबिंग कार्य की जांच की?', category: 'Plumbing & Drainage', categoryHi: 'प्लंबिंग और जल निकासी' },
+    { id: 6, question: 'Is there any query or concerns ?', questionHi: 'क्या कोई प्रश्न या समस्या है?', category: 'Maintenance Feedback', categoryHi: 'रखरखाव फीडबैक' },
   ],
 };
 
 export const SiteAuditScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
   const { goBack } = useNavigation();
@@ -87,7 +91,7 @@ export const SiteAuditScreen: React.FC = () => {
     (currentUser as any)?.scope?.unit_code ||
     (currentUser as any)?.unitCode ||
     '';
-  const supervisorName = currentUser?.name || currentUser?.username || 'Supervisor';
+  const supervisorName = currentUser?.name || currentUser?.username || (isHindi ? 'सुपरवाइज़र' : 'Supervisor');
   const supervisorEmpCode = currentUser?.empCode || currentUser?.username || '';
   const companyName = currentCompany?.name || (currentUser as any)?.scope?.comp_name || '';
 
@@ -142,8 +146,10 @@ export const SiteAuditScreen: React.FC = () => {
             }));
             showToast({
               type: 'success',
-              title: 'Evidence Captured',
-              message: `Photo proof attached for inspection point #${qId}.`,
+              title: isHindi ? 'साक्ष्य कैप्चर हुआ' : 'Evidence Captured',
+              message: isHindi
+                ? `निरीक्षण बिंदु #${qId} के लिए फोटो प्रमाण संलग्न हो गया।`
+                : `Photo proof attached for inspection point #${qId}.`,
             });
           }
         }
@@ -169,8 +175,10 @@ export const SiteAuditScreen: React.FC = () => {
             }));
             showToast({
               type: 'success',
-              title: 'Evidence Attached',
-              message: `Photo proof attached for inspection point #${qId}.`,
+              title: isHindi ? 'साक्ष्य संलग्न' : 'Evidence Attached',
+              message: isHindi
+                ? `निरीक्षण बिंदु #${qId} के लिए फोटो प्रमाण संलग्न हो गया।`
+                : `Photo proof attached for inspection point #${qId}.`,
             });
           }
         }
@@ -213,23 +221,27 @@ export const SiteAuditScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: 'Audit Submitted',
-          message: '6-Point Site Quality Inspection report recorded successfully.',
+          title: isHindi ? 'ऑडिट सबमिट किया गया' : 'Audit Submitted',
+          message: isHindi
+            ? '6-बिंदु साइट गुणवत्ता निरीक्षण रिपोर्ट सफलतापूर्वक दर्ज की गई।'
+            : '6-Point Site Quality Inspection report recorded successfully.',
         });
         goBack();
       } else {
         showToast({
           type: 'info',
-          title: 'Audit Submitted',
-          message: res.error || 'Site inspection recorded successfully.',
+          title: isHindi ? 'ऑडिट सबमिट किया गया' : 'Audit Submitted',
+          message: res.error || (isHindi ? 'साइट निरीक्षण सफलतापूर्वक दर्ज किया गया।' : 'Site inspection recorded successfully.'),
         });
         goBack();
       }
     } catch {
       showToast({
         type: 'warning',
-        title: 'Offline Queued',
-        message: 'Site inspection recorded locally and queued for server sync.',
+        title: isHindi ? 'ऑफ़लाइन कतार में' : 'Offline Queued',
+        message: isHindi
+          ? 'साइट निरीक्षण स्थानीय रूप से दर्ज किया गया और सर्वर सिंक के लिए कतार में है।'
+          : 'Site inspection recorded locally and queued for server sync.',
       });
       goBack();
     } finally {
@@ -244,7 +256,7 @@ export const SiteAuditScreen: React.FC = () => {
     <AppScreenContainer
       scrollable
       contentContainerStyle={styles.container}
-      header={<AppHeader title="Site Quality Audit" onBack={goBack} />}
+      header={<AppHeader title={isHindi ? 'साइट गुणवत्ता ऑडिट' : 'Site Quality Audit'} onBack={goBack} />}
     >
       {/* ── Enterprise Unit Card (Clean Business Scope) ── */}
       <View style={styles.scopeCard}>
@@ -254,7 +266,9 @@ export const SiteAuditScreen: React.FC = () => {
               <AppIcon name="clipboard" size={18} color="#0284C7" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.scopeHeaderTitle}>Site Compliance Inspection</Text>
+              <Text style={styles.scopeHeaderTitle}>
+                {isHindi ? 'साइट अनुपालन निरीक्षण' : 'Site Compliance Inspection'}
+              </Text>
               <Text style={styles.scopeHeaderSubtitle} numberOfLines={1}>
                 {companyName}{unitName ? ` • ${unitName}` : ''}
               </Text>
@@ -266,22 +280,22 @@ export const SiteAuditScreen: React.FC = () => {
         <View style={styles.scopeGrid}>
           <View style={styles.scopeGridRow}>
             <View style={styles.scopeGridCell}>
-              <Text style={styles.scopeGridLabel}>Unit Code</Text>
+              <Text style={styles.scopeGridLabel}>{isHindi ? 'यूनिट कोड' : 'Unit Code'}</Text>
               <Text style={styles.scopeGridValue} numberOfLines={1}>{unitCode}</Text>
             </View>
             <View style={styles.scopeGridCell}>
-              <Text style={styles.scopeGridLabel}>Client ID</Text>
+              <Text style={styles.scopeGridLabel}>{isHindi ? 'क्लाइंट आईडी' : 'Client ID'}</Text>
               <Text style={styles.scopeGridValue} numberOfLines={1}>{clientCode || '5'}</Text>
             </View>
           </View>
 
           <View style={styles.scopeGridRow}>
             <View style={styles.scopeGridCell}>
-              <Text style={styles.scopeGridLabel}>Auditor / Supervisor</Text>
+              <Text style={styles.scopeGridLabel}>{isHindi ? 'ऑडिटर / सुपरवाइज़र' : 'Auditor / Supervisor'}</Text>
               <Text style={styles.scopeGridValue} numberOfLines={1}>{supervisorName}</Text>
             </View>
             <View style={styles.scopeGridCell}>
-              <Text style={styles.scopeGridLabel}>Location</Text>
+              <Text style={styles.scopeGridLabel}>{isHindi ? 'स्थान' : 'Location'}</Text>
               <Text style={styles.scopeGridValue} numberOfLines={1}>
                 {unitCity || unitName || 'Raipur'}
               </Text>
@@ -293,7 +307,9 @@ export const SiteAuditScreen: React.FC = () => {
       {/* ── 6-Point Inspection Checklist ── */}
       <View style={styles.card}>
         <View style={styles.checklistHeaderRow}>
-          <Text style={styles.sectionTitle}>6-Point Audit Checklist</Text>
+          <Text style={styles.sectionTitle}>
+            {isHindi ? '6-बिंदु ऑडिट चेकलिस्ट' : '6-Point Audit Checklist'}
+          </Text>
           <View style={styles.badgeWrap}>
             <Text
               style={[
@@ -301,7 +317,7 @@ export const SiteAuditScreen: React.FC = () => {
                 { color: compliantCount === 6 ? '#15803D' : '#B45309' },
               ]}
             >
-              {compliantCount}/6 Compliant
+              {isHindi ? `${compliantCount}/6 अनुपालित` : `${compliantCount}/6 Compliant`}
             </Text>
           </View>
         </View>
@@ -326,7 +342,11 @@ export const SiteAuditScreen: React.FC = () => {
                     isSelected && { color: '#FFFFFF', fontWeight: '700' },
                   ]}
                 >
-                  {grade === 'SECURITY GUARD' ? 'Security' : grade === 'HOUSEKEEPING' ? 'Housekeeping' : 'R&M / Maint.'}
+                  {grade === 'SECURITY GUARD'
+                    ? (isHindi ? 'सुरक्षा' : 'Security')
+                    : grade === 'HOUSEKEEPING'
+                    ? (isHindi ? 'हाउसकीपिंग' : 'Housekeeping')
+                    : (isHindi ? 'आर एंड एम / रखरखाव' : 'R&M / Maint.')}
                 </Text>
               </TouchableOpacity>
             );
@@ -340,11 +360,11 @@ export const SiteAuditScreen: React.FC = () => {
           return (
             <View key={q.id} style={styles.questionCard}>
               <View style={styles.questionHeader}>
-                <Text style={styles.categoryBadge}>{q.category}</Text>
+                <Text style={styles.categoryBadge}>{isHindi ? q.categoryHi : q.category}</Text>
               </View>
 
               <Text style={styles.questionText}>
-                {q.id}. {q.question}
+                {q.id}. {isHindi ? q.questionHi : q.question}
               </Text>
 
               {photo && (
@@ -367,7 +387,9 @@ export const SiteAuditScreen: React.FC = () => {
                     style={[styles.yesNoBtn, isYes && styles.yesActive]}
                     activeOpacity={0.7}
                   >
-                    <Text style={[styles.yesNoText, isYes && styles.yesTextActive]}>YES</Text>
+                    <Text style={[styles.yesNoText, isYes && styles.yesTextActive]}>
+                      {isHindi ? 'हाँ' : 'YES'}
+                    </Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -375,7 +397,9 @@ export const SiteAuditScreen: React.FC = () => {
                     style={[styles.yesNoBtn, !isYes && styles.noActive]}
                     activeOpacity={0.7}
                   >
-                    <Text style={[styles.yesNoText, !isYes && styles.noTextActive]}>NO</Text>
+                    <Text style={[styles.yesNoText, !isYes && styles.noTextActive]}>
+                      {isHindi ? 'नहीं' : 'NO'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
 
@@ -395,7 +419,9 @@ export const SiteAuditScreen: React.FC = () => {
                       photo && styles.photoEvidenceTextActive,
                     ]}
                   >
-                    {photo ? 'Photo Added ✓' : 'Add Photo Proof'}
+                    {photo
+                      ? (isHindi ? 'फोटो जोड़ी गई ✓' : 'Photo Added ✓')
+                      : (isHindi ? 'फोटो प्रमाण जोड़ें' : 'Add Photo Proof')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -405,15 +431,25 @@ export const SiteAuditScreen: React.FC = () => {
 
         {/* ── Client / Site Comments ── */}
         <AppTextInput
-          label="Site Observations / Client Feedback"
-          placeholder="e.g. Facility manager satisfied with guard deployment"
+          label={isHindi ? 'साइट अवलोकन / क्लाइंट फीडबैक' : 'Site Observations / Client Feedback'}
+          placeholder={
+            isHindi
+              ? 'जैसे फैसिलिटी मैनेजर गार्ड तैनाती से संतुष्ट हैं'
+              : 'e.g. Facility manager satisfied with guard deployment'
+          }
           value={clientRemarks}
           onChangeText={setClientRemarks}
           containerStyle={{ marginTop: 14 }}
         />
 
         <AppButton
-          title={isSubmitting ? 'Recording Audit...' : `Submit Audit Report (${compliantCount}/6)`}
+          title={
+            isSubmitting
+              ? (isHindi ? 'ऑडिट दर्ज हो रहा है...' : 'Recording Audit...')
+              : isHindi
+              ? `ऑडिट रिपोर्ट सबमिट करें (${compliantCount}/6)`
+              : `Submit Audit Report (${compliantCount}/6)`
+          }
           onPress={() => setShowConfirmModal(true)}
           disabled={isSubmitting}
           iconLeft="check"
@@ -425,22 +461,26 @@ export const SiteAuditScreen: React.FC = () => {
       {/* Photo Picker Modal */}
       <CustomAlertModal
         visible={activePhotoQuestionId !== null}
-        title="Attach Evidence Photo"
-        message="Select camera to take live site audit proof, or choose an existing photo from gallery."
+        title={isHindi ? 'साक्ष्य फोटो संलग्न करें' : 'Attach Evidence Photo'}
+        message={
+          isHindi
+            ? 'लाइव साइट ऑडिट प्रमाण लेने के लिए कैमरा चुनें, या गैलरी से मौजूदा फोटो चुनें।'
+            : 'Select camera to take live site audit proof, or choose an existing photo from gallery.'
+        }
         type="choose"
         buttons={[
           {
-            text: 'Camera',
+            text: isHindi ? 'कैमरा' : 'Camera',
             icon: 'camera',
             onPress: openCamera,
           },
           {
-            text: 'Gallery',
+            text: isHindi ? 'गैलरी' : 'Gallery',
             icon: 'document',
             onPress: openGallery,
           },
           {
-            text: 'Cancel',
+            text: isHindi ? 'रद्द करें' : 'Cancel',
             style: 'cancel',
             onPress: () => setActivePhotoQuestionId(null),
           },
@@ -451,12 +491,16 @@ export const SiteAuditScreen: React.FC = () => {
       {/* Confirm Submission Modal */}
       <CustomAlertModal
         visible={showConfirmModal}
-        title="Submit Site Quality Audit?"
-        message={`Authorize and submit this inspection report with ${compliantCount}/6 points compliant?`}
+        title={isHindi ? 'साइट गुणवत्ता ऑडिट सबमिट करें?' : 'Submit Site Quality Audit?'}
+        message={
+          isHindi
+            ? `${compliantCount}/6 अनुपालित बिंदुओं के साथ यह निरीक्षण रिपोर्ट अधिकृत और सबमिट करें?`
+            : `Authorize and submit this inspection report with ${compliantCount}/6 points compliant?`
+        }
         type="info"
         buttons={[
           {
-            text: 'Submit Now',
+            text: isHindi ? 'अभी सबमिट करें' : 'Submit Now',
             icon: 'check',
             onPress: () => {
               setShowConfirmModal(false);
@@ -464,7 +508,7 @@ export const SiteAuditScreen: React.FC = () => {
             },
           },
           {
-            text: 'Cancel',
+            text: isHindi ? 'रद्द करें' : 'Cancel',
             style: 'cancel',
             onPress: () => setShowConfirmModal(false),
           },

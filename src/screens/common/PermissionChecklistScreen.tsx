@@ -17,6 +17,7 @@ import { useAuthStore } from '../../store/authStore';
 import { openAppSettings } from '../../services/permission.service';
 import { useResponsive } from '../../theme/responsive';
 import { styles } from './PermissionChecklistScreen.styles';
+import { useTranslation } from '../../i18n';
 
 interface PermItem {
   key: 'location' | 'background' | 'camera' | 'notifications';
@@ -35,6 +36,7 @@ export const PermissionChecklistScreen: React.FC = () => {
     requestBackgroundPermission,
   } = usePermissionStore();
   const { logout } = useAuthStore();
+  const { isHindi } = useTranslation();
   const { ms, maxContentWidth, isTablet } = useResponsive();
   const { height } = useWindowDimensions();
   const isCompact = height < 700;
@@ -43,29 +45,37 @@ export const PermissionChecklistScreen: React.FC = () => {
   const items: PermItem[] = [
     {
       key: 'location',
-      title: 'Location Access',
-      description: 'Required for geofence attendance punch-in & punch-out.',
+      title: isHindi ? 'लोकेशन एक्सेस' : 'Location Access',
+      description: isHindi
+        ? 'जियोफेंस उपस्थिति पंच-इन और पंच-आउट के लिए आवश्यक।'
+        : 'Required for geofence attendance punch-in & punch-out.',
       icon: 'location-on',
       granted: Boolean(status?.location),
     },
     {
       key: 'background',
-      title: 'Background Location (All the time)',
-      description: 'Required for shift tracking when app is minimized.',
+      title: isHindi ? 'बैकग्राउंड लोकेशन (हर समय)' : 'Background Location (All the time)',
+      description: isHindi
+        ? 'ऐप मिनिमाइज़ होने पर शिफ्ट ट्रैकिंग के लिए आवश्यक।'
+        : 'Required for shift tracking when app is minimized.',
       icon: 'my-location',
       granted: Boolean(isBackgroundGranted),
     },
     {
       key: 'camera',
-      title: 'Camera Access',
-      description: 'Required for live selfie attendance & document upload.',
+      title: isHindi ? 'कैमरा एक्सेस' : 'Camera Access',
+      description: isHindi
+        ? 'लाइव सेल्फी उपस्थिति और दस्तावेज़ अपलोड के लिए आवश्यक।'
+        : 'Required for live selfie attendance & document upload.',
       icon: 'camera-alt',
       granted: Boolean(status?.camera),
     },
     {
       key: 'notifications',
-      title: 'Push Notifications',
-      description: 'Required for shift reminders & site-leave alerts.',
+      title: isHindi ? 'पुश सूचनाएं' : 'Push Notifications',
+      description: isHindi
+        ? 'शिफ्ट रिमाइंडर और साइट-छोड़ने के अलर्ट के लिए आवश्यक।'
+        : 'Required for shift reminders & site-leave alerts.',
       icon: 'notifications-active',
       granted: Boolean(status?.notifications),
     },
@@ -166,7 +176,7 @@ export const PermissionChecklistScreen: React.FC = () => {
         {/* Header */}
         <View style={styles.header}>
           <Text style={[styles.title, { fontSize: isCompact ? ms(18) : ms(20) }]}>
-            Permissions Required
+            {isHindi ? 'अनुमतियां आवश्यक हैं' : 'Permissions Required'}
           </Text>
           <Text
             style={[
@@ -180,7 +190,9 @@ export const PermissionChecklistScreen: React.FC = () => {
             ]}
             numberOfLines={2}
           >
-            Allow all permissions below to unlock app access.
+            {isHindi
+              ? 'ऐप एक्सेस अनलॉक करने के लिए नीचे दी गई सभी अनुमतियां दें।'
+              : 'Allow all permissions below to unlock app access.'}
           </Text>
           <View
             style={[
@@ -193,7 +205,9 @@ export const PermissionChecklistScreen: React.FC = () => {
             ]}
           >
             <Text style={[styles.progressText, { fontSize: ms(11.5) }]}>
-              {grantedCount} of {items.length} Permissions Granted
+              {isHindi
+                ? `${items.length} में से ${grantedCount} अनुमतियां मिलीं`
+                : `${grantedCount} of ${items.length} Permissions Granted`}
             </Text>
           </View>
         </View>
@@ -269,7 +283,7 @@ export const PermissionChecklistScreen: React.FC = () => {
                 >
                   <AppIcon name="check-circle" size={13} color="#15803D" />
                   <Text style={[styles.statusTextGranted, { fontSize: ms(11) }]}>
-                    Allowed
+                    {isHindi ? 'स्वीकृत' : 'Allowed'}
                   </Text>
                 </View>
               ) : (
@@ -283,7 +297,7 @@ export const PermissionChecklistScreen: React.FC = () => {
                   activeOpacity={0.8}
                 >
                   <Text style={[styles.allowSmallText, { fontSize: ms(11.5) }]}>
-                    Allow
+                    {isHindi ? 'अनुमति दें' : 'Allow'}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -306,7 +320,7 @@ export const PermissionChecklistScreen: React.FC = () => {
               <ActivityIndicator color="#FFFFFF" />
             ) : (
               <Text style={[styles.primaryBtnText, { fontSize: ms(14.5) }]}>
-                Allow All Permissions
+                {isHindi ? 'सभी अनुमतियां दें' : 'Allow All Permissions'}
               </Text>
             )}
           </TouchableOpacity>
@@ -321,7 +335,7 @@ export const PermissionChecklistScreen: React.FC = () => {
             activeOpacity={0.8}
           >
             <Text style={[styles.secondaryBtnText, { fontSize: ms(13.5) }]}>
-              Open App Settings
+              {isHindi ? 'ऐप सेटिंग्स खोलें' : 'Open App Settings'}
             </Text>
           </TouchableOpacity>
 
@@ -332,7 +346,7 @@ export const PermissionChecklistScreen: React.FC = () => {
             activeOpacity={0.7}
           >
             <Text style={[styles.logoutText, { fontSize: ms(12.5) }]}>
-              Sign Out
+              {isHindi ? 'साइन आउट' : 'Sign Out'}
             </Text>
           </TouchableOpacity>
         </View>

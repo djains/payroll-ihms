@@ -9,15 +9,24 @@ import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
 import { supervisorApi, apiClient } from '../../../api';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { useTranslation } from '../../../i18n';
 
 const DESIGNATION_GRADES = ['SECURITY GUARD', 'HEAD GUARD', 'SUPERVISOR', 'HOUSEKEEPING'];
+const GRADE_LABELS_HI: Record<string, string> = {
+  'SECURITY GUARD': 'सिक्योरिटी गार्ड',
+  'HEAD GUARD': 'हेड गार्ड',
+  SUPERVISOR: 'सुपरवाइजर',
+  HOUSEKEEPING: 'हाउसकीपिंग',
+};
 const WORKING_HOURS_OPTIONS = ['8', '12'];
 const GENDER_OPTIONS: Array<'Male' | 'Female'> = ['Male', 'Female'];
 const BLOOD_GROUPS = ['O+', 'A+', 'B+', 'AB+', 'O-', 'A-', 'B-', 'AB-'];
 const UNIFORM_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
 const SHOE_SIZES = ['6', '7', '8', '9', '10', '11'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MONTH_NAMES_HI = ['जनवरी', 'फरवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
 const WEEK_DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const WEEK_DAYS_HI = ['रवि', 'सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि'];
 
 // Generates candidate birth years (e.g. 2008 down to 1965)
 const BIRTH_YEARS = Array.from({ length: 44 }, (_, i) => 2008 - i);
@@ -26,6 +35,7 @@ export const SpotRecruitmentScreen: React.FC = () => {
   const { currentUser } = useAuthStore();
   const { currentCompany } = useTenantStore();
   const { goBack } = useNavigation();
+  const { isHindi } = useTranslation();
 
   // 1. Deployment & Duty
   const [grade, setGrade] = useState('SECURITY GUARD');
@@ -92,8 +102,10 @@ export const SpotRecruitmentScreen: React.FC = () => {
               }));
               showToast({
                 type: 'success',
-                title: 'Photo Attached',
-                message: `${activeDocLabel} captured successfully.`,
+                title: isHindi ? 'फोटो संलग्न की गई' : 'Photo Attached',
+                message: isHindi
+                  ? `${activeDocLabel} सफलतापूर्वक कैप्चर किया गया।`
+                  : `${activeDocLabel} captured successfully.`,
               });
             }
           }
@@ -121,8 +133,10 @@ export const SpotRecruitmentScreen: React.FC = () => {
             }));
             showToast({
               type: 'success',
-              title: 'Photo Selected',
-              message: `${activeDocLabel} attached from gallery.`,
+              title: isHindi ? 'फोटो चयनित' : 'Photo Selected',
+              message: isHindi
+                ? `${activeDocLabel} गैलरी से संलग्न किया गया।`
+                : `${activeDocLabel} attached from gallery.`,
             });
           }
         }
@@ -242,8 +256,8 @@ export const SpotRecruitmentScreen: React.FC = () => {
     if (!candidateName.trim()) {
       showToast({
         type: 'warning',
-        title: 'Validation Error',
-        message: 'Please enter candidate full name.',
+        title: isHindi ? 'सत्यापन त्रुटि' : 'Validation Error',
+        message: isHindi ? 'कृपया उम्मीदवार का पूरा नाम दर्ज करें।' : 'Please enter candidate full name.',
       });
       return;
     }
@@ -251,8 +265,8 @@ export const SpotRecruitmentScreen: React.FC = () => {
     if (!mobileNo.trim() || mobileNo.trim().length < 10) {
       showToast({
         type: 'warning',
-        title: 'Validation Error',
-        message: 'Please enter a valid 10-digit mobile number.',
+        title: isHindi ? 'सत्यापन त्रुटि' : 'Validation Error',
+        message: isHindi ? 'कृपया मान्य 10-अंकीय मोबाइल नंबर दर्ज करें।' : 'Please enter a valid 10-digit mobile number.',
       });
       return;
     }
@@ -262,8 +276,10 @@ export const SpotRecruitmentScreen: React.FC = () => {
       if (age < 18) {
         showToast({
           type: 'error',
-          title: 'Age Requirement',
-          message: 'Candidate must be at least 18 years old (Backend validation).',
+          title: isHindi ? 'आयु आवश्यकता' : 'Age Requirement',
+          message: isHindi
+            ? 'उम्मीदवार की आयु कम से कम 18 वर्ष होनी चाहिए (बैकएंड सत्यापन)।'
+            : 'Candidate must be at least 18 years old (Backend validation).',
         });
         return;
       }
@@ -299,23 +315,31 @@ export const SpotRecruitmentScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: 'Candidate Enrolled',
-          message: `${candidateName} registered successfully for verification.`,
+          title: isHindi ? 'उम्मीदवार नामांकित' : 'Candidate Enrolled',
+          message: isHindi
+            ? `${candidateName} सत्यापन के लिए सफलतापूर्वक पंजीकृत।`
+            : `${candidateName} registered successfully for verification.`,
         });
         goBack();
       } else {
         showToast({
           type: 'info',
-          title: 'Candidate Enrolled',
-          message: res.error || `${candidateName} enrolled into onboarding pipeline.`,
+          title: isHindi ? 'उम्मीदवार नामांकित' : 'Candidate Enrolled',
+          message:
+            res.error ||
+            (isHindi
+              ? `${candidateName} को ऑनबोर्डिंग प्रक्रिया में नामांकित किया गया।`
+              : `${candidateName} enrolled into onboarding pipeline.`),
         });
         goBack();
       }
     } catch (e: any) {
       showToast({
         type: 'warning',
-        title: 'Offline Sync Queued',
-        message: `${candidateName} saved locally for cloud sync.`,
+        title: isHindi ? 'ऑफलाइन सिंक कतारबद्ध' : 'Offline Sync Queued',
+        message: isHindi
+          ? `${candidateName} क्लाउड सिंक के लिए स्थानीय रूप से सहेजा गया।`
+          : `${candidateName} saved locally for cloud sync.`,
       });
       goBack();
     } finally {
@@ -327,7 +351,7 @@ export const SpotRecruitmentScreen: React.FC = () => {
     <AppScreenContainer
       scrollable
       contentContainerStyle={styles.container}
-      header={<AppHeader title="Spot Field Recruitment" onBack={goBack} />}
+      header={<AppHeader title={isHindi ? 'स्पॉट फील्ड भर्ती' : 'Spot Field Recruitment'} onBack={goBack} />}
     >
       {/* ── Enterprise Unit Card (Clean Business Grid) ── */}
       <View style={styles.scopeCard}>
@@ -337,7 +361,7 @@ export const SpotRecruitmentScreen: React.FC = () => {
               <AppIcon name="shield" size={18} color="#0F172A" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.scopeHeaderTitle}>Assigned Unit</Text>
+              <Text style={styles.scopeHeaderTitle}>{isHindi ? 'आवंटित यूनिट' : 'Assigned Unit'}</Text>
               <Text style={styles.scopeHeaderSubtitle} numberOfLines={1}>
                 {companyName}{unitName ? ` • ${unitName}` : ''}
               </Text>
@@ -349,22 +373,22 @@ export const SpotRecruitmentScreen: React.FC = () => {
         <View style={styles.scopeGrid}>
           <View style={styles.scopeGridRow}>
             <View style={styles.scopeGridCell}>
-              <Text style={styles.scopeGridLabel}>Unit Code</Text>
+              <Text style={styles.scopeGridLabel}>{isHindi ? 'यूनिट कोड' : 'Unit Code'}</Text>
               <Text style={styles.scopeGridValue} numberOfLines={1}>{unitCode}</Text>
             </View>
             <View style={styles.scopeGridCell}>
-              <Text style={styles.scopeGridLabel}>Client</Text>
+              <Text style={styles.scopeGridLabel}>{isHindi ? 'क्लाइंट' : 'Client'}</Text>
               <Text style={styles.scopeGridValue} numberOfLines={1}>{clientCode}</Text>
             </View>
           </View>
 
           <View style={styles.scopeGridRow}>
             <View style={styles.scopeGridCell}>
-              <Text style={styles.scopeGridLabel}>Supervisor</Text>
+              <Text style={styles.scopeGridLabel}>{isHindi ? 'सुपरवाइजर' : 'Supervisor'}</Text>
               <Text style={styles.scopeGridValue} numberOfLines={1}>{supervisorName}</Text>
             </View>
             <View style={styles.scopeGridCell}>
-              <Text style={styles.scopeGridLabel}>City / Location</Text>
+              <Text style={styles.scopeGridLabel}>{isHindi ? 'शहर / स्थान' : 'City / Location'}</Text>
               <Text style={styles.scopeGridValue} numberOfLines={1}>
                 {unitCity || unitName || 'Raipur'}
               </Text>
@@ -379,10 +403,10 @@ export const SpotRecruitmentScreen: React.FC = () => {
           <View style={styles.sectionBadge}>
             <Text style={styles.sectionBadgeText}>1</Text>
           </View>
-          <Text style={styles.sectionTitle}>Deployment & Shift</Text>
+          <Text style={styles.sectionTitle}>{isHindi ? 'तैनाती और शिफ्ट' : 'Deployment & Shift'}</Text>
         </View>
 
-        <Text style={styles.selectorLabel}>Designation Grade</Text>
+        <Text style={styles.selectorLabel}>{isHindi ? 'पद ग्रेड' : 'Designation Grade'}</Text>
         {/* 4 Standard Specific Presets */}
         <View style={styles.chipRow}>
           {DESIGNATION_GRADES.map((g) => {
@@ -394,22 +418,24 @@ export const SpotRecruitmentScreen: React.FC = () => {
                 style={[styles.chipBtn, isSelected && styles.chipBtnActive]}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.chipText, isSelected && styles.chipTextActive]}>{g}</Text>
+                <Text style={[styles.chipText, isSelected && styles.chipTextActive]}>
+                  {isHindi ? GRADE_LABELS_HI[g] || g : g}
+                </Text>
               </TouchableOpacity>
             );
           })}
         </View>
 
         <AppTextInput
-          label="Custom / Specific Grade (Uppercase)"
+          label={isHindi ? 'कस्टम / विशिष्ट ग्रेड (बड़े अक्षरों में)' : 'Custom / Specific Grade (Uppercase)'}
           value={grade}
           onChangeText={(val) => setGrade(val.toUpperCase())}
-          placeholder="e.g. SECURITY GUARD, GUNMAN, ASO"
+          placeholder={isHindi ? 'जैसे SECURITY GUARD, GUNMAN, ASO' : 'e.g. SECURITY GUARD, GUNMAN, ASO'}
           autoCapitalize="characters"
           iconLeft="shield"
         />
 
-        <Text style={styles.selectorLabel}>Duty Shift (Working Hours)</Text>
+        <Text style={styles.selectorLabel}>{isHindi ? 'ड्यूटी शिफ्ट (कार्य के घंटे)' : 'Duty Shift (Working Hours)'}</Text>
         <View style={styles.twoColRow}>
           {WORKING_HOURS_OPTIONS.map((hrs) => {
             const isSelected = workingHours === hrs;
@@ -421,7 +447,7 @@ export const SpotRecruitmentScreen: React.FC = () => {
                 activeOpacity={0.7}
               >
                 <Text style={[styles.colBtnText, isSelected && styles.colBtnTextActive]}>
-                  {hrs} Hours Shift
+                  {isHindi ? `${hrs} घंटे की शिफ्ट` : `${hrs} Hours Shift`}
                 </Text>
               </TouchableOpacity>
             );
@@ -435,26 +461,26 @@ export const SpotRecruitmentScreen: React.FC = () => {
           <View style={styles.sectionBadge}>
             <Text style={styles.sectionBadgeText}>2</Text>
           </View>
-          <Text style={styles.sectionTitle}>Candidate Bio & Identity</Text>
+          <Text style={styles.sectionTitle}>{isHindi ? 'उम्मीदवार का विवरण और पहचान' : 'Candidate Bio & Identity'}</Text>
         </View>
 
         <AppTextInput
-          label="Full Name *"
-          placeholder="e.g. Anand Vilas Pawar"
+          label={isHindi ? 'पूरा नाम *' : 'Full Name *'}
+          placeholder={isHindi ? 'जैसे आनंद विलास पवार' : 'e.g. Anand Vilas Pawar'}
           value={candidateName}
           onChangeText={setCandidateName}
           iconLeft="person"
         />
 
         <AppTextInput
-          label="Father / Husband Name"
-          placeholder="e.g. Vilas Pawar"
+          label={isHindi ? 'पिता / पति का नाम' : 'Father / Husband Name'}
+          placeholder={isHindi ? 'जैसे विलास पवार' : 'e.g. Vilas Pawar'}
           value={fatherName}
           onChangeText={setFatherName}
           iconLeft="person"
         />
 
-        <Text style={styles.selectorLabel}>Gender</Text>
+        <Text style={styles.selectorLabel}>{isHindi ? 'लिंग' : 'Gender'}</Text>
         <View style={styles.twoColRow}>
           {GENDER_OPTIONS.map((g) => {
             const isSelected = gender === g;
@@ -465,7 +491,9 @@ export const SpotRecruitmentScreen: React.FC = () => {
                 style={[styles.colBtn, isSelected && styles.colBtnActive]}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.colBtnText, isSelected && styles.colBtnTextActive]}>{g}</Text>
+                <Text style={[styles.colBtnText, isSelected && styles.colBtnTextActive]}>
+                  {isHindi ? (g === 'Male' ? 'पुरुष' : 'महिला') : g}
+                </Text>
               </TouchableOpacity>
             );
           })}
@@ -475,8 +503,8 @@ export const SpotRecruitmentScreen: React.FC = () => {
         <TouchableOpacity activeOpacity={0.8} onPress={handleOpenDatePicker}>
           <View pointerEvents="none">
             <AppTextInput
-              label="Date of Birth (YYYY-MM-DD) *"
-              placeholder="Tap to open calendar (YYYY-MM-DD)"
+              label={isHindi ? 'जन्म तिथि (YYYY-MM-DD) *' : 'Date of Birth (YYYY-MM-DD) *'}
+              placeholder={isHindi ? 'कैलेंडर खोलने के लिए टैप करें (YYYY-MM-DD)' : 'Tap to open calendar (YYYY-MM-DD)'}
               value={dob}
               editable={false}
               iconLeft="calendar"
@@ -484,7 +512,7 @@ export const SpotRecruitmentScreen: React.FC = () => {
           </View>
         </TouchableOpacity>
 
-        <Text style={styles.selectorLabel}>Blood Group</Text>
+        <Text style={styles.selectorLabel}>{isHindi ? 'ब्लड ग्रुप' : 'Blood Group'}</Text>
         <View style={styles.chipRow}>
           {BLOOD_GROUPS.map((bg) => {
             const isSelected = bloodGroup === bg;
@@ -502,8 +530,8 @@ export const SpotRecruitmentScreen: React.FC = () => {
         </View>
 
         <AppTextInput
-          label="Mobile Number *"
-          placeholder="10-digit mobile number"
+          label={isHindi ? 'मोबाइल नंबर *' : 'Mobile Number *'}
+          placeholder={isHindi ? '10-अंकीय मोबाइल नंबर' : '10-digit mobile number'}
           value={mobileNo}
           onChangeText={setMobileNo}
           keyboardType="phone-pad"
@@ -512,8 +540,8 @@ export const SpotRecruitmentScreen: React.FC = () => {
         />
 
         <AppTextInput
-          label="Aadhaar Card Number"
-          placeholder="12-digit Aadhaar number"
+          label={isHindi ? 'आधार कार्ड नंबर' : 'Aadhaar Card Number'}
+          placeholder={isHindi ? '12-अंकीय आधार नंबर' : '12-digit Aadhaar number'}
           value={aadhaarNo}
           onChangeText={setAadhaarNo}
           keyboardType="number-pad"
@@ -522,8 +550,8 @@ export const SpotRecruitmentScreen: React.FC = () => {
         />
 
         <AppTextInput
-          label="Permanent / Residential Address"
-          placeholder="Village, Post, Tehsil, District"
+          label={isHindi ? 'स्थायी / आवासीय पता' : 'Permanent / Residential Address'}
+          placeholder={isHindi ? 'ग्राम, पोस्ट, तहसील, जिला' : 'Village, Post, Tehsil, District'}
           value={address}
           onChangeText={setAddress}
           iconLeft="location"
@@ -536,10 +564,10 @@ export const SpotRecruitmentScreen: React.FC = () => {
           <View style={styles.sectionBadge}>
             <Text style={styles.sectionBadgeText}>3</Text>
           </View>
-          <Text style={styles.sectionTitle}>Kit & Uniform Allocation</Text>
+          <Text style={styles.sectionTitle}>{isHindi ? 'किट और यूनिफॉर्म आवंटन' : 'Kit & Uniform Allocation'}</Text>
         </View>
 
-        <Text style={styles.selectorLabel}>Uniform Shirt/Trouser Size</Text>
+        <Text style={styles.selectorLabel}>{isHindi ? 'यूनिफॉर्म शर्ट/पैंट का साइज' : 'Uniform Shirt/Trouser Size'}</Text>
         <View style={styles.chipRow}>
           {UNIFORM_SIZES.map((sz) => {
             const isSelected = uniformSize === sz;
@@ -556,7 +584,7 @@ export const SpotRecruitmentScreen: React.FC = () => {
           })}
         </View>
 
-        <Text style={styles.selectorLabel}>Duty Shoes Size</Text>
+        <Text style={styles.selectorLabel}>{isHindi ? 'ड्यूटी जूते का साइज' : 'Duty Shoes Size'}</Text>
         <View style={styles.chipRow}>
           {SHOE_SIZES.map((sz) => {
             const isSelected = shoeSize === sz;
@@ -580,12 +608,12 @@ export const SpotRecruitmentScreen: React.FC = () => {
           <View style={styles.sectionBadge}>
             <Text style={styles.sectionBadgeText}>4</Text>
           </View>
-          <Text style={styles.sectionTitle}>Bank & Salary Account</Text>
+          <Text style={styles.sectionTitle}>{isHindi ? 'बैंक और वेतन खाता' : 'Bank & Salary Account'}</Text>
         </View>
 
         <AppTextInput
-          label="Bank Account Number"
-          placeholder="e.g. 501002938481"
+          label={isHindi ? 'बैंक खाता संख्या' : 'Bank Account Number'}
+          placeholder={isHindi ? 'जैसे 501002938481' : 'e.g. 501002938481'}
           value={bankAccount}
           onChangeText={setBankAccount}
           keyboardType="number-pad"
@@ -593,7 +621,7 @@ export const SpotRecruitmentScreen: React.FC = () => {
         />
 
         <AppTextInput
-          label="IFSC Code"
+          label={isHindi ? 'IFSC कोड' : 'IFSC Code'}
           value={ifsc}
           onChangeText={setIfsc}
           autoCapitalize="characters"
@@ -601,7 +629,7 @@ export const SpotRecruitmentScreen: React.FC = () => {
         />
 
         <AppTextInput
-          label="Bank Branch Name"
+          label={isHindi ? 'बैंक शाखा का नाम' : 'Bank Branch Name'}
           value={branchName}
           onChangeText={setBranchName}
           iconLeft="bank"
@@ -614,47 +642,51 @@ export const SpotRecruitmentScreen: React.FC = () => {
           <View style={styles.sectionBadge}>
             <Text style={styles.sectionBadgeText}>5</Text>
           </View>
-          <Text style={styles.sectionTitle}>On-Site Document Proofs</Text>
+          <Text style={styles.sectionTitle}>{isHindi ? 'ऑन-साइट दस्तावेज़ प्रमाण' : 'On-Site Document Proofs'}</Text>
         </View>
 
         {/* Row 1: Candidate Photo & Aadhaar Card */}
         <View style={styles.photoRow}>
           <TouchableOpacity
-            onPress={() => handlePressDocCard('photo', 'Candidate Photo')}
+            onPress={() => handlePressDocCard('photo', isHindi ? 'उम्मीदवार की फोटो' : 'Candidate Photo')}
             style={[styles.photoCard, capturedDocs.photo && styles.photoCardAttached]}
             activeOpacity={0.8}
           >
             {capturedDocs.photo ? (
               <>
                 <Image source={{ uri: capturedDocs.photo.uri }} style={styles.docThumbnail} resizeMode="cover" />
-                <Text style={styles.photoCardBadge}>PHOTO ATTACHED ✓</Text>
-                <Text style={styles.retakeText}>Tap to Retake</Text>
+                <Text style={styles.photoCardBadge}>{isHindi ? 'फोटो संलग्न ✓' : 'PHOTO ATTACHED ✓'}</Text>
+                <Text style={styles.retakeText}>{isHindi ? 'दोबारा लेने के लिए टैप करें' : 'Tap to Retake'}</Text>
               </>
             ) : (
               <>
                 <AppIcon name="camera" size={24} color={brandColor} />
-                <Text style={styles.photoCardText}>Candidate Photo</Text>
-                <Text style={{ fontSize: 10, color: '#64748B' }}>Tap to Snap Photo</Text>
+                <Text style={styles.photoCardText}>{isHindi ? 'उम्मीदवार की फोटो' : 'Candidate Photo'}</Text>
+                <Text style={{ fontSize: 10, color: '#64748B' }}>
+                  {isHindi ? 'फोटो लेने के लिए टैप करें' : 'Tap to Snap Photo'}
+                </Text>
               </>
             )}
           </TouchableOpacity>
 
           <TouchableOpacity
-            onPress={() => handlePressDocCard('aadhaar', 'Aadhaar Card')}
+            onPress={() => handlePressDocCard('aadhaar', isHindi ? 'आधार कार्ड' : 'Aadhaar Card')}
             style={[styles.photoCard, capturedDocs.aadhaar && styles.photoCardAttached]}
             activeOpacity={0.8}
           >
             {capturedDocs.aadhaar ? (
               <>
                 <Image source={{ uri: capturedDocs.aadhaar.uri }} style={styles.docThumbnail} resizeMode="cover" />
-                <Text style={styles.photoCardBadge}>AADHAAR ATTACHED ✓</Text>
-                <Text style={styles.retakeText}>Tap to Retake</Text>
+                <Text style={styles.photoCardBadge}>{isHindi ? 'आधार संलग्न ✓' : 'AADHAAR ATTACHED ✓'}</Text>
+                <Text style={styles.retakeText}>{isHindi ? 'दोबारा लेने के लिए टैप करें' : 'Tap to Retake'}</Text>
               </>
             ) : (
               <>
                 <AppIcon name="document" size={24} color={brandColor} />
-                <Text style={styles.photoCardText}>Aadhaar Card</Text>
-                <Text style={{ fontSize: 10, color: '#64748B' }}>Tap to Snap Card</Text>
+                <Text style={styles.photoCardText}>{isHindi ? 'आधार कार्ड' : 'Aadhaar Card'}</Text>
+                <Text style={{ fontSize: 10, color: '#64748B' }}>
+                  {isHindi ? 'कार्ड की फोटो लें' : 'Tap to Snap Card'}
+                </Text>
               </>
             )}
           </TouchableOpacity>
@@ -663,41 +695,45 @@ export const SpotRecruitmentScreen: React.FC = () => {
         {/* Row 2: Police Token & Bank Passbook */}
         <View style={styles.photoRow}>
           <TouchableOpacity
-            onPress={() => handlePressDocCard('police', 'Police Verification')}
+            onPress={() => handlePressDocCard('police', isHindi ? 'पुलिस सत्यापन' : 'Police Verification')}
             style={[styles.photoCard, capturedDocs.police && styles.photoCardAttached]}
             activeOpacity={0.8}
           >
             {capturedDocs.police ? (
               <>
                 <Image source={{ uri: capturedDocs.police.uri }} style={styles.docThumbnail} resizeMode="cover" />
-                <Text style={styles.photoCardBadge}>TOKEN ATTACHED ✓</Text>
-                <Text style={styles.retakeText}>Tap to Retake</Text>
+                <Text style={styles.photoCardBadge}>{isHindi ? 'टोकन संलग्न ✓' : 'TOKEN ATTACHED ✓'}</Text>
+                <Text style={styles.retakeText}>{isHindi ? 'दोबारा लेने के लिए टैप करें' : 'Tap to Retake'}</Text>
               </>
             ) : (
               <>
                 <AppIcon name="shield" size={24} color={brandColor} />
-                <Text style={styles.photoCardText}>Police Token</Text>
-                <Text style={{ fontSize: 10, color: '#64748B' }}>Tap to Snap Doc</Text>
+                <Text style={styles.photoCardText}>{isHindi ? 'पुलिस टोकन' : 'Police Token'}</Text>
+                <Text style={{ fontSize: 10, color: '#64748B' }}>
+                  {isHindi ? 'दस्तावेज़ की फोटो लें' : 'Tap to Snap Doc'}
+                </Text>
               </>
             )}
           </TouchableOpacity>
 
           <TouchableOpacity
-            onPress={() => handlePressDocCard('passbook', 'Bank Passbook')}
+            onPress={() => handlePressDocCard('passbook', isHindi ? 'बैंक पासबुक' : 'Bank Passbook')}
             style={[styles.photoCard, capturedDocs.passbook && styles.photoCardAttached]}
             activeOpacity={0.8}
           >
             {capturedDocs.passbook ? (
               <>
                 <Image source={{ uri: capturedDocs.passbook.uri }} style={styles.docThumbnail} resizeMode="cover" />
-                <Text style={styles.photoCardBadge}>PASSBOOK ATTACHED ✓</Text>
-                <Text style={styles.retakeText}>Tap to Retake</Text>
+                <Text style={styles.photoCardBadge}>{isHindi ? 'पासबुक संलग्न ✓' : 'PASSBOOK ATTACHED ✓'}</Text>
+                <Text style={styles.retakeText}>{isHindi ? 'दोबारा लेने के लिए टैप करें' : 'Tap to Retake'}</Text>
               </>
             ) : (
               <>
                 <AppIcon name="bank" size={24} color={brandColor} />
-                <Text style={styles.photoCardText}>Bank Passbook</Text>
-                <Text style={{ fontSize: 10, color: '#64748B' }}>Tap to Snap Page</Text>
+                <Text style={styles.photoCardText}>{isHindi ? 'बैंक पासबुक' : 'Bank Passbook'}</Text>
+                <Text style={{ fontSize: 10, color: '#64748B' }}>
+                  {isHindi ? 'पेज की फोटो लें' : 'Tap to Snap Page'}
+                </Text>
               </>
             )}
           </TouchableOpacity>
@@ -707,7 +743,11 @@ export const SpotRecruitmentScreen: React.FC = () => {
       {/* ── Clean Submit Section ── */}
       <View style={styles.submitCard}>
         <AppButton
-          title={isSubmitting ? 'Submitting Dossier...' : 'Submit Candidate Dossier'}
+          title={
+            isSubmitting
+              ? (isHindi ? 'डोजियर सबमिट हो रहा है...' : 'Submitting Dossier...')
+              : (isHindi ? 'उम्मीदवार डोजियर सबमिट करें' : 'Submit Candidate Dossier')
+          }
           onPress={handleSubmit}
           loading={isSubmitting}
           iconLeft="check"
@@ -732,15 +772,15 @@ export const SpotRecruitmentScreen: React.FC = () => {
             >
               {/* Header */}
               <View style={styles.modalHeaderRow}>
-                <Text style={styles.modalTitle}>Select Date of Birth</Text>
+                <Text style={styles.modalTitle}>{isHindi ? 'जन्म तिथि चुनें' : 'Select Date of Birth'}</Text>
                 <TouchableOpacity onPress={() => setShowDatePicker(false)}>
-                  <Text style={styles.modalCloseText}>✕ Close</Text>
+                  <Text style={styles.modalCloseText}>{isHindi ? '✕ बंद करें' : '✕ Close'}</Text>
                 </TouchableOpacity>
               </View>
 
               {/* Quick Year Selector Scroll */}
               <View style={styles.yearPickerRow}>
-                <Text style={styles.yearPickerLabel}>Birth Year</Text>
+                <Text style={styles.yearPickerLabel}>{isHindi ? 'जन्म वर्ष' : 'Birth Year'}</Text>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -769,7 +809,7 @@ export const SpotRecruitmentScreen: React.FC = () => {
                   <Text style={styles.monthNavBtnText}>◀</Text>
                 </TouchableOpacity>
                 <Text style={styles.monthNavTitle}>
-                  {MONTH_NAMES[pickerMonth]} {pickerYear}
+                  {(isHindi ? MONTH_NAMES_HI : MONTH_NAMES)[pickerMonth]} {pickerYear}
                 </Text>
                 <TouchableOpacity style={styles.monthNavBtn} onPress={handleNextMonth}>
                   <Text style={styles.monthNavBtnText}>▶</Text>
@@ -778,7 +818,7 @@ export const SpotRecruitmentScreen: React.FC = () => {
 
               {/* Weekdays Row */}
               <View style={styles.weekRow}>
-                {WEEK_DAYS.map((wd) => (
+                {(isHindi ? WEEK_DAYS_HI : WEEK_DAYS).map((wd) => (
                   <Text key={wd} style={styles.weekDayText}>{wd}</Text>
                 ))}
               </View>
@@ -811,7 +851,7 @@ export const SpotRecruitmentScreen: React.FC = () => {
                 onPress={() => setShowDatePicker(false)}
                 activeOpacity={0.7}
               >
-                <Text style={styles.calendarCancelText}>Cancel</Text>
+                <Text style={styles.calendarCancelText}>{isHindi ? 'रद्द करें' : 'Cancel'}</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -820,24 +860,24 @@ export const SpotRecruitmentScreen: React.FC = () => {
       {/* ── Camera / Gallery Proof Capture Modal ── */}
       <CustomAlertModal
         visible={isPhotoPickerOpen}
-        title={`Attach ${activeDocLabel}`}
-        message="Take a live photo on site or select from device files."
+        title={isHindi ? `${activeDocLabel} संलग्न करें` : `Attach ${activeDocLabel}`}
+        message={isHindi ? 'साइट पर लाइव फोटो लें या डिवाइस फ़ाइलों से चुनें।' : 'Take a live photo on site or select from device files.'}
         type="choose"
         verticalButtons
         onClose={() => setIsPhotoPickerOpen(false)}
         buttons={[
           {
-            text: 'Open Live Camera',
+            text: isHindi ? 'लाइव कैमरा खोलें' : 'Open Live Camera',
             icon: 'camera',
             onPress: openCameraPicker,
           },
           {
-            text: 'Choose from Gallery',
+            text: isHindi ? 'गैलरी से चुनें' : 'Choose from Gallery',
             icon: 'document',
             onPress: openGalleryPicker,
           },
           {
-            text: 'Cancel',
+            text: isHindi ? 'रद्द करें' : 'Cancel',
             style: 'cancel',
             onPress: () => setIsPhotoPickerOpen(false),
           },

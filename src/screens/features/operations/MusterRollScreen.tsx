@@ -9,8 +9,15 @@ import { useAuthStore } from '../../../store/authStore';
 import { supervisorApi, apiClient, API_ENDPOINTS } from '../../../api';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
+import { useTranslation } from '../../../i18n';
 
 const SHIFTS = ['Morning (06:00 - 14:00)', 'General (09:00 - 18:00)', 'Afternoon (14:00 - 22:00)', 'Night (22:00 - 06:00)'];
+const SHIFT_LABELS_HI: Record<string, string> = {
+  Morning: 'सुबह',
+  General: 'सामान्य',
+  Afternoon: 'दोपहर',
+  Night: 'रात',
+};
 
 interface GuardMusterItem {
   id: string;
@@ -32,6 +39,7 @@ export const MusterRollScreen: React.FC = () => {
   const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
   const { goBack } = useNavigation();
+  const { isHindi } = useTranslation();
 
   const unitCode = currentUser?.branchOrUnit || (currentUser as any)?.scope?.unit_code || '';
   const clientCode = (currentUser as any)?.scope?.client_code || '';
@@ -95,15 +103,17 @@ export const MusterRollScreen: React.FC = () => {
         );
         showToast({
           type: 'success',
-          title: 'Photo Verified',
-          message: `Live camera verification photo captured for ${name}.`,
+          title: isHindi ? 'फोटो सत्यापित' : 'Photo Verified',
+          message: isHindi
+            ? `${name} के लिए लाइव कैमरा सत्यापन फोटो कैप्चर की गई।`
+            : `Live camera verification photo captured for ${name}.`,
         });
       }
     } catch (err: any) {
       showToast({
         type: 'error',
-        title: 'Camera Error',
-        message: err?.message || 'Unable to open camera hardware.',
+        title: isHindi ? 'कैमरा त्रुटि' : 'Camera Error',
+        message: err?.message || (isHindi ? 'कैमरा हार्डवेयर खोलने में असमर्थ।' : 'Unable to open camera hardware.'),
       });
     }
   };
@@ -112,8 +122,8 @@ export const MusterRollScreen: React.FC = () => {
     if (guards.length === 0) {
       showToast({
         type: 'error',
-        title: 'No Guards',
-        message: 'No personnel available in this unit to submit attendance for.',
+        title: isHindi ? 'कोई गार्ड नहीं' : 'No Guards',
+        message: isHindi ? 'इस यूनिट में उपस्थिति दर्ज करने के लिए कोई कर्मचारी उपलब्ध नहीं है।' : 'No personnel available in this unit to submit attendance for.',
       });
       return;
     }
@@ -139,24 +149,34 @@ export const MusterRollScreen: React.FC = () => {
       });
 
       const presentCount = guards.filter((g) => g.status === 'PRESENT').length;
+      const shiftKey = selectedShift.split(' ')[0];
+      const shiftDisplay = isHindi ? SHIFT_LABELS_HI[shiftKey] || shiftKey : shiftKey;
       if (res.success) {
         showToast({
           type: 'success',
-          title: 'Bulk Muster Saved to MySQL',
-          message: `${selectedShift.split(' ')[0]} muster roll saved. ${presentCount} present, ${guards.length - presentCount} absent.`,
+          title: isHindi ? 'बल्क मस्टर MySQL में सहेजा गया' : 'Bulk Muster Saved to MySQL',
+          message: isHindi
+            ? `${shiftDisplay} मस्टर रोल सहेजा गया। ${presentCount} उपस्थित, ${guards.length - presentCount} अनुपस्थित।`
+            : `${selectedShift.split(' ')[0]} muster roll saved. ${presentCount} present, ${guards.length - presentCount} absent.`,
         });
       } else {
         showToast({
           type: 'info',
-          title: 'Muster Roll Submitted',
-          message: res.error || `${presentCount} guards present recorded for unit ${unitCode}.`,
+          title: isHindi ? 'मस्टर रोल सबमिट किया गया' : 'Muster Roll Submitted',
+          message: res.error || (isHindi
+            ? `यूनिट ${unitCode} के लिए ${presentCount} गार्ड उपस्थित दर्ज किए गए।`
+            : `${presentCount} guards present recorded for unit ${unitCode}.`),
         });
       }
     } catch (e: any) {
+      const shiftKey = selectedShift.split(' ')[0];
+      const shiftDisplay = isHindi ? SHIFT_LABELS_HI[shiftKey] || shiftKey : shiftKey;
       showToast({
         type: 'info',
-        title: 'Muster Roll Recorded',
-        message: `Muster roll recorded for unit ${unitCode} (${selectedShift.split(' ')[0]} shift).`,
+        title: isHindi ? 'मस्टर रोल दर्ज किया गया' : 'Muster Roll Recorded',
+        message: isHindi
+          ? `यूनिट ${unitCode} (${shiftDisplay} शिफ्ट) के लिए मस्टर रोल दर्ज किया गया।`
+          : `Muster roll recorded for unit ${unitCode} (${selectedShift.split(' ')[0]} shift).`,
       });
     } finally {
       setIsSubmitting(false);
@@ -169,17 +189,18 @@ export const MusterRollScreen: React.FC = () => {
   return (
     <AppScreenContainer scrollable contentContainerStyle={styles.container}>
       <AppHeader
-        title="Unit Guard Muster Roll"
-        subtitle="Shift Attendance & Replacement (SO)"
+        title={isHindi ? 'यूनिट गार्ड मस्टर रोल' : 'Unit Guard Muster Roll'}
+        subtitle={isHindi ? 'शिफ्ट उपस्थिति एवं प्रतिस्थापन (SO)' : 'Shift Attendance & Replacement (SO)'}
         onBack={goBack}
       />
 
       {/* Shift Selector */}
       <View style={styles.card}>
-        <Text style={styles.label}>Select Operational Shift</Text>
+        <Text style={styles.label}>{isHindi ? 'ऑपरेशनल शिफ्ट चुनें' : 'Select Operational Shift'}</Text>
         <View style={styles.shiftRow}>
           {SHIFTS.map((shift) => {
             const isSelected = selectedShift === shift;
+            const shiftKey = shift.split(' ')[0];
             return (
               <TouchableOpacity
                 key={shift}
@@ -188,7 +209,7 @@ export const MusterRollScreen: React.FC = () => {
                 activeOpacity={0.7}
               >
                 <Text style={[styles.shiftText, isSelected && styles.shiftTextActive]} numberOfLines={1}>
-                  {shift.split(' ')[0]}
+                  {isHindi ? SHIFT_LABELS_HI[shiftKey] || shiftKey : shiftKey}
                 </Text>
               </TouchableOpacity>
             );
@@ -198,19 +219,23 @@ export const MusterRollScreen: React.FC = () => {
 
       {/* Deployed Guards List */}
       <View style={styles.card}>
-        <Text style={styles.label}>Deployed Guards ({guards.length})</Text>
+        <Text style={styles.label}>
+          {isHindi ? `तैनात गार्ड (${guards.length})` : `Deployed Guards (${guards.length})`}
+        </Text>
 
         {loadingGuards ? (
           <View style={{ paddingVertical: 24, alignItems: 'center' }}>
             <ActivityIndicator size="small" color={brandColor} />
             <Text style={{ marginTop: 8, color: colors.textSecondary, fontSize: 13 }}>
-              Loading unit guards from MySQL...
+              {isHindi ? 'MySQL से यूनिट गार्ड लोड हो रहे हैं...' : 'Loading unit guards from MySQL...'}
             </Text>
           </View>
         ) : guards.length === 0 ? (
           <View style={{ paddingVertical: 20, alignItems: 'center' }}>
             <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
-              No active personnel found assigned to unit {unitCode}.
+              {isHindi
+                ? `यूनिट ${unitCode} को आवंटित कोई सक्रिय कर्मचारी नहीं मिला।`
+                : `No active personnel found assigned to unit ${unitCode}.`}
             </Text>
           </View>
         ) : (
@@ -255,17 +280,19 @@ export const MusterRollScreen: React.FC = () => {
 
         {/* Replacement Guard Section */}
         <View style={styles.relieverSection}>
-          <Text style={styles.label}>Assign Relieving / Replacement Guard (Optional)</Text>
+          <Text style={styles.label}>
+            {isHindi ? 'रिलीविंग / प्रतिस्थापन गार्ड असाइन करें (वैकल्पिक)' : 'Assign Relieving / Replacement Guard (Optional)'}
+          </Text>
           <AppTextInput
-            label="Reliever Guard Name"
-            placeholder="e.g. Sunil Patil"
+            label={isHindi ? 'रिलीवर गार्ड का नाम' : 'Reliever Guard Name'}
+            placeholder={isHindi ? 'जैसे सुनील पाटिल' : 'e.g. Sunil Patil'}
             value={relieverName}
             onChangeText={setRelieverName}
             iconLeft="person"
           />
           <AppTextInput
-            label="Reliever Employee Code"
-            placeholder="e.g. G1205"
+            label={isHindi ? 'रिलीवर कर्मचारी कोड' : 'Reliever Employee Code'}
+            placeholder={isHindi ? 'जैसे G1205' : 'e.g. G1205'}
             value={relieverCode}
             onChangeText={setRelieverCode}
             autoCapitalize="characters"
@@ -274,7 +301,11 @@ export const MusterRollScreen: React.FC = () => {
         </View>
 
         <AppButton
-          title={isSubmitting ? "Submitting to MySQL..." : "Submit Shift Muster Roll"}
+          title={
+            isSubmitting
+              ? (isHindi ? 'MySQL में सबमिट हो रहा है...' : 'Submitting to MySQL...')
+              : (isHindi ? 'शिफ्ट मस्टर रोल सबमिट करें' : 'Submit Shift Muster Roll')
+          }
           onPress={handleSubmitMuster}
           iconLeft="check"
           loading={isSubmitting}

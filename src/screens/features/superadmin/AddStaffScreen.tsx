@@ -33,6 +33,7 @@ import { superadminApi, staffApi, authApi, BackendUnit, BackendStateItem } from 
 import { useAuthStore } from '../../../store/authStore';
 import { showToast } from '../../../store/toastStore';
 import { z } from 'zod';
+import { useTranslation } from '../../../i18n';
 
 // Zod Validation Schema for Worker Registration Form
 const addWorkerSchema = z
@@ -163,6 +164,7 @@ const timedStaffApi = async <T,>(name: string, fn: () => Promise<T>): Promise<T>
 
 export const AddStaffScreen: React.FC = () => {
   const { goBack, replace } = useNavigation();
+  const { isHindi } = useTranslation();
   const { currentUser } = useAuthStore();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 24 : 16);
@@ -542,10 +544,12 @@ export const AddStaffScreen: React.FC = () => {
       const granted = await PermissionsAndroid.request(
         PermissionsAndroid.PERMISSIONS.CAMERA,
         {
-          title: 'Camera Permission Required',
-          message: 'NG GLOBAL needs access to your camera to take the worker verification photo.',
-          buttonPositive: 'Allow',
-          buttonNegative: 'Deny',
+          title: isHindi ? 'कैमरा अनुमति आवश्यक' : 'Camera Permission Required',
+          message: isHindi
+            ? 'कर्मचारी सत्यापन फोटो लेने के लिए NG GLOBAL को आपके कैमरे की अनुमति चाहिए।'
+            : 'NG GLOBAL needs access to your camera to take the worker verification photo.',
+          buttonPositive: isHindi ? 'अनुमति दें' : 'Allow',
+          buttonNegative: isHindi ? 'अस्वीकार करें' : 'Deny',
         }
       );
       return granted === PermissionsAndroid.RESULTS.GRANTED;
@@ -563,8 +567,10 @@ export const AddStaffScreen: React.FC = () => {
       if (!hasPermission) {
         setAlertConfig({
           visible: true,
-          title: 'Permission Denied',
-          message: 'Camera permission is required. Please allow it in App Settings.',
+          title: isHindi ? 'अनुमति अस्वीकृत' : 'Permission Denied',
+          message: isHindi
+            ? 'कैमरा अनुमति आवश्यक है। कृपया ऐप सेटिंग्स में अनुमति दें।'
+            : 'Camera permission is required. Please allow it in App Settings.',
           type: 'warning',
         });
         return;
@@ -584,8 +590,8 @@ export const AddStaffScreen: React.FC = () => {
       if (response.errorCode) {
         showToast({
           type: 'error',
-          title: 'Camera Error',
-          message: response.errorMessage || 'Could not open camera.',
+          title: isHindi ? 'कैमरा त्रुटि' : 'Camera Error',
+          message: response.errorMessage || (isHindi ? 'कैमरा नहीं खुल सका।' : 'Could not open camera.'),
         });
         return;
       }
@@ -603,22 +609,22 @@ export const AddStaffScreen: React.FC = () => {
           setWorkerPhoto(docObj);
           showToast({
             type: 'success',
-            title: 'Photo Captured',
-            message: 'Worker verification photo attached.',
+            title: isHindi ? 'फोटो कैप्चर हुई' : 'Photo Captured',
+            message: isHindi ? 'कर्मचारी सत्यापन फोटो संलग्न की गई।' : 'Worker verification photo attached.',
           });
         } else if (target === 'aadhar') {
           setAadharDoc(docObj);
           showToast({
             type: 'success',
-            title: 'Aadhaar Attached',
-            message: 'Aadhaar card document attached.',
+            title: isHindi ? 'आधार संलग्न' : 'Aadhaar Attached',
+            message: isHindi ? 'आधार कार्ड दस्तावेज़ संलग्न किया गया।' : 'Aadhaar card document attached.',
           });
         } else if (target === 'pan') {
           setPanDoc(docObj);
           showToast({
             type: 'success',
-            title: 'PAN Attached',
-            message: 'PAN card document attached.',
+            title: isHindi ? 'पैन संलग्न' : 'PAN Attached',
+            message: isHindi ? 'पैन कार्ड दस्तावेज़ संलग्न किया गया।' : 'PAN card document attached.',
           });
         }
       }
@@ -626,8 +632,8 @@ export const AddStaffScreen: React.FC = () => {
       console.warn('Camera launch error:', error);
       showToast({
         type: 'error',
-        title: 'Camera Error',
-        message: error?.message || 'Failed to open camera.',
+        title: isHindi ? 'कैमरा त्रुटि' : 'Camera Error',
+        message: error?.message || (isHindi ? 'कैमरा खोलने में विफल।' : 'Failed to open camera.'),
       });
     }
   };
@@ -647,8 +653,8 @@ export const AddStaffScreen: React.FC = () => {
       if (response.errorCode) {
         showToast({
           type: 'error',
-          title: 'Gallery Error',
-          message: response.errorMessage || 'Could not open gallery.',
+          title: isHindi ? 'गैलरी त्रुटि' : 'Gallery Error',
+          message: response.errorMessage || (isHindi ? 'गैलरी नहीं खुल सकी।' : 'Could not open gallery.'),
         });
         return;
       }
@@ -666,22 +672,22 @@ export const AddStaffScreen: React.FC = () => {
           setWorkerPhoto(docObj);
           showToast({
             type: 'success',
-            title: 'Photo Selected',
-            message: 'Worker verification photo attached.',
+            title: isHindi ? 'फोटो चयनित' : 'Photo Selected',
+            message: isHindi ? 'कर्मचारी सत्यापन फोटो संलग्न की गई।' : 'Worker verification photo attached.',
           });
         } else if (target === 'aadhar') {
           setAadharDoc(docObj);
           showToast({
             type: 'success',
-            title: 'Aadhaar Selected',
-            message: 'Aadhaar card document attached.',
+            title: isHindi ? 'आधार चयनित' : 'Aadhaar Selected',
+            message: isHindi ? 'आधार कार्ड दस्तावेज़ संलग्न किया गया।' : 'Aadhaar card document attached.',
           });
         } else if (target === 'pan') {
           setPanDoc(docObj);
           showToast({
             type: 'success',
-            title: 'PAN Selected',
-            message: 'PAN card document attached.',
+            title: isHindi ? 'पैन चयनित' : 'PAN Selected',
+            message: isHindi ? 'पैन कार्ड दस्तावेज़ संलग्न किया गया।' : 'PAN card document attached.',
           });
         }
       }
@@ -694,30 +700,30 @@ export const AddStaffScreen: React.FC = () => {
   const validateStep1 = () => {
     const errs: Record<string, string> = {};
     if (!empName.trim() || empName.trim().length < 2) {
-      errs.empName = 'Worker full name is required (min 2 chars).';
+      errs.empName = isHindi ? 'कर्मचारी का पूरा नाम आवश्यक है (न्यूनतम 2 अक्षर)।' : 'Worker full name is required (min 2 chars).';
     }
     const cleanMobile = empMobile.replace(/\D/g, '');
     if (!cleanMobile || cleanMobile.length !== 10) {
-      errs.empMobile = 'Valid 10-digit mobile number is required.';
+      errs.empMobile = isHindi ? 'वैध 10-अंकीय मोबाइल नंबर आवश्यक है।' : 'Valid 10-digit mobile number is required.';
     }
     if (empEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(empEmail.trim())) {
-      errs.empEmail = 'Please enter a valid email address.';
+      errs.empEmail = isHindi ? 'कृपया वैध ईमेल पता दर्ज करें।' : 'Please enter a valid email address.';
     }
     if (!backendJoiningDate) {
-      errs.joiningDate = 'Please select worker Joining Date.';
+      errs.joiningDate = isHindi ? 'कृपया कर्मचारी की जॉइनिंग तिथि चुनें।' : 'Please select worker Joining Date.';
     }
     if (!bloodGroup) {
-      errs.bloodGroup = 'Please select Blood Group.';
+      errs.bloodGroup = isHindi ? 'कृपया रक्त समूह चुनें।' : 'Please select Blood Group.';
     }
     if (!password.trim() || password.trim().length < 9) {
-      errs.password = 'Initial password must be at least 9 characters.';
+      errs.password = isHindi ? 'प्रारंभिक पासवर्ड कम से कम 9 अक्षरों का होना चाहिए।' : 'Initial password must be at least 9 characters.';
     }
 
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
       setAlertConfig({
         visible: true,
-        title: 'Step 1 Incomplete',
+        title: isHindi ? 'चरण 1 अधूरा है' : 'Step 1 Incomplete',
         message: Object.values(errs)[0],
         type: 'warning',
       });
@@ -738,20 +744,20 @@ export const AddStaffScreen: React.FC = () => {
   const handleRegisterEmployee = async () => {
     const errs: Record<string, string> = {};
     if (!selectedUnitCode.trim()) {
-      errs.selectedUnitCode = 'Please select a Site Unit for deployment.';
+      errs.selectedUnitCode = isHindi ? 'कृपया तैनाती के लिए एक साइट यूनिट चुनें।' : 'Please select a Site Unit for deployment.';
     }
     if (!selectedRole.trim()) {
-      errs.selectedRole = 'Please assign a Designation / Role.';
+      errs.selectedRole = isHindi ? 'कृपया पदनाम / भूमिका चुनें।' : 'Please assign a Designation / Role.';
     }
     if (!deptCode.trim()) {
-      errs.deptCode = 'Please select a Department.';
+      errs.deptCode = isHindi ? 'कृपया विभाग चुनें।' : 'Please select a Department.';
     }
 
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
       setAlertConfig({
         visible: true,
-        title: 'Step 3 Incomplete',
+        title: isHindi ? 'चरण 3 अधूरा है' : 'Step 3 Incomplete',
         message: Object.values(errs)[0],
         type: 'warning',
       });
@@ -895,23 +901,29 @@ export const AddStaffScreen: React.FC = () => {
         if (!pwSetupSuccess) {
           showToast({
             type: 'warning',
-            title: 'Password Setup Warning',
-            message: `${empName.trim()} created, but password could not be activated (${pwSetupError || 'Min 8 characters required'}).`,
+            title: isHindi ? 'पासवर्ड सेटअप चेतावनी' : 'Password Setup Warning',
+            message: isHindi
+              ? `${empName.trim()} बनाया गया, लेकिन पासवर्ड सक्रिय नहीं हो सका (${pwSetupError || 'न्यूनतम 8 अक्षर आवश्यक'})।`
+              : `${empName.trim()} created, but password could not be activated (${pwSetupError || 'Min 8 characters required'}).`,
           });
         } else {
           showToast({
             type: 'success',
-            title: 'Worker Registered',
+            title: isHindi ? 'कर्मचारी पंजीकृत' : 'Worker Registered',
             message: sendCredentialsEmail && emailTo
-              ? `${empName.trim()} (${createdCode}) registered! Credentials email prepared for ${emailTo}.`
-              : `${empName.trim()} (${createdCode}) has been successfully added.`,
+              ? (isHindi
+                  ? `${empName.trim()} (${createdCode}) पंजीकृत! ${emailTo} के लिए लॉगिन विवरण ईमेल तैयार है।`
+                  : `${empName.trim()} (${createdCode}) registered! Credentials email prepared for ${emailTo}.`)
+              : (isHindi
+                  ? `${empName.trim()} (${createdCode}) सफलतापूर्वक जोड़ा गया।`
+                  : `${empName.trim()} (${createdCode}) has been successfully added.`),
           });
         }
 
         // Navigate cleanly to Workers Directory so the app stays active and open when returning from Gmail
         replace('WorkersList');
       } else {
-        let errorMsg = 'Could not register employee.';
+        let errorMsg = isHindi ? 'कर्मचारी पंजीकृत नहीं हो सका।' : 'Could not register employee.';
         if (typeof res.error === 'string') {
           errorMsg = res.error;
         } else if (res.error && typeof res.error === 'object') {
@@ -926,7 +938,7 @@ export const AddStaffScreen: React.FC = () => {
 
         setAlertConfig({
           visible: true,
-          title: 'Registration Error',
+          title: isHindi ? 'पंजीकरण त्रुटि' : 'Registration Error',
           message: errorMsg,
           type: 'danger',
         });
@@ -934,8 +946,8 @@ export const AddStaffScreen: React.FC = () => {
     } catch (e: any) {
       setAlertConfig({
         visible: true,
-        title: 'Network Error',
-        message: e?.message || 'Failed to connect to backend server.',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message: e?.message || (isHindi ? 'बैकएंड सर्वर से कनेक्ट करने में विफल।' : 'Failed to connect to backend server.'),
         type: 'danger',
       });
     } finally {
@@ -949,8 +961,8 @@ export const AddStaffScreen: React.FC = () => {
       backgroundColor="#F8FAFC"
       header={
         <AppHeader
-          title="Add Worker"
-          subtitle="Deploy Personnel to Site Unit"
+          title={isHindi ? 'कर्मचारी जोड़ें' : 'Add Worker'}
+          subtitle={isHindi ? 'साइट यूनिट में कर्मचारी तैनात करें' : 'Deploy Personnel to Site Unit'}
           onBack={goBack}
         />
       }
@@ -970,14 +982,14 @@ export const AddStaffScreen: React.FC = () => {
             {nextEmpCode ? (
               <View style={styles.heroBanner}>
                 <View style={styles.heroLeft}>
-                  <Text style={styles.heroSubtitle}>System Allocated Identifier</Text>
+                  <Text style={styles.heroSubtitle}>{isHindi ? 'सिस्टम आवंटित पहचान संख्या' : 'System Allocated Identifier'}</Text>
                   <View style={styles.heroTitleRow}>
                     <AppIcon name="id-card" size={20} color="#FFFFFF" />
                     <Text style={styles.heroEmpCodeText}>{nextEmpCode}</Text>
                   </View>
                 </View>
                 <View style={styles.heroBadge}>
-                  <Text style={styles.heroBadgeText}>Next ID</Text>
+                  <Text style={styles.heroBadgeText}>{isHindi ? 'अगली आईडी' : 'Next ID'}</Text>
                 </View>
               </View>
             ) : null}
@@ -1016,7 +1028,7 @@ export const AddStaffScreen: React.FC = () => {
                     currentStep === 1 && styles.stepLabelActive,
                   ]}
                 >
-                  Personal
+                  {isHindi ? 'व्यक्तिगत' : 'Personal'}
                 </Text>
               </TouchableOpacity>
 
@@ -1056,7 +1068,7 @@ export const AddStaffScreen: React.FC = () => {
                     currentStep === 2 && styles.stepLabelActive,
                   ]}
                 >
-                  KYC & Docs
+                  {isHindi ? 'केवाईसी और दस्तावेज़' : 'KYC & Docs'}
                 </Text>
               </TouchableOpacity>
 
@@ -1091,7 +1103,7 @@ export const AddStaffScreen: React.FC = () => {
                     currentStep === 3 && styles.stepLabelActive,
                   ]}
                 >
-                  Deploy
+                  {isHindi ? 'तैनाती' : 'Deploy'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -1104,16 +1116,16 @@ export const AddStaffScreen: React.FC = () => {
                     <AppIcon name="person" size={18} color="#0F766E" />
                   </View>
                   <View style={styles.cardHeaderTextWrap}>
-                    <Text style={styles.sectionTitle}>Personnel Identity & Details</Text>
+                    <Text style={styles.sectionTitle}>{isHindi ? 'कर्मचारी पहचान और विवरण' : 'Personnel Identity & Details'}</Text>
                     <Text style={styles.sectionSubtitle}>
-                      Full legal name, contact numbers and credentials
+                      {isHindi ? 'पूरा कानूनी नाम, संपर्क नंबर और क्रेडेंशियल' : 'Full legal name, contact numbers and credentials'}
                     </Text>
                   </View>
                 </View>
 
                 <AppTextInput
-                  label="Full Name *"
-                  placeholder="e.g. Ramesh Kumar"
+                  label={isHindi ? 'पूरा नाम *' : 'Full Name *'}
+                  placeholder={isHindi ? 'जैसे: रमेश कुमार' : 'e.g. Ramesh Kumar'}
                   value={empName}
                   onChangeText={(v) => {
                     setEmpName(v);
@@ -1124,8 +1136,8 @@ export const AddStaffScreen: React.FC = () => {
                 />
 
                 <AppTextInput
-                  label="Father / Guardian Name"
-                  placeholder="e.g. Suresh Kumar"
+                  label={isHindi ? 'पिता / अभिभावक का नाम' : 'Father / Guardian Name'}
+                  placeholder={isHindi ? 'जैसे: सुरेश कुमार' : 'e.g. Suresh Kumar'}
                   value={empFatherName}
                   onChangeText={setEmpFatherName}
                 />
@@ -1136,8 +1148,8 @@ export const AddStaffScreen: React.FC = () => {
                 >
                   <View pointerEvents="none">
                     <AppTextInput
-                      label="Date of Birth"
-                      placeholder="Select Date of Birth (DD/MM/YYYY)"
+                      label={isHindi ? 'जन्म तिथि' : 'Date of Birth'}
+                      placeholder={isHindi ? 'जन्म तिथि चुनें (DD/MM/YYYY)' : 'Select Date of Birth (DD/MM/YYYY)'}
                       value={dob}
                       editable={false}
                       iconLeft="calendar"
@@ -1152,8 +1164,8 @@ export const AddStaffScreen: React.FC = () => {
                 >
                   <View pointerEvents="none">
                     <AppTextInput
-                      label="Joining Date *"
-                      placeholder="Select Joining Date (DD/MM/YYYY)"
+                      label={isHindi ? 'जॉइनिंग तिथि *' : 'Joining Date *'}
+                      placeholder={isHindi ? 'जॉइनिंग तिथि चुनें (DD/MM/YYYY)' : 'Select Joining Date (DD/MM/YYYY)'}
                       value={joiningDate}
                       editable={false}
                       iconLeft="calendar"
@@ -1163,8 +1175,8 @@ export const AddStaffScreen: React.FC = () => {
                 </TouchableOpacity>
 
                 <AppTextInput
-                  label="Mobile Number *"
-                  placeholder="10-digit mobile number"
+                  label={isHindi ? 'मोबाइल नंबर *' : 'Mobile Number *'}
+                  placeholder={isHindi ? '10-अंकीय मोबाइल नंबर' : '10-digit mobile number'}
                   value={empMobile}
                   onChangeText={(v) => {
                     const clean = v.replace(/\D/g, '').slice(0, 10);
@@ -1178,8 +1190,8 @@ export const AddStaffScreen: React.FC = () => {
                 />
 
                 <AppTextInput
-                  label="Email Address"
-                  placeholder="worker@example.com (for sending credentials)"
+                  label={isHindi ? 'ईमेल पता' : 'Email Address'}
+                  placeholder={isHindi ? 'worker@example.com (क्रेडेंशियल भेजने के लिए)' : 'worker@example.com (for sending credentials)'}
                   value={empEmail}
                   onChangeText={(v) => {
                     setEmpEmail(v);
@@ -1201,15 +1213,15 @@ export const AddStaffScreen: React.FC = () => {
                     {sendCredentialsEmail ? <AppIcon name="check" size={12} color="#FFFFFF" /> : null}
                   </View>
                   <View style={{ flex: 1, marginLeft: 10 }}>
-                    <Text style={styles.checkboxLabel}>Send Login ID & Password to Email</Text>
+                    <Text style={styles.checkboxLabel}>{isHindi ? 'लॉगिन आईडी और पासवर्ड ईमेल पर भेजें' : 'Send Login ID & Password to Email'}</Text>
                     <Text style={styles.checkboxHint}>
-                      Worker will receive their User ID and Password via email upon creation
+                      {isHindi ? 'पंजीकरण पर कर्मचारी को ईमेल से यूज़र आईडी और पासवर्ड प्राप्त होगा' : 'Worker will receive their User ID and Password via email upon creation'}
                     </Text>
                   </View>
                 </TouchableOpacity>
 
                 {/* Gender Segmented Selection */}
-                <Text style={styles.inputLabel}>Gender</Text>
+                <Text style={styles.inputLabel}>{isHindi ? 'लिंग' : 'Gender'}</Text>
                 <View style={styles.genderContainer}>
                   <TouchableOpacity
                     style={[styles.genderBtn, gender === 'Male' && styles.genderBtnActive]}
@@ -1217,7 +1229,7 @@ export const AddStaffScreen: React.FC = () => {
                     activeOpacity={0.7}
                   >
                     <Text style={[styles.genderBtnText, gender === 'Male' && styles.genderBtnTextActive]}>
-                      Male
+                      {isHindi ? 'पुरुष' : 'Male'}
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -1226,13 +1238,13 @@ export const AddStaffScreen: React.FC = () => {
                     activeOpacity={0.7}
                   >
                     <Text style={[styles.genderBtnText, gender === 'Female' && styles.genderBtnTextActive]}>
-                      Female
+                      {isHindi ? 'महिला' : 'Female'}
                     </Text>
                   </TouchableOpacity>
                 </View>
 
                 {/* Blood Group Selection */}
-                <Text style={styles.dropdownLabel}>Blood Group *</Text>
+                <Text style={styles.dropdownLabel}>{isHindi ? 'रक्त समूह *' : 'Blood Group *'}</Text>
                 {errors.bloodGroup ? (
                   <Text style={{ color: '#EF4444', fontSize: 11, marginBottom: 4, fontWeight: '600' }}>
                     {errors.bloodGroup}
@@ -1262,8 +1274,8 @@ export const AddStaffScreen: React.FC = () => {
                 </ScrollView>
 
                 <AppTextInput
-                  label="Initial Password *"
-                  placeholder="Min 9 chars (e.g. Staff@1234)"
+                  label={isHindi ? 'प्रारंभिक पासवर्ड *' : 'Initial Password *'}
+                  placeholder={isHindi ? 'न्यूनतम 9 अक्षर (जैसे: Staff@1234)' : 'Min 9 chars (e.g. Staff@1234)'}
                   value={password}
                   onChangeText={(v) => {
                     setPassword(v);
@@ -1272,7 +1284,7 @@ export const AddStaffScreen: React.FC = () => {
                   isPassword
                   iconLeft="lock"
                   error={errors.password}
-                  helperText="Worker login password (min 9 characters, e.g. Staff@1234)"
+                  helperText={isHindi ? 'कर्मचारी लॉगिन पासवर्ड (न्यूनतम 9 अक्षर, जैसे: Staff@1234)' : 'Worker login password (min 9 characters, e.g. Staff@1234)'}
                 />
                 <PasswordStrengthMeter password={password} minChars={9} />
               </View>
@@ -1286,9 +1298,9 @@ export const AddStaffScreen: React.FC = () => {
                     <AppIcon name="shield" size={18} color="#0F766E" />
                   </View>
                   <View style={styles.cardHeaderTextWrap}>
-                    <Text style={styles.sectionTitle}>Verification & KYC Documents</Text>
+                    <Text style={styles.sectionTitle}>{isHindi ? 'सत्यापन और केवाईसी दस्तावेज़' : 'Verification & KYC Documents'}</Text>
                     <Text style={styles.sectionSubtitle}>
-                      Passport photo and identity credentials
+                      {isHindi ? 'पासपोर्ट फोटो और पहचान दस्तावेज़' : 'Passport photo and identity credentials'}
                     </Text>
                   </View>
                 </View>
@@ -1312,11 +1324,11 @@ export const AddStaffScreen: React.FC = () => {
                     )}
                   </View>
 
-                  <Text style={styles.photoLabel}>Passport Size Photo</Text>
+                  <Text style={styles.photoLabel}>{isHindi ? 'पासपोर्ट साइज़ फोटो' : 'Passport Size Photo'}</Text>
                   <Text style={styles.photoHelperText}>
                     {workerPhoto
-                      ? '✓ Profile photo ready for worker profile'
-                      : 'Capture live camera snapshot or upload from gallery'}
+                      ? (isHindi ? '✓ कर्मचारी प्रोफ़ाइल के लिए फोटो तैयार है' : '✓ Profile photo ready for worker profile')
+                      : (isHindi ? 'लाइव कैमरा से फोटो लें या गैलरी से अपलोड करें' : 'Capture live camera snapshot or upload from gallery')}
                   </Text>
 
                   <View style={styles.photoButtonsRow}>
@@ -1326,7 +1338,7 @@ export const AddStaffScreen: React.FC = () => {
                       activeOpacity={0.8}
                     >
                       <AppIcon name="camera" size={14} color="#0F766E" />
-                      <Text style={styles.photoActionBtnText}>Camera</Text>
+                      <Text style={styles.photoActionBtnText}>{isHindi ? 'कैमरा' : 'Camera'}</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
@@ -1335,7 +1347,7 @@ export const AddStaffScreen: React.FC = () => {
                       activeOpacity={0.8}
                     >
                       <AppIcon name="image" size={14} color="#0F766E" />
-                      <Text style={styles.photoActionBtnText}>Gallery</Text>
+                      <Text style={styles.photoActionBtnText}>{isHindi ? 'गैलरी' : 'Gallery'}</Text>
                     </TouchableOpacity>
                   </View>
 
@@ -1345,7 +1357,7 @@ export const AddStaffScreen: React.FC = () => {
                       onPress={() => setWorkerPhoto(null)}
                       activeOpacity={0.7}
                     >
-                      <Text style={styles.removePhotoBtnText}>✕ Remove Photo</Text>
+                      <Text style={styles.removePhotoBtnText}>{isHindi ? '✕ फोटो हटाएँ' : '✕ Remove Photo'}</Text>
                     </TouchableOpacity>
                   ) : null}
                 </View>
@@ -1361,15 +1373,15 @@ export const AddStaffScreen: React.FC = () => {
                   </View>
                   <View style={styles.docInfoCol}>
                     <View style={styles.docTitleRow}>
-                      <Text style={styles.docTitleText}>Aadhaar Card</Text>
+                      <Text style={styles.docTitleText}>{isHindi ? 'आधार कार्ड' : 'Aadhaar Card'}</Text>
                       {aadharDoc ? (
                         <View style={styles.docBadgeReady}>
-                          <Text style={styles.docBadgeReadyText}>✓ Attached</Text>
+                          <Text style={styles.docBadgeReadyText}>{isHindi ? '✓ संलग्न' : '✓ Attached'}</Text>
                         </View>
                       ) : null}
                     </View>
                     <Text style={styles.docSubtitleText} numberOfLines={1}>
-                      {aadharDoc ? aadharDoc.name : 'Upload front/scan of Aadhaar'}
+                      {aadharDoc ? aadharDoc.name : (isHindi ? 'आधार का फ्रंट/स्कैन अपलोड करें' : 'Upload front/scan of Aadhaar')}
                     </Text>
                     <View style={styles.docActionsRow}>
                       <TouchableOpacity
@@ -1378,7 +1390,7 @@ export const AddStaffScreen: React.FC = () => {
                         activeOpacity={0.8}
                       >
                         <AppIcon name="camera" size={11} color="#0F766E" />
-                        <Text style={styles.docActionBtnText}>Camera</Text>
+                        <Text style={styles.docActionBtnText}>{isHindi ? 'कैमरा' : 'Camera'}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[styles.docActionBtn, aadharDoc && styles.docActionBtnActive]}
@@ -1386,7 +1398,7 @@ export const AddStaffScreen: React.FC = () => {
                         activeOpacity={0.8}
                       >
                         <AppIcon name="image" size={11} color="#0F766E" />
-                        <Text style={styles.docActionBtnText}>Gallery</Text>
+                        <Text style={styles.docActionBtnText}>{isHindi ? 'गैलरी' : 'Gallery'}</Text>
                       </TouchableOpacity>
                       {aadharDoc ? (
                         <TouchableOpacity
@@ -1394,7 +1406,7 @@ export const AddStaffScreen: React.FC = () => {
                           onPress={() => setAadharDoc(null)}
                           activeOpacity={0.7}
                         >
-                          <Text style={styles.docRemoveBtnText}>Remove</Text>
+                          <Text style={styles.docRemoveBtnText}>{isHindi ? 'हटाएँ' : 'Remove'}</Text>
                         </TouchableOpacity>
                       ) : null}
                     </View>
@@ -1412,15 +1424,15 @@ export const AddStaffScreen: React.FC = () => {
                   </View>
                   <View style={styles.docInfoCol}>
                     <View style={styles.docTitleRow}>
-                      <Text style={styles.docTitleText}>PAN Card</Text>
+                      <Text style={styles.docTitleText}>{isHindi ? 'पैन कार्ड' : 'PAN Card'}</Text>
                       {panDoc ? (
                         <View style={styles.docBadgeReady}>
-                          <Text style={styles.docBadgeReadyText}>✓ Attached</Text>
+                          <Text style={styles.docBadgeReadyText}>{isHindi ? '✓ संलग्न' : '✓ Attached'}</Text>
                         </View>
                       ) : null}
                     </View>
                     <Text style={styles.docSubtitleText} numberOfLines={1}>
-                      {panDoc ? panDoc.name : 'Upload front/scan of PAN'}
+                      {panDoc ? panDoc.name : (isHindi ? 'पैन का फ्रंट/स्कैन अपलोड करें' : 'Upload front/scan of PAN')}
                     </Text>
                     <View style={styles.docActionsRow}>
                       <TouchableOpacity
@@ -1429,7 +1441,7 @@ export const AddStaffScreen: React.FC = () => {
                         activeOpacity={0.8}
                       >
                         <AppIcon name="camera" size={11} color="#0F766E" />
-                        <Text style={styles.docActionBtnText}>Camera</Text>
+                        <Text style={styles.docActionBtnText}>{isHindi ? 'कैमरा' : 'Camera'}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[styles.docActionBtn, panDoc && styles.docActionBtnActive]}
@@ -1437,7 +1449,7 @@ export const AddStaffScreen: React.FC = () => {
                         activeOpacity={0.8}
                       >
                         <AppIcon name="image" size={11} color="#0F766E" />
-                        <Text style={styles.docActionBtnText}>Gallery</Text>
+                        <Text style={styles.docActionBtnText}>{isHindi ? 'गैलरी' : 'Gallery'}</Text>
                       </TouchableOpacity>
                       {panDoc ? (
                         <TouchableOpacity
@@ -1445,7 +1457,7 @@ export const AddStaffScreen: React.FC = () => {
                           onPress={() => setPanDoc(null)}
                           activeOpacity={0.7}
                         >
-                          <Text style={styles.docRemoveBtnText}>Remove</Text>
+                          <Text style={styles.docRemoveBtnText}>{isHindi ? 'हटाएँ' : 'Remove'}</Text>
                         </TouchableOpacity>
                       ) : null}
                     </View>
@@ -1462,15 +1474,15 @@ export const AddStaffScreen: React.FC = () => {
                     <AppIcon name="pin" size={18} color="#0F766E" />
                   </View>
                   <View style={styles.cardHeaderTextWrap}>
-                    <Text style={styles.sectionTitle}>Deployment & Assignment</Text>
+                    <Text style={styles.sectionTitle}>{isHindi ? 'तैनाती और असाइनमेंट' : 'Deployment & Assignment'}</Text>
                     <Text style={styles.sectionSubtitle}>
-                      Site Unit, Designation, Department and Location
+                      {isHindi ? 'साइट यूनिट, पदनाम, विभाग और स्थान' : 'Site Unit, Designation, Department and Location'}
                     </Text>
                   </View>
                 </View>
 
                 {/* Unit Selector Chips */}
-                <Text style={styles.dropdownLabel}>Deploy to Site Unit *</Text>
+                <Text style={styles.dropdownLabel}>{isHindi ? 'साइट यूनिट में तैनात करें *' : 'Deploy to Site Unit *'}</Text>
                 {errors.selectedUnitCode ? (
                   <Text style={{ color: '#EF4444', fontSize: 11, marginBottom: 4, fontWeight: '600' }}>
                     {errors.selectedUnitCode}
@@ -1478,7 +1490,7 @@ export const AddStaffScreen: React.FC = () => {
                 ) : null}
                 {unitsList.length === 0 ? (
                   <Text style={{ color: '#EF4444', fontSize: 12, marginBottom: 8 }}>
-                    No active units found. Please create a Site Unit first.
+                    {isHindi ? 'कोई सक्रिय यूनिट नहीं मिली। कृपया पहले एक साइट यूनिट बनाएँ।' : 'No active units found. Please create a Site Unit first.'}
                   </Text>
                 ) : (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll}>
@@ -1508,7 +1520,7 @@ export const AddStaffScreen: React.FC = () => {
                 )}
 
                 {/* Role Selector Chips */}
-                <Text style={[styles.dropdownLabel, { marginTop: 12 }]}>Assign Role / Designation *</Text>
+                <Text style={[styles.dropdownLabel, { marginTop: 12 }]}>{isHindi ? 'भूमिका / पदनाम सौंपें *' : 'Assign Role / Designation *'}</Text>
                 {errors.selectedRole ? (
                   <Text style={{ color: '#EF4444', fontSize: 11, marginBottom: 4, fontWeight: '600' }}>
                     {errors.selectedRole}
@@ -1516,7 +1528,7 @@ export const AddStaffScreen: React.FC = () => {
                 ) : null}
                 {rolesList.length === 0 ? (
                   <Text style={{ color: '#EF4444', fontSize: 12, marginBottom: 8 }}>
-                    No roles found. Please create a role in Create Role first.
+                    {isHindi ? 'कोई भूमिका नहीं मिली। कृपया पहले भूमिका बनाएँ।' : 'No roles found. Please create a role in Create Role first.'}
                   </Text>
                 ) : (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll}>
@@ -1544,7 +1556,7 @@ export const AddStaffScreen: React.FC = () => {
                 )}
 
                 {/* Department Selector Chips */}
-                <Text style={[styles.dropdownLabel, { marginTop: 12 }]}>Department *</Text>
+                <Text style={[styles.dropdownLabel, { marginTop: 12 }]}>{isHindi ? 'विभाग *' : 'Department *'}</Text>
                 {errors.deptCode ? (
                   <Text style={{ color: '#EF4444', fontSize: 11, marginBottom: 4, fontWeight: '600' }}>
                     {errors.deptCode}
@@ -1552,7 +1564,7 @@ export const AddStaffScreen: React.FC = () => {
                 ) : null}
                 {departmentsList.length === 0 ? (
                   <Text style={{ color: '#EF4444', fontSize: 12, marginBottom: 8 }}>
-                    No departments found. Please create a department first.
+                    {isHindi ? 'कोई विभाग नहीं मिला। कृपया पहले एक विभाग बनाएँ।' : 'No departments found. Please create a department first.'}
                   </Text>
                 ) : (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll}>
@@ -1583,7 +1595,7 @@ export const AddStaffScreen: React.FC = () => {
                 <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
                   {/* State Dropdown Selector */}
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.pickerLabel}>State</Text>
+                    <Text style={styles.pickerLabel}>{isHindi ? 'राज्य' : 'State'}</Text>
                     <TouchableOpacity
                       style={styles.selectorBox}
                       activeOpacity={0.75}
@@ -1597,7 +1609,7 @@ export const AddStaffScreen: React.FC = () => {
                         style={state ? styles.selectorBoxText : styles.selectorBoxPlaceholder}
                         numberOfLines={1}
                       >
-                        {state || 'Select State'}
+                        {state || (isHindi ? 'राज्य चुनें' : 'Select State')}
                       </Text>
                       <AppIcon name="chevron-down" size={14} color="#64748B" />
                     </TouchableOpacity>
@@ -1605,7 +1617,7 @@ export const AddStaffScreen: React.FC = () => {
 
                   {/* City Dropdown Selector */}
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.pickerLabel}>City</Text>
+                    <Text style={styles.pickerLabel}>{isHindi ? 'शहर' : 'City'}</Text>
                     <TouchableOpacity
                       style={styles.selectorBox}
                       activeOpacity={0.75}
@@ -1614,8 +1626,8 @@ export const AddStaffScreen: React.FC = () => {
                         if (!state.trim()) {
                           showToast({
                             type: 'warning',
-                            title: 'Select State First',
-                            message: 'Please choose a State before selecting City.',
+                            title: isHindi ? 'पहले राज्य चुनें' : 'Select State First',
+                            message: isHindi ? 'शहर चुनने से पहले कृपया राज्य चुनें।' : 'Please choose a State before selecting City.',
                           });
                           return;
                         }
@@ -1628,7 +1640,7 @@ export const AddStaffScreen: React.FC = () => {
                         style={city ? styles.selectorBoxText : styles.selectorBoxPlaceholder}
                         numberOfLines={1}
                       >
-                        {city || 'Select City'}
+                        {city || (isHindi ? 'शहर चुनें' : 'Select City')}
                       </Text>
                       <AppIcon name="chevron-down" size={14} color="#64748B" />
                     </TouchableOpacity>
@@ -1646,7 +1658,7 @@ export const AddStaffScreen: React.FC = () => {
                   onPress={() => setCurrentStep((prev) => (prev - 1) as any)}
                 >
                   <AppIcon name="arrow-back" size={16} color="#475569" />
-                  <Text style={styles.prevButtonText}>Back</Text>
+                  <Text style={styles.prevButtonText}>{isHindi ? 'पीछे' : 'Back'}</Text>
                 </TouchableOpacity>
               )}
 
@@ -1662,7 +1674,7 @@ export const AddStaffScreen: React.FC = () => {
                     }
                   }}
                 >
-                  <Text style={styles.nextButtonText}>Next Step</Text>
+                  <Text style={styles.nextButtonText}>{isHindi ? 'अगला चरण' : 'Next Step'}</Text>
                   <AppIcon name="arrow-forward" size={16} color="#FFFFFF" />
                 </TouchableOpacity>
               ) : (
@@ -1676,7 +1688,7 @@ export const AddStaffScreen: React.FC = () => {
                     <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
                     <>
-                      <Text style={styles.nextButtonText}>Deploy Worker</Text>
+                      <Text style={styles.nextButtonText}>{isHindi ? 'कर्मचारी तैनात करें' : 'Deploy Worker'}</Text>
                       <AppIcon name="check" size={16} color="#FFFFFF" />
                     </>
                   )}
@@ -1695,7 +1707,7 @@ export const AddStaffScreen: React.FC = () => {
         message={alertConfig.message}
         buttons={[
           {
-            text: 'OK',
+            text: isHindi ? 'ठीक है' : 'OK',
             style: 'default',
             onPress: () => {
               if (alertConfig.onConfirm) alertConfig.onConfirm();
@@ -1709,7 +1721,7 @@ export const AddStaffScreen: React.FC = () => {
       {/* Date Picker Modal for Date of Birth Selection */}
       <DatePickerModal
         visible={showDatePicker}
-        title="Select Date of Birth"
+        title={isHindi ? 'जन्म तिथि चुनें' : 'Select Date of Birth'}
         initialDate={backendDob || '1995-01-01'}
         maxYear={new Date().getFullYear() - 14}
         minYear={1950}
@@ -1727,7 +1739,7 @@ export const AddStaffScreen: React.FC = () => {
       {/* Date Picker Modal for Joining Date Selection */}
       <DatePickerModal
         visible={showJoiningDatePicker}
-        title="Select Joining Date"
+        title={isHindi ? 'जॉइनिंग तिथि चुनें' : 'Select Joining Date'}
         initialDate={backendJoiningDate || new Date().toISOString().split('T')[0]}
         maxYear={new Date().getFullYear() + 1}
         minYear={2000}
@@ -1757,7 +1769,7 @@ export const AddStaffScreen: React.FC = () => {
           />
           <View style={[styles.pickerSheetContent, { paddingBottom: bottomInset + 10 }]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Select State</Text>
+              <Text style={styles.modalTitle}>{isHindi ? 'राज्य चुनें' : 'Select State'}</Text>
               <TouchableOpacity
                 style={styles.modalCloseBtn}
                 onPress={() => setStatePickerVisible(false)}
@@ -1767,7 +1779,7 @@ export const AddStaffScreen: React.FC = () => {
             </View>
 
             <AppTextInput
-              placeholder="Search state..."
+              placeholder={isHindi ? 'राज्य खोजें...' : 'Search state...'}
               value={stateSearch}
               onChangeText={setStateSearch}
               iconLeft="search"
@@ -1813,7 +1825,7 @@ export const AddStaffScreen: React.FC = () => {
                 }}
                 ListEmptyComponent={
                   <View style={{ padding: 20, alignItems: 'center' }}>
-                    <Text style={{ color: '#64748B', fontSize: 12 }}>No states found.</Text>
+                    <Text style={{ color: '#64748B', fontSize: 12 }}>{isHindi ? 'कोई राज्य नहीं मिला।' : 'No states found.'}</Text>
                   </View>
                 }
               />
@@ -1837,7 +1849,7 @@ export const AddStaffScreen: React.FC = () => {
           />
           <View style={[styles.pickerSheetContent, { paddingBottom: bottomInset + 10 }]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Select City ({state})</Text>
+              <Text style={styles.modalTitle}>{isHindi ? `शहर चुनें (${state})` : `Select City (${state})`}</Text>
               <TouchableOpacity
                 style={styles.modalCloseBtn}
                 onPress={() => setCityPickerVisible(false)}
@@ -1847,7 +1859,7 @@ export const AddStaffScreen: React.FC = () => {
             </View>
 
             <AppTextInput
-              placeholder="Search city..."
+              placeholder={isHindi ? 'शहर खोजें...' : 'Search city...'}
               value={citySearch}
               onChangeText={setCitySearch}
               iconLeft="search"
@@ -1890,8 +1902,12 @@ export const AddStaffScreen: React.FC = () => {
                   <View style={{ padding: 20, alignItems: 'center', gap: 10 }}>
                     <Text style={{ color: '#64748B', fontSize: 12, textAlign: 'center' }}>
                       {citySearch.trim()
-                        ? `No city matched "${citySearch.trim()}".`
-                        : `No cities found for ${state}.`}
+                        ? (isHindi
+                            ? `"${citySearch.trim()}" से कोई शहर मेल नहीं खाया।`
+                            : `No city matched "${citySearch.trim()}".`)
+                        : (isHindi
+                            ? `${state} के लिए कोई शहर नहीं मिला।`
+                            : `No cities found for ${state}.`)}
                     </Text>
                     {citySearch.trim() ? (
                       <TouchableOpacity
@@ -1907,7 +1923,7 @@ export const AddStaffScreen: React.FC = () => {
                         }}
                       >
                         <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
-                          Use "{citySearch.trim()}"
+                          {isHindi ? `"${citySearch.trim()}" उपयोग करें` : `Use "${citySearch.trim()}"`}
                         </Text>
                       </TouchableOpacity>
                     ) : null}

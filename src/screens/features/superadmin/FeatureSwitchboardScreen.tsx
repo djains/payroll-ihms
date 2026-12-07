@@ -14,22 +14,24 @@ import {
   FeatureDefinition,
 } from '../../../types/models';
 import { showToast } from '../../../store/toastStore';
+import { useTranslation } from '../../../i18n';
 
 const MASTER_FEATURES_CATALOG: FeatureDefinition[] = [];
 
-const CATEGORY_META: Record<FeatureCategory, { label: string; icon: string; bg: string }> = {
-  AUTH: { label: 'Auth & Security', icon: 'lock', bg: '#FCDDC7' },
-  ATTENDANCE: { label: 'Attendance', icon: 'fingerprint', bg: '#CEECE6' },
-  PAYROLL: { label: 'Payroll & Slips', icon: 'calendar', bg: '#FDF1C8' },
-  KYC: { label: 'KYC Dossier', icon: 'audit', bg: '#E0E7FF' },
-  LEAVE_CLAIMS: { label: 'Leaves & Claims', icon: 'audit', bg: '#FEE2E2' },
-  SECURITY: { label: 'Security & Audits', icon: 'shield', bg: '#D1FAE5' },
-  HOUSEKEEPING: { label: 'Housekeeping', icon: 'cleaning', bg: '#E0F2FE' },
-  RECRUITMENT: { label: 'Recruitment', icon: 'people', bg: '#FEF3C7' },
-  INSURANCE: { label: 'VIN Insurance', icon: 'car', bg: '#CCFBF1' },
+const CATEGORY_META: Record<FeatureCategory, { label: string; labelHi: string; icon: string; bg: string }> = {
+  AUTH: { label: 'Auth & Security', labelHi: 'प्रमाणीकरण और सुरक्षा', icon: 'lock', bg: '#FCDDC7' },
+  ATTENDANCE: { label: 'Attendance', labelHi: 'उपस्थिति', icon: 'fingerprint', bg: '#CEECE6' },
+  PAYROLL: { label: 'Payroll & Slips', labelHi: 'वेतन और स्लिप', icon: 'calendar', bg: '#FDF1C8' },
+  KYC: { label: 'KYC Dossier', labelHi: 'केवाईसी दस्तावेज़', icon: 'audit', bg: '#E0E7FF' },
+  LEAVE_CLAIMS: { label: 'Leaves & Claims', labelHi: 'अवकाश और दावे', icon: 'audit', bg: '#FEE2E2' },
+  SECURITY: { label: 'Security & Audits', labelHi: 'सुरक्षा और ऑडिट', icon: 'shield', bg: '#D1FAE5' },
+  HOUSEKEEPING: { label: 'Housekeeping', labelHi: 'हाउसकीपिंग', icon: 'cleaning', bg: '#E0F2FE' },
+  RECRUITMENT: { label: 'Recruitment', labelHi: 'भर्ती', icon: 'people', bg: '#FEF3C7' },
+  INSURANCE: { label: 'VIN Insurance', labelHi: 'वीआईएन बीमा', icon: 'car', bg: '#CCFBF1' },
 };
 
 export const FeatureSwitchboardScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const { params } = useRoute();
   const {
     companies,
@@ -82,8 +84,10 @@ export const FeatureSwitchboardScreen: React.FC = () => {
     refreshTenant();
     showToast({
       type: 'success',
-      title: 'Configuration Saved',
-      message: `Updated features for ${company?.name}.`,
+      title: isHindi ? 'कॉन्फ़िगरेशन सहेजा गया' : 'Configuration Saved',
+      message: isHindi
+        ? `${company?.name} के लिए सुविधाएं अपडेट की गईं।`
+        : `Updated features for ${company?.name}.`,
     });
     goBack();
   };
@@ -108,7 +112,9 @@ export const FeatureSwitchboardScreen: React.FC = () => {
         </TouchableOpacity>
 
         <View style={styles.headerTitles}>
-          <Text style={styles.headerMainTitle}>Dynamic Feature Control</Text>
+          <Text style={styles.headerMainTitle}>
+            {isHindi ? 'डायनामिक फ़ीचर नियंत्रण' : 'Dynamic Feature Control'}
+          </Text>
           <Text style={styles.headerSub}>{company.name}</Text>
         </View>
 
@@ -150,16 +156,22 @@ export const FeatureSwitchboardScreen: React.FC = () => {
         <View style={styles.summaryCard}>
           <View style={styles.summaryPill}>
             <Text style={styles.summaryDot}>⚡</Text>
-            <Text style={styles.summaryLabel}>TENANT MODULES MATRIX</Text>
+            <Text style={styles.summaryLabel}>
+              {isHindi ? 'टेनेंट मॉड्यूल मैट्रिक्स' : 'TENANT MODULES MATRIX'}
+            </Text>
           </View>
 
           <Text style={styles.heroAmount}>
             {enabledCount < 10 ? `0${enabledCount}` : enabledCount}{' '}
-            <Text style={styles.heroUnit}>/ {totalCount} MODULES ACTIVE</Text>
+            <Text style={styles.heroUnit}>
+              {isHindi ? `/ ${totalCount} मॉड्यूल सक्रिय` : `/ ${totalCount} MODULES ACTIVE`}
+            </Text>
           </Text>
 
           <Text style={styles.summaryDesc}>
-            Enable or deactivate individual features for this enterprise. Disabled features are instantly hidden from mobile views.
+            {isHindi
+              ? 'इस उद्यम के लिए अलग-अलग सुविधाओं को सक्षम या निष्क्रिय करें। अक्षम की गई सुविधाएं मोबाइल व्यू से तुरंत छिप जाती हैं।'
+              : 'Enable or deactivate individual features for this enterprise. Disabled features are instantly hidden from mobile views.'}
           </Text>
 
           {/* Quick Batch Actions */}
@@ -169,7 +181,9 @@ export const FeatureSwitchboardScreen: React.FC = () => {
               activeOpacity={0.75}
               onPress={handleEnableAll}
             >
-              <Text style={styles.batchBtnText}>Enable All ({totalCount})</Text>
+              <Text style={styles.batchBtnText}>
+                {isHindi ? `सभी सक्षम करें (${totalCount})` : `Enable All (${totalCount})`}
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -177,7 +191,9 @@ export const FeatureSwitchboardScreen: React.FC = () => {
               activeOpacity={0.75}
               onPress={handleDisableAll}
             >
-              <Text style={styles.batchBtnText}>Reset to Core Only</Text>
+              <Text style={styles.batchBtnText}>
+                {isHindi ? 'केवल मुख्य रीसेट करें' : 'Reset to Core Only'}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -203,7 +219,9 @@ export const FeatureSwitchboardScreen: React.FC = () => {
                 selectedCategory === 'ALL' && styles.categoryFilterTextActive,
               ]}
             >
-              All ({MASTER_FEATURES_CATALOG.length})
+              {isHindi
+                ? `सभी (${MASTER_FEATURES_CATALOG.length})`
+                : `All (${MASTER_FEATURES_CATALOG.length})`}
             </Text>
           </TouchableOpacity>
 
@@ -225,7 +243,7 @@ export const FeatureSwitchboardScreen: React.FC = () => {
                     isSelected && styles.categoryFilterTextActive,
                   ]}
                 >
-                  {meta.label} ({catCount})
+                  {isHindi ? meta.labelHi : meta.label} ({catCount})
                 </Text>
               </TouchableOpacity>
             );
@@ -236,11 +254,17 @@ export const FeatureSwitchboardScreen: React.FC = () => {
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>
             {selectedCategory === 'ALL'
-              ? 'ALL ENTERPRISE FEATURES'
-              : `${CATEGORY_META[selectedCategory]?.label.toUpperCase()} FEATURES`}
+              ? isHindi
+                ? 'सभी एंटरप्राइज़ सुविधाएं'
+                : 'ALL ENTERPRISE FEATURES'
+              : isHindi
+                ? `${CATEGORY_META[selectedCategory]?.labelHi} सुविधाएं`
+                : `${CATEGORY_META[selectedCategory]?.label.toUpperCase()} FEATURES`}
           </Text>
           <Text style={styles.sectionMeta}>
-            {filteredFeatures.filter((f) => enabledSet.has(f.id)).length} of {filteredFeatures.length} Active
+            {isHindi
+              ? `${filteredFeatures.length} में से ${filteredFeatures.filter((f) => enabledSet.has(f.id)).length} सक्रिय`
+              : `${filteredFeatures.filter((f) => enabledSet.has(f.id)).length} of ${filteredFeatures.length} Active`}
           </Text>
         </View>
 
@@ -249,6 +273,7 @@ export const FeatureSwitchboardScreen: React.FC = () => {
           const isEnabled = enabledSet.has(feature.id);
           const meta = CATEGORY_META[feature.category] || {
             label: feature.category,
+            labelHi: feature.category,
             icon: 'filter',
             bg: '#CEECE6',
           };
@@ -282,7 +307,13 @@ export const FeatureSwitchboardScreen: React.FC = () => {
                           isEnabled ? styles.statusTextActive : styles.statusTextInactive,
                         ]}
                       >
-                        {isEnabled ? 'Active' : 'Disabled'}
+                        {isEnabled
+                          ? isHindi
+                            ? 'सक्रिय'
+                            : 'Active'
+                          : isHindi
+                            ? 'अक्षम'
+                            : 'Disabled'}
                       </Text>
                     </View>
                   </View>
@@ -296,7 +327,9 @@ export const FeatureSwitchboardScreen: React.FC = () => {
               {/* Bottom Row */}
               <View style={styles.featureCardBottom}>
                 <View style={styles.categoryBadgePill}>
-                  <Text style={styles.categoryBadgeText}>{meta.label}</Text>
+                  <Text style={styles.categoryBadgeText}>
+                    {isHindi ? meta.labelHi : meta.label}
+                  </Text>
                 </View>
 
                 <TouchableOpacity
@@ -313,7 +346,13 @@ export const FeatureSwitchboardScreen: React.FC = () => {
                       isEnabled ? styles.toggleTextActive : styles.toggleTextInactive,
                     ]}
                   >
-                    {isEnabled ? 'Deactivate Feature' : 'Enable Feature'}
+                    {isEnabled
+                      ? isHindi
+                        ? 'सुविधा निष्क्रिय करें'
+                        : 'Deactivate Feature'
+                      : isHindi
+                        ? 'सुविधा सक्षम करें'
+                        : 'Enable Feature'}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -330,7 +369,9 @@ export const FeatureSwitchboardScreen: React.FC = () => {
           onPress={handleSave}
         >
           <Text style={styles.saveBtnText}>
-            Save Configuration ({enabledCount} Active)
+            {isHindi
+              ? `कॉन्फ़िगरेशन सहेजें (${enabledCount} सक्रिय)`
+              : `Save Configuration (${enabledCount} Active)`}
           </Text>
         </TouchableOpacity>
       </View>

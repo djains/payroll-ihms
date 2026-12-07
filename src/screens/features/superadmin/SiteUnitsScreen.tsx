@@ -32,6 +32,7 @@ import { useNavigation } from '../../../navigation/navigationContext';
 import { superadminApi, BackendUnit, BackendClientItem, BackendStateItem } from '../../../api';
 import { showToast } from '../../../store/toastStore';
 import { useAuthStore } from '../../../store/authStore';
+import { useTranslation } from '../../../i18n';
 
 let cachedUnits: BackendUnit[] | null = null;
 let cachedClients: BackendClientItem[] | null = null;
@@ -78,6 +79,7 @@ const ALL_INDIAN_STATES: string[] = [
 ];
 
 export const SiteUnitsScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const { goBack } = useNavigation();
   const { currentUser } = useAuthStore();
   const insets = useSafeAreaInsets();
@@ -381,11 +383,21 @@ export const SiteUnitsScreen: React.FC = () => {
   const handleCreateShift = async () => {
     if (!selectedUnitForShifts) return;
     if (!newShiftName.trim()) {
-      showToast({ type: 'error', title: 'Shift Name Required', message: 'Please enter shift name.' });
+      showToast({
+        type: 'error',
+        title: isHindi ? 'शिफ्ट नाम आवश्यक' : 'Shift Name Required',
+        message: isHindi ? 'कृपया शिफ्ट का नाम दर्ज करें।' : 'Please enter shift name.',
+      });
       return;
     }
     if (!newShiftFrom.trim() || !newShiftTo.trim()) {
-      showToast({ type: 'error', title: 'Time Required', message: 'Please enter start & end times (HH:MM).' });
+      showToast({
+        type: 'error',
+        title: isHindi ? 'समय आवश्यक' : 'Time Required',
+        message: isHindi
+          ? 'कृपया प्रारंभ और समाप्ति समय (HH:MM) दर्ज करें।'
+          : 'Please enter start & end times (HH:MM).',
+      });
       return;
     }
 
@@ -403,8 +415,10 @@ export const SiteUnitsScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: 'Shift Added',
-          message: `Shift '${newShiftName}' created for unit ${selectedUnitForShifts.unit_code}!`,
+          title: isHindi ? 'शिफ्ट जोड़ी गई' : 'Shift Added',
+          message: isHindi
+            ? `यूनिट ${selectedUnitForShifts.unit_code} के लिए शिफ्ट '${newShiftName}' बनाई गई!`
+            : `Shift '${newShiftName}' created for unit ${selectedUnitForShifts.unit_code}!`,
         });
         setNewShiftName('');
         // Refresh shift list
@@ -418,15 +432,15 @@ export const SiteUnitsScreen: React.FC = () => {
       } else {
         showToast({
           type: 'error',
-          title: 'Failed',
-          message: res.error || 'Could not save shift.',
+          title: isHindi ? 'विफल' : 'Failed',
+          message: res.error || (isHindi ? 'शिफ्ट सहेजी नहीं जा सकी।' : 'Could not save shift.'),
         });
       }
     } catch (e: any) {
       showToast({
         type: 'error',
-        title: 'Error',
-        message: e?.message || 'Failed to connect to backend.',
+        title: isHindi ? 'त्रुटि' : 'Error',
+        message: e?.message || (isHindi ? 'बैकएंड से कनेक्ट करने में विफल।' : 'Failed to connect to backend.'),
       });
     } finally {
       setSavingShift(false);
@@ -453,11 +467,23 @@ export const SiteUnitsScreen: React.FC = () => {
     const cleanReason = editReason.trim() || 'Updated Site Geofencing Coordinates';
 
     if (!cleanLat || isNaN(parseFloat(cleanLat))) {
-      showToast({ type: 'error', title: 'Invalid Latitude', message: 'Please enter a valid numeric latitude (e.g. 18.5640)' });
+      showToast({
+        type: 'error',
+        title: isHindi ? 'अमान्य अक्षांश' : 'Invalid Latitude',
+        message: isHindi
+          ? 'कृपया मान्य संख्यात्मक अक्षांश दर्ज करें (उदा. 18.5640)'
+          : 'Please enter a valid numeric latitude (e.g. 18.5640)',
+      });
       return;
     }
     if (!cleanLon || isNaN(parseFloat(cleanLon))) {
-      showToast({ type: 'error', title: 'Invalid Longitude', message: 'Please enter a valid numeric longitude (e.g. 73.9138)' });
+      showToast({
+        type: 'error',
+        title: isHindi ? 'अमान्य देशांतर' : 'Invalid Longitude',
+        message: isHindi
+          ? 'कृपया मान्य संख्यात्मक देशांतर दर्ज करें (उदा. 73.9138)'
+          : 'Please enter a valid numeric longitude (e.g. 73.9138)',
+      });
       return;
     }
 
@@ -488,23 +514,25 @@ export const SiteUnitsScreen: React.FC = () => {
         setUnits(updatedList);
         showToast({
           type: 'success',
-          title: 'GPS Coordinates Updated',
-          message: `${selectedUnitForGps.unit_name} (${selectedUnitForGps.unit_code}) coordinates updated successfully.`,
+          title: isHindi ? 'GPS निर्देशांक अपडेट हुए' : 'GPS Coordinates Updated',
+          message: isHindi
+            ? `${selectedUnitForGps.unit_name} (${selectedUnitForGps.unit_code}) के निर्देशांक सफलतापूर्वक अपडेट हो गए।`
+            : `${selectedUnitForGps.unit_name} (${selectedUnitForGps.unit_code}) coordinates updated successfully.`,
         });
         setEditGpsModalVisible(false);
         fetchUnits(true);
       } else {
         showToast({
           type: 'error',
-          title: 'Update Failed',
-          message: res.error || 'Could not update GPS in backend.',
+          title: isHindi ? 'अपडेट विफल' : 'Update Failed',
+          message: res.error || (isHindi ? 'बैकएंड में GPS अपडेट नहीं हो सका।' : 'Could not update GPS in backend.'),
         });
       }
     } catch (e: any) {
       showToast({
         type: 'error',
-        title: 'Error',
-        message: e?.message || 'Network error occurred.',
+        title: isHindi ? 'त्रुटि' : 'Error',
+        message: e?.message || (isHindi ? 'नेटवर्क त्रुटि हुई।' : 'Network error occurred.'),
       });
     } finally {
       setUpdatingGps(false);
@@ -546,8 +574,12 @@ export const SiteUnitsScreen: React.FC = () => {
       } else if (data.type === 'GPS_ERROR') {
         showToast({
           type: 'error',
-          title: 'GPS Unavailable',
-          message: data.message || 'Please enable Device Location (GPS) & permissions.',
+          title: isHindi ? 'GPS अनुपलब्ध' : 'GPS Unavailable',
+          message:
+            data.message ||
+            (isHindi
+              ? 'कृपया डिवाइस लोकेशन (GPS) और अनुमतियां सक्षम करें।'
+              : 'Please enable Device Location (GPS) & permissions.'),
         });
       }
     } catch {}
@@ -565,8 +597,10 @@ export const SiteUnitsScreen: React.FC = () => {
     setMapPickerVisible(false);
     showToast({
       type: 'success',
-      title: 'Location Selected',
-      message: `Lat: ${mapTempLat}, Lon: ${mapTempLon} auto-filled!`,
+      title: isHindi ? 'लोकेशन चयनित' : 'Location Selected',
+      message: isHindi
+        ? `अक्षांश: ${mapTempLat}, देशांतर: ${mapTempLon} स्वतः भर गए!`
+        : `Lat: ${mapTempLat}, Lon: ${mapTempLon} auto-filled!`,
     });
   };
 
@@ -604,12 +638,12 @@ export const SiteUnitsScreen: React.FC = () => {
 </head>
 <body>
   <div class="search-box">
-    <input id="q" type="text" placeholder="Search city, area or landmark..." />
-    <button onclick="searchPlace()">Go</button>
+    <input id="q" type="text" placeholder="${isHindi ? 'शहर, क्षेत्र या स्थान खोजें...' : 'Search city, area or landmark...'}" />
+    <button onclick="searchPlace()">${isHindi ? 'खोजें' : 'Go'}</button>
   </div>
   <div id="map"></div>
-  <div class="hint-pill">Tap map or drag pin</div>
-  <button class="gps-btn" onclick="useMyGps()">My GPS</button>
+  <div class="hint-pill">${isHindi ? 'मानचित्र पर टैप करें या पिन खींचें' : 'Tap map or drag pin'}</div>
+  <button class="gps-btn" onclick="useMyGps()">${isHindi ? 'मेरा GPS' : 'My GPS'}</button>
   <script>
     var map = L.map('map', { zoomControl: false }).setView([${initLat}, ${initLon}], 15);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
@@ -639,23 +673,23 @@ export const SiteUnitsScreen: React.FC = () => {
       var btn = document.querySelector('.gps-btn');
       if (!navigator.geolocation) {
         if (window.ReactNativeWebView) {
-          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'GPS_ERROR', message: 'Geolocation not supported.' }));
+          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'GPS_ERROR', message: '${isHindi ? 'जियोलोकेशन समर्थित नहीं है।' : 'Geolocation not supported.'}' }));
         }
         return;
       }
-      if (btn) btn.textContent = 'Locating...';
+      if (btn) btn.textContent = '${isHindi ? 'खोज रहे हैं...' : 'Locating...'}';
       function onSuccess(pos) {
-        if (btn) btn.textContent = 'My GPS';
+        if (btn) btn.textContent = '${isHindi ? 'मेरा GPS' : 'My GPS'}';
         var la = pos.coords.latitude, lo = pos.coords.longitude;
         map.setView([la, lo], 17);
         emit(la, lo);
       }
       function onFallbackError(err) {
-        if (btn) btn.textContent = 'My GPS';
+        if (btn) btn.textContent = '${isHindi ? 'मेरा GPS' : 'My GPS'}';
         if (window.ReactNativeWebView) {
           window.ReactNativeWebView.postMessage(JSON.stringify({
             type: 'GPS_ERROR',
-            message: err && err.message ? err.message : 'Unable to fetch current GPS location.'
+            message: err && err.message ? err.message : '${isHindi ? 'वर्तमान GPS लोकेशन प्राप्त करने में असमर्थ।' : 'Unable to fetch current GPS location.'}'
           }));
         }
       }
@@ -692,24 +726,28 @@ export const SiteUnitsScreen: React.FC = () => {
 
   const handleCreateUnit = async () => {
     const errs: Record<string, string> = {};
-    if (!unitCode.trim()) errs.unitCode = 'Unit code is required (e.g. U105)';
-    if (!unitName.trim()) errs.unitName = 'Site name is required';
-    if (!stateName.trim()) errs.stateName = 'Please select or enter State.';
-    if (!unitCity.trim()) errs.unitCity = 'City is required';
+    if (!unitCode.trim())
+      errs.unitCode = isHindi ? 'यूनिट कोड आवश्यक है (उदा. U105)' : 'Unit code is required (e.g. U105)';
+    if (!unitName.trim())
+      errs.unitName = isHindi ? 'साइट का नाम आवश्यक है' : 'Site name is required';
+    if (!stateName.trim())
+      errs.stateName = isHindi ? 'कृपया राज्य चुनें या दर्ज करें।' : 'Please select or enter State.';
+    if (!unitCity.trim())
+      errs.unitCity = isHindi ? 'शहर आवश्यक है' : 'City is required';
     if (!pincode.trim() || pincode.trim().length !== 6 || isNaN(Number(pincode.trim()))) {
-      errs.pincode = 'Valid 6-digit Pincode is required';
+      errs.pincode = isHindi ? 'मान्य 6-अंकीय पिनकोड आवश्यक है' : 'Valid 6-digit Pincode is required';
     }
     if (!fileNo.trim() || fileNo.trim() === '0') {
-      errs.fileNo = 'File Number is required';
+      errs.fileNo = isHindi ? 'फ़ाइल नंबर आवश्यक है' : 'File Number is required';
     }
-    if (!lat.trim()) errs.lat = 'Latitude is required';
-    if (!lon.trim()) errs.lon = 'Longitude is required';
+    if (!lat.trim()) errs.lat = isHindi ? 'अक्षांश आवश्यक है' : 'Latitude is required';
+    if (!lon.trim()) errs.lon = isHindi ? 'देशांतर आवश्यक है' : 'Longitude is required';
 
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
       showToast({
         type: 'error',
-        title: 'Validation Error',
+        title: isHindi ? 'मान्यता त्रुटि' : 'Validation Error',
         message: Object.values(errs)[0],
       });
       return;
@@ -742,8 +780,10 @@ export const SiteUnitsScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: 'Site Added',
-          message: `${unitName} (${unitCode.toUpperCase()}) has been successfully created.`,
+          title: isHindi ? 'साइट जोड़ी गई' : 'Site Added',
+          message: isHindi
+            ? `${unitName} (${unitCode.toUpperCase()}) सफलतापूर्वक बनाई गई।`
+            : `${unitName} (${unitCode.toUpperCase()}) has been successfully created.`,
         });
         setModalVisible(false);
         setUnitCode('');
@@ -760,15 +800,15 @@ export const SiteUnitsScreen: React.FC = () => {
       } else {
         showToast({
           type: 'error',
-          title: 'Creation Failed',
-          message: res.error || 'Could not save unit.',
+          title: isHindi ? 'निर्माण विफल' : 'Creation Failed',
+          message: res.error || (isHindi ? 'यूनिट सहेजी नहीं जा सकी।' : 'Could not save unit.'),
         });
       }
     } catch (e: any) {
       showToast({
         type: 'error',
-        title: 'Error',
-        message: e?.message || 'Network error occurred.',
+        title: isHindi ? 'त्रुटि' : 'Error',
+        message: e?.message || (isHindi ? 'नेटवर्क त्रुटि हुई।' : 'Network error occurred.'),
       });
     } finally {
       setCreating(false);
@@ -848,7 +888,7 @@ export const SiteUnitsScreen: React.FC = () => {
                 {item.unit_name}
               </Text>
               <Text style={styles.unitCode}>
-                Code: {item.unit_code} • Comp: {item.comp_code || '-'}
+                {isHindi ? 'कोड' : 'Code'}: {item.unit_code} • {isHindi ? 'कंपनी' : 'Comp'}: {item.comp_code || '-'}
               </Text>
             </View>
           </View>
@@ -865,7 +905,13 @@ export const SiteUnitsScreen: React.FC = () => {
               color={hasGps ? '#15803D' : '#DC2626'}
             />
             <Text style={hasGps ? styles.gpsBadgeTextActive : styles.gpsBadgeTextInactive}>
-              {hasGps ? 'GPS Mapped' : 'GPS Missing'}
+              {hasGps
+                ? isHindi
+                  ? 'GPS मैप किया गया'
+                  : 'GPS Mapped'
+                : isHindi
+                  ? 'GPS गायब'
+                  : 'GPS Missing'}
             </Text>
           </View>
         </View>
@@ -874,15 +920,17 @@ export const SiteUnitsScreen: React.FC = () => {
           <AppIcon name="shield" size={12} color="#0F766E" />
           <Text style={styles.coordsText} numberOfLines={1}>
             {hasGps
-              ? `Lat: ${numLat.toFixed(4)}, Lon: ${numLon.toFixed(4)}${item.area_meters ? ` • Radius: ${item.area_meters}m` : ''}`
-              : 'Punch requires coordinates registered in Unit master.'}
+              ? `${isHindi ? 'अक्षांश' : 'Lat'}: ${numLat.toFixed(4)}, ${isHindi ? 'देशांतर' : 'Lon'}: ${numLon.toFixed(4)}${item.area_meters ? ` • ${isHindi ? 'दायरा' : 'Radius'}: ${item.area_meters}m` : ''}`
+              : isHindi
+                ? 'पंच के लिए यूनिट मास्टर में निर्देशांक पंजीकृत होना आवश्यक है।'
+                : 'Punch requires coordinates registered in Unit master.'}
           </Text>
         </View>
 
         {/* Manage Shifts & Edit GPS Quick Buttons */}
         <View style={styles.unitCardFooter}>
           <Text style={styles.unitStatusTag}>
-            Unit: {item.unit_code}
+            {isHindi ? 'यूनिट' : 'Unit'}: {item.unit_code}
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <TouchableOpacity
@@ -891,7 +939,9 @@ export const SiteUnitsScreen: React.FC = () => {
               onPress={() => handleOpenEditGps(item)}
             >
               <AppIcon name="location" size={12} color="#15803D" />
-              <Text style={[styles.manageShiftsBtnText, { color: '#15803D' }]}>Edit GPS</Text>
+              <Text style={[styles.manageShiftsBtnText, { color: '#15803D' }]}>
+                {isHindi ? 'GPS संपादित करें' : 'Edit GPS'}
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -900,7 +950,9 @@ export const SiteUnitsScreen: React.FC = () => {
               onPress={() => handleOpenShifts(item)}
             >
               <AppIcon name="clock" size={12} color="#0F766E" />
-              <Text style={styles.manageShiftsBtnText}>Manage Shifts</Text>
+              <Text style={styles.manageShiftsBtnText}>
+                {isHindi ? 'शिफ्ट प्रबंधित करें' : 'Manage Shifts'}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -914,8 +966,8 @@ export const SiteUnitsScreen: React.FC = () => {
       backgroundColor="#F8FAFC"
       header={
         <AppHeader
-          title="Site Units"
-          subtitle="Geofence & Location Master"
+          title={isHindi ? 'साइट यूनिट्स' : 'Site Units'}
+          subtitle={isHindi ? 'जियोफेंस और स्थान मास्टर' : 'Geofence & Location Master'}
           onBack={goBack}
           rightComponent={
             <TouchableOpacity
@@ -928,7 +980,9 @@ export const SiteUnitsScreen: React.FC = () => {
               }}
             >
               <AppIcon name="plus" size={12} color="#FFFFFF" />
-              <Text style={styles.addSiteBtnText}>Add Unit</Text>
+              <Text style={styles.addSiteBtnText}>
+                {isHindi ? 'यूनिट जोड़ें' : 'Add Unit'}
+              </Text>
             </TouchableOpacity>
           }
         />
@@ -938,7 +992,11 @@ export const SiteUnitsScreen: React.FC = () => {
         {/* Search */}
         <View style={styles.searchWrap}>
           <AppTextInput
-            placeholder="Search sites by unit name, code, state..."
+            placeholder={
+              isHindi
+                ? 'यूनिट नाम, कोड या राज्य से साइट खोजें...'
+                : 'Search sites by unit name, code, state...'
+            }
             value={searchQuery}
             onChangeText={setSearchQuery}
             iconLeft="search"
@@ -948,7 +1006,9 @@ export const SiteUnitsScreen: React.FC = () => {
         {/* Stats */}
         <View style={styles.statsBar}>
           <Text style={styles.statsText}>
-            Registered Sites: {units.length} • Filtered: {filteredUnits.length}
+            {isHindi
+              ? `पंजीकृत साइट्स: ${units.length} • फ़िल्टर किए गए: ${filteredUnits.length}`
+              : `Registered Sites: ${units.length} • Filtered: ${filteredUnits.length}`}
           </Text>
         </View>
 
@@ -956,7 +1016,7 @@ export const SiteUnitsScreen: React.FC = () => {
           <View style={{ paddingVertical: 40, alignItems: 'center' }}>
             <ActivityIndicator size="small" color="#0F766E" />
             <Text style={{ marginTop: 8, color: '#64748B', fontSize: 12 }}>
-              Loading units...
+              {isHindi ? 'यूनिट्स लोड हो रही हैं...' : 'Loading units...'}
             </Text>
           </View>
         ) : (
@@ -993,7 +1053,9 @@ export const SiteUnitsScreen: React.FC = () => {
             ]}
           >
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Add New Site Unit</Text>
+              <Text style={styles.modalTitle}>
+                {isHindi ? 'नई साइट यूनिट जोड़ें' : 'Add New Site Unit'}
+              </Text>
               <TouchableOpacity
                 style={styles.modalCloseBtn}
                 onPress={() => setModalVisible(false)}
@@ -1008,7 +1070,9 @@ export const SiteUnitsScreen: React.FC = () => {
               contentContainerStyle={{ paddingBottom: ms(30) }}
             >
               {/* Client Selection (Optional) */}
-              <Text style={styles.pickerLabel}>Client (Optional)</Text>
+              <Text style={styles.pickerLabel}>
+                {isHindi ? 'क्लाइंट (वैकल्पिक)' : 'Client (Optional)'}
+              </Text>
               <TouchableOpacity
                 style={styles.selectorBox}
                 activeOpacity={0.8}
@@ -1019,14 +1083,19 @@ export const SiteUnitsScreen: React.FC = () => {
                 }}
               >
                 <Text style={clientCode ? styles.selectorBoxText : styles.selectorBoxPlaceholder}>
-                  {clientName ? `${clientName} (${clientCode})` : clientCode || 'Select Client (Default: Main Company)'}
+                  {clientName
+                    ? `${clientName} (${clientCode})`
+                    : clientCode ||
+                      (isHindi
+                        ? 'क्लाइंट चुनें (डिफ़ॉल्ट: मुख्य कंपनी)'
+                        : 'Select Client (Default: Main Company)')}
                 </Text>
                 <AppIcon name="chevron-down" size={16} color="#64748B" />
               </TouchableOpacity>
 
               <AppTextInput
-                label="Unit Code *"
-                placeholder="e.g. U105"
+                label={isHindi ? 'यूनिट कोड *' : 'Unit Code *'}
+                placeholder={isHindi ? 'उदा. U105' : 'e.g. U105'}
                 value={unitCode}
                 onChangeText={(v) => {
                   setUnitCode(v.toUpperCase());
@@ -1037,8 +1106,10 @@ export const SiteUnitsScreen: React.FC = () => {
                 error={errors.unitCode}
               />
               <AppTextInput
-                label="Site / Unit Name *"
-                placeholder="e.g. HDFC Bank Corporate Headquarters"
+                label={isHindi ? 'साइट / यूनिट का नाम *' : 'Site / Unit Name *'}
+                placeholder={
+                  isHindi ? 'उदा. HDFC बैंक कॉर्पोरेट मुख्यालय' : 'e.g. HDFC Bank Corporate Headquarters'
+                }
                 value={unitName}
                 onChangeText={(v) => {
                   setUnitName(v);
@@ -1049,7 +1120,9 @@ export const SiteUnitsScreen: React.FC = () => {
               />
 
               {/* State Selection (Dropdown) */}
-              <Text style={styles.pickerLabel}>Branch State *</Text>
+              <Text style={styles.pickerLabel}>
+                {isHindi ? 'शाखा राज्य *' : 'Branch State *'}
+              </Text>
               <TouchableOpacity
                 style={[
                   styles.selectorBox,
@@ -1063,7 +1136,7 @@ export const SiteUnitsScreen: React.FC = () => {
                 }}
               >
                 <Text style={stateName ? styles.selectorBoxText : styles.selectorBoxPlaceholder}>
-                  {stateName || 'Select Branch State'}
+                  {stateName || (isHindi ? 'शाखा राज्य चुनें' : 'Select Branch State')}
                 </Text>
                 <AppIcon name="chevron-down" size={16} color="#64748B" />
               </TouchableOpacity>
@@ -1072,7 +1145,7 @@ export const SiteUnitsScreen: React.FC = () => {
               ) : null}
 
               {/* City Selection (Dropdown - Filtered by Selected State from SQL) */}
-              <Text style={styles.pickerLabel}>City *</Text>
+              <Text style={styles.pickerLabel}>{isHindi ? 'शहर *' : 'City *'}</Text>
               <TouchableOpacity
                 style={[
                   styles.selectorBox,
@@ -1084,8 +1157,10 @@ export const SiteUnitsScreen: React.FC = () => {
                   if (!stateName.trim()) {
                     showToast({
                       type: 'warning',
-                      title: 'Select State First',
-                      message: 'Please select a Branch State first to load its cities.',
+                      title: isHindi ? 'पहले राज्य चुनें' : 'Select State First',
+                      message: isHindi
+                        ? 'शहर लोड करने के लिए कृपया पहले शाखा राज्य चुनें।'
+                        : 'Please select a Branch State first to load its cities.',
                     });
                     return;
                   }
@@ -1095,7 +1170,14 @@ export const SiteUnitsScreen: React.FC = () => {
                 }}
               >
                 <Text style={unitCity ? styles.selectorBoxText : styles.selectorBoxPlaceholder}>
-                  {unitCity || (stateName ? `Select City in ${stateName}` : 'Select State First')}
+                  {unitCity ||
+                    (stateName
+                      ? isHindi
+                        ? `${stateName} में शहर चुनें`
+                        : `Select City in ${stateName}`
+                      : isHindi
+                        ? 'पहले राज्य चुनें'
+                        : 'Select State First')}
                 </Text>
                 <AppIcon name="chevron-down" size={16} color="#64748B" />
               </TouchableOpacity>
@@ -1106,8 +1188,8 @@ export const SiteUnitsScreen: React.FC = () => {
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <View style={{ flex: 1 }}>
                   <AppTextInput
-                    label="Pincode (6-digit) *"
-                    placeholder="e.g. 411001"
+                    label={isHindi ? 'पिनकोड (6-अंक) *' : 'Pincode (6-digit) *'}
+                    placeholder={isHindi ? 'उदा. 411001' : 'e.g. 411001'}
                     value={pincode}
                     onChangeText={(v) => {
                       setPincode(v);
@@ -1121,8 +1203,8 @@ export const SiteUnitsScreen: React.FC = () => {
                 </View>
                 <View style={{ flex: 1 }}>
                   <AppTextInput
-                    label="File Number *"
-                    placeholder="e.g. 101"
+                    label={isHindi ? 'फ़ाइल नंबर *' : 'File Number *'}
+                    placeholder={isHindi ? 'उदा. 101' : 'e.g. 101'}
                     value={fileNo}
                     onChangeText={(v) => {
                       setFileNo(v);
@@ -1135,16 +1217,16 @@ export const SiteUnitsScreen: React.FC = () => {
               </View>
 
               <AppTextInput
-                label="Location / Address Line 1"
-                placeholder="Premises Address"
+                label={isHindi ? 'स्थान / पता पंक्ति 1' : 'Location / Address Line 1'}
+                placeholder={isHindi ? 'परिसर का पता' : 'Premises Address'}
                 value={unitAdd1}
                 onChangeText={setUnitAdd1}
                 iconLeft="map-pin"
               />
 
               <AppTextInput
-                label="Street / Road / Lane"
-                placeholder="Site Location / Street"
+                label={isHindi ? 'सड़क / मार्ग / गली' : 'Street / Road / Lane'}
+                placeholder={isHindi ? 'साइट स्थान / सड़क' : 'Site Location / Street'}
                 value={unitAdd2}
                 onChangeText={setUnitAdd2}
                 iconLeft="map-pin"
@@ -1168,14 +1250,16 @@ export const SiteUnitsScreen: React.FC = () => {
               >
                 <AppIcon name="location" size={16} color="#047857" />
                 <Text style={{ fontSize: 13, fontWeight: '800', color: '#047857' }}>
-                  Pick Location on Map (Auto Lat / Lon)
+                  {isHindi
+                    ? 'मानचित्र पर स्थान चुनें (स्वतः अक्षांश / देशांतर)'
+                    : 'Pick Location on Map (Auto Lat / Lon)'}
                 </Text>
               </TouchableOpacity>
 
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <View style={{ flex: 1 }}>
                   <AppTextInput
-                    label="Latitude *"
+                    label={isHindi ? 'अक्षांश *' : 'Latitude *'}
                     placeholder="18.5204"
                     value={lat}
                     onChangeText={(v) => {
@@ -1189,7 +1273,7 @@ export const SiteUnitsScreen: React.FC = () => {
                 </View>
                 <View style={{ flex: 1 }}>
                   <AppTextInput
-                    label="Longitude *"
+                    label={isHindi ? 'देशांतर *' : 'Longitude *'}
                     placeholder="73.8567"
                     value={lon}
                     onChangeText={(v) => {
@@ -1203,7 +1287,7 @@ export const SiteUnitsScreen: React.FC = () => {
                 </View>
               </View>
               <AppTextInput
-                label="Geofence Radius (Meters)"
+                label={isHindi ? 'जियोफेंस दायरा (मीटर)' : 'Geofence Radius (Meters)'}
                 value={radiusMeters}
                 onChangeText={setRadiusMeters}
                 keyboardType="numeric"
@@ -1211,7 +1295,15 @@ export const SiteUnitsScreen: React.FC = () => {
               />
 
               <AppButton
-                title={creating ? 'Saving Unit...' : 'Create Site Unit'}
+                title={
+                  creating
+                    ? isHindi
+                      ? 'यूनिट सहेजी जा रही है...'
+                      : 'Saving Unit...'
+                    : isHindi
+                      ? 'साइट यूनिट बनाएं'
+                      : 'Create Site Unit'
+                }
                 onPress={handleCreateUnit}
                 loading={creating}
                 style={{ marginTop: 12, marginBottom: 20 }}
@@ -1241,10 +1333,12 @@ export const SiteUnitsScreen: React.FC = () => {
             <View style={styles.modalHeader}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.modalTitle}>
-                  {selectedUnitForShifts ? selectedUnitForShifts.unit_name : 'Unit'} Shifts
+                  {selectedUnitForShifts ? selectedUnitForShifts.unit_name : isHindi ? 'यूनिट' : 'Unit'}{' '}
+                  {isHindi ? 'शिफ्ट्स' : 'Shifts'}
                 </Text>
                 <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '700', marginTop: 2 }}>
-                  Unit Code: {selectedUnitForShifts?.unit_code} • Timings & Shift Rules
+                  {isHindi ? 'यूनिट कोड' : 'Unit Code'}: {selectedUnitForShifts?.unit_code} •{' '}
+                  {isHindi ? 'समय और शिफ्ट नियम' : 'Timings & Shift Rules'}
                 </Text>
               </View>
               <TouchableOpacity
@@ -1263,7 +1357,7 @@ export const SiteUnitsScreen: React.FC = () => {
             >
               {/* Existing Shifts for this Unit */}
               <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A', marginTop: 8, marginBottom: 6 }}>
-                Active Shifts ({unitShifts.length})
+                {isHindi ? `सक्रिय शिफ्ट्स (${unitShifts.length})` : `Active Shifts (${unitShifts.length})`}
               </Text>
 
               {loadingShifts ? (
@@ -1287,21 +1381,29 @@ export const SiteUnitsScreen: React.FC = () => {
               ) : (
                 <View style={styles.emptyShiftsNotice}>
                   <Text style={styles.emptyShiftsText}>
-                    No shifts configured for this unit yet.
+                    {isHindi
+                      ? 'इस यूनिट के लिए अभी तक कोई शिफ्ट कॉन्फ़िगर नहीं है।'
+                      : 'No shifts configured for this unit yet.'}
                   </Text>
                   <Text style={[styles.emptyShiftsText, { fontSize: 10, marginTop: 2 }]}>
-                    Add a shift below to enable automatic attendance hours calculation.
+                    {isHindi
+                      ? 'स्वचालित उपस्थिति घंटे की गणना सक्षम करने के लिए नीचे एक शिफ्ट जोड़ें।'
+                      : 'Add a shift below to enable automatic attendance hours calculation.'}
                   </Text>
                 </View>
               )}
 
               {/* Add New Shift to this Unit */}
               <View style={styles.addShiftBox}>
-                <Text style={styles.addShiftBoxTitle}>+ Add Shift for {selectedUnitForShifts?.unit_code}</Text>
+                <Text style={styles.addShiftBoxTitle}>
+                  {isHindi
+                    ? `+ ${selectedUnitForShifts?.unit_code} के लिए शिफ्ट जोड़ें`
+                    : `+ Add Shift for ${selectedUnitForShifts?.unit_code}`}
+                </Text>
 
                 <AppTextInput
-                  label="Shift Name"
-                  placeholder="e.g. Day Shift / Night Shift / General"
+                  label={isHindi ? 'शिफ्ट का नाम' : 'Shift Name'}
+                  placeholder={isHindi ? 'उदा. डे शिफ्ट / नाइट शिफ्ट / सामान्य' : 'e.g. Day Shift / Night Shift / General'}
                   value={newShiftName}
                   onChangeText={setNewShiftName}
                 />
@@ -1309,7 +1411,7 @@ export const SiteUnitsScreen: React.FC = () => {
                 <View style={styles.timeInputsRow}>
                   <View style={{ flex: 1 }}>
                     <AppTextInput
-                      label="Start Time (24h)"
+                      label={isHindi ? 'प्रारंभ समय (24h)' : 'Start Time (24h)'}
                       placeholder="09:00"
                       value={newShiftFrom}
                       onChangeText={setNewShiftFrom}
@@ -1317,7 +1419,7 @@ export const SiteUnitsScreen: React.FC = () => {
                   </View>
                   <View style={{ flex: 1 }}>
                     <AppTextInput
-                      label="End Time (24h)"
+                      label={isHindi ? 'समाप्ति समय (24h)' : 'End Time (24h)'}
                       placeholder="18:00"
                       value={newShiftTo}
                       onChangeText={setNewShiftTo}
@@ -1326,7 +1428,15 @@ export const SiteUnitsScreen: React.FC = () => {
                 </View>
 
                 <AppButton
-                  title={savingShift ? 'Saving...' : 'Add Shift to Unit'}
+                  title={
+                    savingShift
+                      ? isHindi
+                        ? 'सहेजा जा रहा है...'
+                        : 'Saving...'
+                      : isHindi
+                        ? 'यूनिट में शिफ्ट जोड़ें'
+                        : 'Add Shift to Unit'
+                  }
                   onPress={handleCreateShift}
                   loading={savingShift}
                   style={{ marginTop: 10 }}
@@ -1356,7 +1466,9 @@ export const SiteUnitsScreen: React.FC = () => {
           >
             <View style={styles.modalHeader}>
               <View>
-                <Text style={styles.modalTitle}>Update GPS Coordinates</Text>
+                <Text style={styles.modalTitle}>
+                  {isHindi ? 'GPS निर्देशांक अपडेट करें' : 'Update GPS Coordinates'}
+                </Text>
                 <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748B', marginTop: 2 }}>
                   {selectedUnitForGps?.unit_name} ({selectedUnitForGps?.unit_code})
                 </Text>
@@ -1377,10 +1489,12 @@ export const SiteUnitsScreen: React.FC = () => {
             >
               <View style={{ backgroundColor: '#F0FDFA', padding: 12, borderRadius: 10, marginBottom: 16, borderWidth: 1, borderColor: '#CCFBF1' }}>
                 <Text style={{ fontSize: 11, fontWeight: '700', color: '#0F766E', marginBottom: 2 }}>
-                  Site Geofencing Anchor
+                  {isHindi ? 'साइट जियोफेंसिंग एंकर' : 'Site Geofencing Anchor'}
                 </Text>
                 <Text style={{ fontSize: 10, color: '#334155' }}>
-                  Workers deployed to this unit must be within the specified radius to punch attendance.
+                  {isHindi
+                    ? 'इस यूनिट में तैनात कर्मचारियों को उपस्थिति पंच करने के लिए निर्धारित दायरे के भीतर होना चाहिए।'
+                    : 'Workers deployed to this unit must be within the specified radius to punch attendance.'}
                 </Text>
               </View>
 
@@ -1402,47 +1516,63 @@ export const SiteUnitsScreen: React.FC = () => {
               >
                 <AppIcon name="location" size={16} color="#047857" />
                 <Text style={{ fontSize: 13, fontWeight: '800', color: '#047857' }}>
-                  Open Map & Select Location
+                  {isHindi ? 'मानचित्र खोलें और स्थान चुनें' : 'Open Map & Select Location'}
                 </Text>
               </TouchableOpacity>
 
               <AppTextInput
-                label="Latitude *"
-                placeholder="e.g. 18.5640"
+                label={isHindi ? 'अक्षांश *' : 'Latitude *'}
+                placeholder={isHindi ? 'उदा. 18.5640' : 'e.g. 18.5640'}
                 value={editLat}
                 onChangeText={setEditLat}
                 keyboardType="numeric"
-                helperText="Decimal GPS Latitude coordinate"
+                helperText={isHindi ? 'दशमलव GPS अक्षांश निर्देशांक' : 'Decimal GPS Latitude coordinate'}
               />
 
               <AppTextInput
-                label="Longitude *"
-                placeholder="e.g. 73.9138"
+                label={isHindi ? 'देशांतर *' : 'Longitude *'}
+                placeholder={isHindi ? 'उदा. 73.9138' : 'e.g. 73.9138'}
                 value={editLon}
                 onChangeText={setEditLon}
                 keyboardType="numeric"
-                helperText="Decimal GPS Longitude coordinate"
+                helperText={isHindi ? 'दशमलव GPS देशांतर निर्देशांक' : 'Decimal GPS Longitude coordinate'}
               />
 
               <AppTextInput
-                label="Geofence Radius (Meters) *"
-                placeholder="e.g. 20 / 50 / 100"
+                label={isHindi ? 'जियोफेंस दायरा (मीटर) *' : 'Geofence Radius (Meters) *'}
+                placeholder={isHindi ? 'उदा. 20 / 50 / 100' : 'e.g. 20 / 50 / 100'}
                 value={editRadius}
                 onChangeText={setEditRadius}
                 keyboardType="numeric"
-                helperText="Punch allowance radius in meters around the unit"
+                helperText={isHindi ? 'यूनिट के चारों ओर मीटर में पंच अनुमति दायरा' : 'Punch allowance radius in meters around the unit'}
               />
 
               <AppTextInput
-                label="Reason for Updation *"
-                placeholder="e.g. Updated Site Geofencing Coordinates"
+                label={isHindi ? 'अपडेट करने का कारण *' : 'Reason for Updation *'}
+                placeholder={
+                  isHindi
+                    ? 'उदा. साइट जियोफेंसिंग निर्देशांक अपडेट किए गए'
+                    : 'e.g. Updated Site Geofencing Coordinates'
+                }
                 value={editReason}
                 onChangeText={setEditReason}
-                helperText="Required by backend audit log to save changes"
+                helperText={
+                  isHindi
+                    ? 'बदलाव सहेजने के लिए बैकएंड ऑडिट लॉग द्वारा आवश्यक'
+                    : 'Required by backend audit log to save changes'
+                }
               />
 
               <AppButton
-                title={updatingGps ? 'Saving Changes...' : 'Save GPS Coordinates'}
+                title={
+                  updatingGps
+                    ? isHindi
+                      ? 'बदलाव सहेजे जा रहे हैं...'
+                      : 'Saving Changes...'
+                    : isHindi
+                      ? 'GPS निर्देशांक सहेजें'
+                      : 'Save GPS Coordinates'
+                }
                 onPress={handleSaveGps}
                 loading={updatingGps}
                 style={{ marginTop: 16 }}
@@ -1475,10 +1605,12 @@ export const SiteUnitsScreen: React.FC = () => {
           >
             <View style={{ flex: 1, paddingRight: 12 }}>
               <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A' }}>
-                Select Site Location on Map
+                {isHindi ? 'मानचित्र पर साइट स्थान चुनें' : 'Select Site Location on Map'}
               </Text>
               <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600', marginTop: 2 }}>
-                Tap anywhere or drag pin — Lat & Lon update automatically
+                {isHindi
+                  ? 'कहीं भी टैप करें या पिन खींचें — अक्षांश और देशांतर स्वतः अपडेट होते हैं'
+                  : 'Tap anywhere or drag pin — Lat & Lon update automatically'}
               </Text>
             </View>
             <TouchableOpacity
@@ -1533,14 +1665,14 @@ export const SiteUnitsScreen: React.FC = () => {
               }}
             >
               <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F766E' }}>
-                Lat: {mapTempLat}
+                {isHindi ? 'अक्षांश' : 'Lat'}: {mapTempLat}
               </Text>
               <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F766E' }}>
-                Lon: {mapTempLon}
+                {isHindi ? 'देशांतर' : 'Lon'}: {mapTempLon}
               </Text>
             </View>
             <AppButton
-              title="Confirm Selected Location"
+              title={isHindi ? 'चयनित स्थान की पुष्टि करें' : 'Confirm Selected Location'}
               onPress={confirmMapPicker}
             />
           </View>
@@ -1563,9 +1695,13 @@ export const SiteUnitsScreen: React.FC = () => {
         <View style={[styles.pickerSheetContent, { paddingBottom: bottomInset + 10 }]}>
           <View style={styles.modalHeader}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.modalTitle}>Select Client</Text>
+              <Text style={styles.modalTitle}>
+                {isHindi ? 'क्लाइंट चुनें' : 'Select Client'}
+              </Text>
               <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600', marginTop: 2 }}>
-                {availableClients.length} clients registered
+                {isHindi
+                  ? `${availableClients.length} क्लाइंट पंजीकृत`
+                  : `${availableClients.length} clients registered`}
               </Text>
             </View>
             <TouchableOpacity
@@ -1577,7 +1713,7 @@ export const SiteUnitsScreen: React.FC = () => {
           </View>
 
           <AppTextInput
-            placeholder="Search client name or code..."
+            placeholder={isHindi ? 'क्लाइंट का नाम या कोड खोजें...' : 'Search client name or code...'}
             value={clientSearch}
             onChangeText={setClientSearch}
             iconLeft="search"
@@ -1615,7 +1751,9 @@ export const SiteUnitsScreen: React.FC = () => {
                   >
                     <View style={{ flex: 1 }}>
                       <Text style={styles.pickerItemText}>{item.client_name}</Text>
-                      <Text style={styles.pickerItemSubtext}>Code: {item.client_code}</Text>
+                      <Text style={styles.pickerItemSubtext}>
+                        {isHindi ? 'कोड' : 'Code'}: {item.client_code}
+                      </Text>
                     </View>
                     {isSelected ? <AppIcon name="check" size={16} color="#0F766E" /> : null}
                   </TouchableOpacity>
@@ -1623,7 +1761,9 @@ export const SiteUnitsScreen: React.FC = () => {
               }}
               ListEmptyComponent={
                 <View style={{ padding: 20, alignItems: 'center' }}>
-                  <Text style={{ color: '#64748B', fontSize: 12 }}>No clients found.</Text>
+                  <Text style={{ color: '#64748B', fontSize: 12 }}>
+                    {isHindi ? 'कोई क्लाइंट नहीं मिला।' : 'No clients found.'}
+                  </Text>
                 </View>
               }
             />
@@ -1647,7 +1787,9 @@ export const SiteUnitsScreen: React.FC = () => {
         />
         <View style={[styles.pickerSheetContent, { paddingBottom: bottomInset + 10 }]}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Select Branch State</Text>
+            <Text style={styles.modalTitle}>
+              {isHindi ? 'शाखा राज्य चुनें' : 'Select Branch State'}
+            </Text>
             <TouchableOpacity
               style={styles.modalCloseBtn}
               onPress={() => setStatePickerVisible(false)}
@@ -1657,7 +1799,7 @@ export const SiteUnitsScreen: React.FC = () => {
           </View>
 
           <AppTextInput
-            placeholder="Search state..."
+            placeholder={isHindi ? 'राज्य खोजें...' : 'Search state...'}
             value={stateSearch}
             onChangeText={setStateSearch}
             iconLeft="search"
@@ -1704,7 +1846,9 @@ export const SiteUnitsScreen: React.FC = () => {
               }}
               ListEmptyComponent={
                 <View style={{ padding: 20, alignItems: 'center' }}>
-                  <Text style={{ color: '#64748B', fontSize: 12 }}>No states found.</Text>
+                  <Text style={{ color: '#64748B', fontSize: 12 }}>
+                    {isHindi ? 'कोई राज्य नहीं मिला।' : 'No states found.'}
+                  </Text>
                 </View>
               }
             />
@@ -1728,7 +1872,9 @@ export const SiteUnitsScreen: React.FC = () => {
         />
         <View style={[styles.pickerSheetContent, { paddingBottom: bottomInset + 10 }]}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Select City ({stateName})</Text>
+            <Text style={styles.modalTitle}>
+              {isHindi ? `शहर चुनें (${stateName})` : `Select City (${stateName})`}
+            </Text>
             <TouchableOpacity
               style={styles.modalCloseBtn}
               onPress={() => setCityPickerVisible(false)}
@@ -1738,7 +1884,7 @@ export const SiteUnitsScreen: React.FC = () => {
           </View>
 
           <AppTextInput
-            placeholder="Search city..."
+            placeholder={isHindi ? 'शहर खोजें...' : 'Search city...'}
             value={citySearch}
             onChangeText={setCitySearch}
             iconLeft="search"
@@ -1782,8 +1928,12 @@ export const SiteUnitsScreen: React.FC = () => {
                 <View style={{ padding: 20, alignItems: 'center', gap: 10 }}>
                   <Text style={{ color: '#64748B', fontSize: 12, textAlign: 'center' }}>
                     {citySearch.trim()
-                      ? `No city matched "${citySearch.trim()}".`
-                      : `No cities found for ${stateName}.`}
+                      ? isHindi
+                        ? `"${citySearch.trim()}" से कोई शहर नहीं मिला।`
+                        : `No city matched "${citySearch.trim()}".`
+                      : isHindi
+                        ? `${stateName} के लिए कोई शहर नहीं मिला।`
+                        : `No cities found for ${stateName}.`}
                   </Text>
                   {citySearch.trim() ? (
                     <TouchableOpacity
@@ -1800,7 +1950,7 @@ export const SiteUnitsScreen: React.FC = () => {
                       }}
                     >
                       <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
-                        Use "{citySearch.trim()}"
+                        {isHindi ? `"${citySearch.trim()}" उपयोग करें` : `Use "${citySearch.trim()}"`}
                       </Text>
                     </TouchableOpacity>
                   ) : null}

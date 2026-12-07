@@ -27,12 +27,13 @@ import { API_ENDPOINTS } from '../../../api/config';
 import { colors } from '../../../theme';
 import { styles } from './WorkProofPhotosScreen.styles';
 import { companyWorkImagesReviewCache } from '../superadmin/CompanyWorkImagesReviewScreen';
+import { useTranslation } from '../../../i18n';
 
 // 1. Strict Backend IMAGE_TYPES allowed in apps/employees/working_image.py
 const BACKEND_IMAGE_TYPES = [
-  { id: 'cleaning_images', label: 'Daily Cleaning', value: 'Cleaning Images' },
-  { id: 'deep_cleaning_images', label: 'Deep Cleaning', value: 'Deep Cleaning Images' },
-  { id: 'pest_control_images', label: 'Pest Control', value: 'Pest Control Images' },
+  { id: 'cleaning_images', label: 'Daily Cleaning', labelHi: 'दैनिक सफाई', value: 'Cleaning Images' },
+  { id: 'deep_cleaning_images', label: 'Deep Cleaning', labelHi: 'डीप क्लीनिंग', value: 'Deep Cleaning Images' },
+  { id: 'pest_control_images', label: 'Pest Control', labelHi: 'कीट नियंत्रण', value: 'Pest Control Images' },
 ];
 
 // In-memory mapping of uploaded ID to chosen category name
@@ -46,6 +47,15 @@ const STANDARD_CATEGORIES = [
   'Corridor',
   'Custom Area',
 ];
+const CATEGORY_LABELS_HI: Record<string, string> = {
+  Washroom: 'वॉशरूम',
+  Reception: 'रिसेप्शन',
+  Pantry: 'पैंट्री',
+  'Common Area 1': 'कॉमन एरिया 1',
+  'Common Area 2': 'कॉमन एरिया 2',
+  Corridor: 'कॉरिडोर',
+  'Custom Area': 'कस्टम क्षेत्र',
+};
 
 interface UploadedImageItem {
   id: number;
@@ -104,6 +114,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
   const { goBack } = useNavigation();
   const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
+  const { isHindi } = useTranslation();
   const brandColor = currentCompany?.brandColor || colors.primary;
 
   const unitCode =
@@ -130,6 +141,12 @@ export const WorkProofPhotosScreen: React.FC = () => {
   const [uploadedHistory, setUploadedHistory] = useState<UploadedImageItem[]>([]);
 
   const activeCategoryName = selectedCategory === 'Custom Area' ? customCategory.trim() : selectedCategory;
+  const displayCategoryName =
+    selectedCategory === 'Custom Area'
+      ? customCategory.trim()
+      : isHindi
+      ? CATEGORY_LABELS_HI[selectedCategory] || selectedCategory
+      : selectedCategory;
 
   // 1. Fetch real working images already uploaded from SQL table pay_android_working_image
   // STRICT SHIFT RESET: Only fetch and show images uploaded during the ACTIVE SHIFT (Today / Current Shift cycle)
@@ -223,21 +240,21 @@ export const WorkProofPhotosScreen: React.FC = () => {
         const errMsg = res.status === 'fulfilled' ? res.value.error : 'Network error';
         showToast({
           type: 'error',
-          title: 'Sync Error',
-          message: errMsg || 'Unable to fetch recent work proof photos from server.',
+          title: isHindi ? 'सिंक त्रुटि' : 'Sync Error',
+          message: errMsg || (isHindi ? 'सर्वर से हालिया कार्य प्रमाण फोटो प्राप्त करने में असमर्थ।' : 'Unable to fetch recent work proof photos from server.'),
         });
       }
     } catch {
       showToast({
         type: 'error',
-        title: 'Network Error',
-        message: 'Could not connect to work proof service.',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message: isHindi ? 'कार्य प्रमाण सेवा से कनेक्ट नहीं हो सका।' : 'Could not connect to work proof service.',
       });
     } finally {
       setLoadingHistory(false);
       setRefreshing(false);
     }
-  }, [unitCode]);
+  }, [unitCode, isHindi]);
 
   useEffect(() => {
     fetchUploadedHistory();
@@ -267,15 +284,15 @@ export const WorkProofPhotosScreen: React.FC = () => {
         setCapturedPhoto(asset);
         showToast({
           type: 'success',
-          title: 'Photo Captured',
-          message: 'Work proof photo captured with GPS timestamp.',
+          title: isHindi ? 'फोटो कैप्चर की गई' : 'Photo Captured',
+          message: isHindi ? 'GPS टाइमस्टैम्प के साथ कार्य प्रमाण फोटो कैप्चर की गई।' : 'Work proof photo captured with GPS timestamp.',
         });
       }
     } catch (err: any) {
       showToast({
         type: 'error',
-        title: 'Camera Error',
-        message: err?.message || 'Unable to open camera.',
+        title: isHindi ? 'कैमरा त्रुटि' : 'Camera Error',
+        message: err?.message || (isHindi ? 'कैमरा खोलने में असमर्थ।' : 'Unable to open camera.'),
       });
     }
   };
@@ -285,8 +302,8 @@ export const WorkProofPhotosScreen: React.FC = () => {
     if (!activeCategoryName) {
       showToast({
         type: 'error',
-        title: 'Area Name Required',
-        message: 'Please select or type an area/zone name.',
+        title: isHindi ? 'क्षेत्र का नाम आवश्यक' : 'Area Name Required',
+        message: isHindi ? 'कृपया क्षेत्र/ज़ोन का नाम चुनें या टाइप करें।' : 'Please select or type an area/zone name.',
       });
       return;
     }
@@ -294,8 +311,8 @@ export const WorkProofPhotosScreen: React.FC = () => {
     if (!capturedPhoto) {
       showToast({
         type: 'error',
-        title: 'No Photo Captured',
-        message: 'Please take a live work proof photo before submitting.',
+        title: isHindi ? 'कोई फोटो नहीं ली गई' : 'No Photo Captured',
+        message: isHindi ? 'कृपया सबमिट करने से पहले लाइव कार्य प्रमाण फोटो लें।' : 'Please take a live work proof photo before submitting.',
       });
       return;
     }
@@ -303,8 +320,8 @@ export const WorkProofPhotosScreen: React.FC = () => {
     if (!unitCode) {
       showToast({
         type: 'error',
-        title: 'Unit Missing',
-        message: 'No assigned unit found in your profile to tag photos.',
+        title: isHindi ? 'यूनिट अनुपस्थित' : 'Unit Missing',
+        message: isHindi ? 'फोटो टैग करने के लिए आपकी प्रोफ़ाइल में कोई आवंटित यूनिट नहीं मिली।' : 'No assigned unit found in your profile to tag photos.',
       });
       return;
     }
@@ -363,8 +380,10 @@ export const WorkProofPhotosScreen: React.FC = () => {
 
         showToast({
           type: 'success',
-          title: 'Work Proof Saved',
-          message: `Photo uploaded successfully for ${activeCategoryName}.`,
+          title: isHindi ? 'कार्य प्रमाण सहेजा गया' : 'Work Proof Saved',
+          message: isHindi
+            ? `${displayCategoryName} के लिए फोटो सफलतापूर्वक अपलोड की गई।`
+            : `Photo uploaded successfully for ${activeCategoryName}.`,
         });
         setCapturedPhoto(null);
         fetchUploadedHistory();
@@ -372,15 +391,15 @@ export const WorkProofPhotosScreen: React.FC = () => {
       } else {
         showToast({
           type: 'error',
-          title: 'Upload Failed',
-          message: res.error || 'Could not upload work proof photo.',
+          title: isHindi ? 'अपलोड विफल' : 'Upload Failed',
+          message: res.error || (isHindi ? 'कार्य प्रमाण फोटो अपलोड नहीं किया जा सका।' : 'Could not upload work proof photo.'),
         });
       }
     } catch (uploadErr: any) {
       showToast({
         type: 'error',
-        title: 'Network Error',
-        message: uploadErr?.message || 'Server upload connection failed.',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message: uploadErr?.message || (isHindi ? 'सर्वर अपलोड कनेक्शन विफल।' : 'Server upload connection failed.'),
       });
     } finally {
       setSubmitting(false);
@@ -399,7 +418,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
       header={
         <View style={{ backgroundColor: '#FFFFFF' }}>
           <AppHeader
-            title="Housekeeping Work Proof"
+            title={isHindi ? 'हाउसकीपिंग कार्य प्रमाण' : 'Housekeeping Work Proof'}
             onBack={goBack}
           />
           {/* Two-Tab Segment Bar */}
@@ -415,7 +434,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
                 color={activeTab === 'submit' ? '#0D9488' : '#64748B'}
               />
               <Text style={[styles.tabText, activeTab === 'submit' && styles.tabTextActive]}>
-                Submit Proof
+                {isHindi ? 'प्रमाण सबमिट करें' : 'Submit Proof'}
               </Text>
             </TouchableOpacity>
 
@@ -430,7 +449,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
                 color={activeTab === 'recent' ? '#0D9488' : '#64748B'}
               />
               <Text style={[styles.tabText, activeTab === 'recent' && styles.tabTextActive]} numberOfLines={1}>
-                Recent Uploads
+                {isHindi ? 'हाल के अपलोड' : 'Recent Uploads'}
               </Text>
               <View style={[styles.tabBadge, activeTab === 'recent' && styles.tabBadgeActive]}>
                 <Text style={[styles.tabBadgeText, activeTab === 'recent' && styles.tabBadgeTextActive]}>
@@ -448,7 +467,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
       {activeTab === 'submit' && (
         <View style={styles.formCard}>
           {/* 1. SELECT TYPE */}
-          <Text style={styles.sectionTitle}>1. Select Service Type</Text>
+          <Text style={styles.sectionTitle}>{isHindi ? '1. सेवा प्रकार चुनें' : '1. Select Service Type'}</Text>
           <View style={styles.typeSelectorRow}>
             {BACKEND_IMAGE_TYPES.map((t) => {
               const active = t.id === selectedType.id;
@@ -463,7 +482,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
                   activeOpacity={0.75}
                 >
                   <Text style={[styles.typeChipText, active && { color: '#FFFFFF' }]}>
-                    {t.label}
+                    {isHindi ? t.labelHi : t.label}
                   </Text>
                 </TouchableOpacity>
               );
@@ -471,7 +490,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
           </View>
 
           {/* 2. SELECT ZONE / CATEGORY */}
-          <Text style={styles.sectionTitle}>2. Select Area / Zone</Text>
+          <Text style={styles.sectionTitle}>{isHindi ? '2. क्षेत्र / ज़ोन चुनें' : '2. Select Area / Zone'}</Text>
           <View style={styles.categoryWrap}>
             {STANDARD_CATEGORIES.map((cat) => {
               const active = cat === selectedCategory;
@@ -486,7 +505,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
                   activeOpacity={0.75}
                 >
                   <Text style={[styles.categoryChipText, active && { color: '#FFFFFF', fontWeight: '700' }]}>
-                    {cat}
+                    {isHindi ? CATEGORY_LABELS_HI[cat] || cat : cat}
                   </Text>
                 </TouchableOpacity>
               );
@@ -496,8 +515,8 @@ export const WorkProofPhotosScreen: React.FC = () => {
           {/* Optional Custom Input if 'Custom Area' chosen */}
           {selectedCategory === 'Custom Area' && (
             <AppTextInput
-              label="Type Custom Area / Room Name"
-              placeholder="e.g. Floor 2 Conference Room, Staircase B"
+              label={isHindi ? 'कस्टम क्षेत्र / कमरे का नाम लिखें' : 'Type Custom Area / Room Name'}
+              placeholder={isHindi ? 'जैसे दूसरी मंजिल कॉन्फ्रेंस रूम, सीढ़ी B' : 'e.g. Floor 2 Conference Room, Staircase B'}
               value={customCategory}
               onChangeText={setCustomCategory}
               autoCapitalize="words"
@@ -505,7 +524,9 @@ export const WorkProofPhotosScreen: React.FC = () => {
           )}
 
           {/* 3. CAPTURE WORK PROOF PHOTO */}
-          <Text style={[styles.sectionTitle, { marginTop: 12 }]}>3. Capture Live Work Proof</Text>
+          <Text style={[styles.sectionTitle, { marginTop: 12 }]}>
+            {isHindi ? '3. लाइव कार्य प्रमाण कैप्चर करें' : '3. Capture Live Work Proof'}
+          </Text>
           <TouchableOpacity
             style={[styles.photoCaptureCard, capturedPhoto && styles.photoCaptureCardFilled]}
             onPress={handleCapture}
@@ -516,7 +537,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
                 <Image source={{ uri: capturedPhoto.uri }} style={styles.photoPreview} />
                 <View style={styles.retakePill}>
                   <AppIcon name="camera" size={12} color="#FFFFFF" />
-                  <Text style={styles.retakeText}>Retake Photo</Text>
+                  <Text style={styles.retakeText}>{isHindi ? 'फोटो दोबारा लें' : 'Retake Photo'}</Text>
                 </View>
                 <View style={styles.photoWatermark}>
                   <Text style={styles.photoWatermarkText}>📍 {unitCode} • {currentTimeText}</Text>
@@ -527,8 +548,12 @@ export const WorkProofPhotosScreen: React.FC = () => {
                 <View style={styles.cameraIconCircle}>
                   <AppIcon name="camera" size={28} color="#0D9488" />
                 </View>
-                <Text style={styles.placeholderText}>Tap to Capture Work Photo</Text>
-                <Text style={styles.placeholderSubtext}>High quality photo with GPS & timestamp</Text>
+                <Text style={styles.placeholderText}>
+                  {isHindi ? 'कार्य फोटो लेने के लिए टैप करें' : 'Tap to Capture Work Photo'}
+                </Text>
+                <Text style={styles.placeholderSubtext}>
+                  {isHindi ? 'GPS और टाइमस्टैम्प के साथ उच्च गुणवत्ता फोटो' : 'High quality photo with GPS & timestamp'}
+                </Text>
               </>
             )}
           </TouchableOpacity>
@@ -536,7 +561,13 @@ export const WorkProofPhotosScreen: React.FC = () => {
           {/* Submit Button */}
           <View style={{ marginTop: 20 }}>
             <AppButton
-              title={submitting ? 'Uploading to SQL...' : `Submit Proof for ${activeCategoryName || 'Zone'}`}
+              title={
+                submitting
+                  ? (isHindi ? 'SQL में अपलोड हो रहा है...' : 'Uploading to SQL...')
+                  : (isHindi
+                      ? `${displayCategoryName || 'ज़ोन'} के लिए प्रमाण सबमिट करें`
+                      : `Submit Proof for ${activeCategoryName || 'Zone'}`)
+              }
               variant="primary"
               customColor={brandColor}
               loading={submitting}
@@ -555,10 +586,14 @@ export const WorkProofPhotosScreen: React.FC = () => {
               <View style={styles.historyIconBadge}>
                 <AppIcon name="check" size={15} color="#0D9488" />
               </View>
-              <Text style={styles.historyTitle} numberOfLines={1}>Recent Uploads</Text>
+              <Text style={styles.historyTitle} numberOfLines={1}>
+                {isHindi ? 'हाल के अपलोड' : 'Recent Uploads'}
+              </Text>
             </View>
             <View style={styles.historyCountBadge}>
-              <Text style={styles.historyCountText}>{uploadedHistory.length} Done</Text>
+              <Text style={styles.historyCountText}>
+                {isHindi ? `${uploadedHistory.length} पूर्ण` : `${uploadedHistory.length} Done`}
+              </Text>
             </View>
           </View>
 
@@ -567,8 +602,12 @@ export const WorkProofPhotosScreen: React.FC = () => {
           ) : uploadedHistory.length === 0 ? (
             <View style={styles.emptyHistoryContainer}>
               <AppIcon name="camera" size={32} color="#CBD5E1" />
-              <Text style={styles.emptyHistoryText}>No work proof photos uploaded yet</Text>
-              <Text style={styles.emptyHistorySubtext}>Completed zone cleaning photos will appear here</Text>
+              <Text style={styles.emptyHistoryText}>
+                {isHindi ? 'अभी तक कोई कार्य प्रमाण फोटो अपलोड नहीं हुआ है' : 'No work proof photos uploaded yet'}
+              </Text>
+              <Text style={styles.emptyHistorySubtext}>
+                {isHindi ? 'पूर्ण किए गए ज़ोन की सफाई के फोटो यहाँ दिखाई देंगे' : 'Completed zone cleaning photos will appear here'}
+              </Text>
             </View>
           ) : (
             uploadedHistory.map((item, idx) => (
@@ -582,7 +621,9 @@ export const WorkProofPhotosScreen: React.FC = () => {
                         <AppIcon name="location" size={11} color="#0D9488" />
                       </View>
                       <Text style={styles.historyCategory}>
-                        {item.category_name || 'Cleaning Zone'}
+                        {item.category_name
+                          ? (isHindi ? CATEGORY_LABELS_HI[item.category_name] || item.category_name : item.category_name)
+                          : (isHindi ? 'सफाई ज़ोन' : 'Cleaning Zone')}
                       </Text>
                     </View>
 
@@ -594,7 +635,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
                         </Text>
                       </View>
                       <Text style={styles.historyEmpNameText} numberOfLines={1}>
-                        {item.emp_name || 'Staff Member'} {item.emp_code ? `(${item.emp_code})` : ''}
+                        {item.emp_name || (isHindi ? 'कर्मचारी' : 'Staff Member')} {item.emp_code ? `(${item.emp_code})` : ''}
                       </Text>
                     </View>
 
@@ -610,7 +651,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
                       <View style={styles.taskTypeTag}>
                         <AppIcon name="cleaning" size={10} color="#0D9488" />
                         <Text style={styles.taskTypeTagText}>
-                          {item.image_type || 'Daily Cleaning'}
+                          {item.image_type || (isHindi ? 'दैनिक सफाई' : 'Daily Cleaning')}
                         </Text>
                       </View>
                     </View>
@@ -620,7 +661,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
                 <View style={styles.historyItemRight}>
                   <View style={styles.historyDoneBadge}>
                     <AppIcon name="check" size={10} color="#16A34A" />
-                    <Text style={styles.historyDoneText}>Work Done</Text>
+                    <Text style={styles.historyDoneText}>{isHindi ? 'कार्य पूर्ण' : 'Work Done'}</Text>
                   </View>
                   <Text style={styles.historyTime}>#{item.id}</Text>
                 </View>

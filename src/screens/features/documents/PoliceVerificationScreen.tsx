@@ -17,8 +17,10 @@ import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
 import { staffApi } from '../../../api';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { useTranslation } from '../../../i18n';
 
 export const PoliceVerificationScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const [tokenNumber, setTokenNumber] = useState('');
   const [validUntil, setValidUntil] = useState('');
   const [docPhoto, setDocPhoto] = useState<{ uri: string; name: string; type: string } | null>(null);
@@ -67,8 +69,8 @@ export const PoliceVerificationScreen: React.FC = () => {
             });
             showToast({
               type: 'success',
-              title: 'Photo Captured',
-              message: 'Clearance certificate attached.',
+              title: isHindi ? 'फोटो कैप्चर हुई' : 'Photo Captured',
+              message: isHindi ? 'क्लीयरेंस प्रमाणपत्र संलग्न हो गया।' : 'Clearance certificate attached.',
             });
           }
         }
@@ -91,8 +93,8 @@ export const PoliceVerificationScreen: React.FC = () => {
           });
           showToast({
             type: 'success',
-            title: 'Photo Selected',
-            message: 'Clearance certificate attached.',
+            title: isHindi ? 'फोटो चुनी गई' : 'Photo Selected',
+            message: isHindi ? 'क्लीयरेंस प्रमाणपत्र संलग्न हो गया।' : 'Clearance certificate attached.',
           });
         }
       });
@@ -103,8 +105,8 @@ export const PoliceVerificationScreen: React.FC = () => {
     if (!tokenNumber.trim()) {
       showToast({
         type: 'warning',
-        title: 'Missing Details',
-        message: 'Please enter the police certificate or token number.',
+        title: isHindi ? 'विवरण अधूरा है' : 'Missing Details',
+        message: isHindi ? 'कृपया पुलिस प्रमाणपत्र या टोकन नंबर दर्ज करें।' : 'Please enter the police certificate or token number.',
       });
       return;
     }
@@ -112,8 +114,10 @@ export const PoliceVerificationScreen: React.FC = () => {
     if (!docPhoto) {
       showToast({
         type: 'warning',
-        title: 'Document Required',
-        message: 'Please photograph or select the police verification certificate.',
+        title: isHindi ? 'दस्तावेज़ आवश्यक' : 'Document Required',
+        message: isHindi
+          ? 'कृपया पुलिस सत्यापन प्रमाणपत्र की फोटो लें या चुनें।'
+          : 'Please photograph or select the police verification certificate.',
       });
       return;
     }
@@ -140,22 +144,24 @@ export const PoliceVerificationScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: 'Document Submitted',
-          message: 'Police clearance certificate submitted for verification.',
+          title: isHindi ? 'दस्तावेज़ सबमिट किया गया' : 'Document Submitted',
+          message: isHindi
+            ? 'पुलिस क्लीयरेंस प्रमाणपत्र सत्यापन के लिए सबमिट कर दिया गया है।'
+            : 'Police clearance certificate submitted for verification.',
         });
         goBack();
       } else {
         showToast({
           type: 'error',
-          title: 'Upload Failed',
-          message: res.error || 'Failed to submit certificate. Please try again.',
+          title: isHindi ? 'अपलोड विफल' : 'Upload Failed',
+          message: res.error || (isHindi ? 'प्रमाणपत्र सबमिट करने में विफल। कृपया पुनः प्रयास करें।' : 'Failed to submit certificate. Please try again.'),
         });
       }
     } catch (e: any) {
       showToast({
         type: 'error',
-        title: 'Upload Error',
-        message: e?.message || 'Network error while uploading.',
+        title: isHindi ? 'अपलोड त्रुटि' : 'Upload Error',
+        message: e?.message || (isHindi ? 'अपलोड करते समय नेटवर्क त्रुटि।' : 'Network error while uploading.'),
       });
     } finally {
       setIsSubmitting(false);
@@ -174,43 +180,43 @@ export const PoliceVerificationScreen: React.FC = () => {
 
   const statusLabel = currentRecord
     ? currentRecord.reject === 2
-      ? 'Verified Active'
+      ? (isHindi ? 'सत्यापित सक्रिय' : 'Verified Active')
       : currentRecord.reject === 1
-      ? 'Rejected'
-      : 'Under Review'
-    : 'Not Uploaded';
+      ? (isHindi ? 'अस्वीकृत' : 'Rejected')
+      : (isHindi ? 'समीक्षाधीन' : 'Under Review')
+    : (isHindi ? 'अपलोड नहीं हुआ' : 'Not Uploaded');
 
   return (
     <AppScreenContainer scrollable contentContainerStyle={styles.container}>
       <AppHeader
-        title="Police Clearance Verification"
+        title={isHindi ? 'पुलिस क्लीयरेंस सत्यापन' : 'Police Clearance Verification'}
         onBack={goBack}
       />
 
       <View style={styles.card}>
         <View style={styles.statusHeader}>
-          <Text style={styles.statusTitle}>Current Status</Text>
+          <Text style={styles.statusTitle}>{isHindi ? 'वर्तमान स्थिति' : 'Current Status'}</Text>
           <StatusBadge status={statusVal} label={statusLabel} />
         </View>
 
         {currentRecord?.comments ? (
           <View style={{ marginBottom: 12, padding: 8, backgroundColor: colors.surfaceVariant, borderRadius: 8 }}>
             <Text style={{ fontSize: 12, color: colors.textSecondary }}>
-              Note: {currentRecord.comments}
+              {isHindi ? `नोट: ${currentRecord.comments}` : `Note: ${currentRecord.comments}`}
             </Text>
           </View>
         ) : null}
 
         <AppTextInput
-          label="Police Certificate / Token Number"
-          placeholder="e.g. POL-MH-2026-88412"
+          label={isHindi ? 'पुलिस प्रमाणपत्र / टोकन नंबर' : 'Police Certificate / Token Number'}
+          placeholder={isHindi ? 'जैसे POL-MH-2026-88412' : 'e.g. POL-MH-2026-88412'}
           value={tokenNumber}
           onChangeText={setTokenNumber}
           iconLeft="shield"
         />
 
         <AppTextInput
-          label="Valid Until Expiry Date (Optional)"
+          label={isHindi ? 'समाप्ति तिथि तक मान्य (वैकल्पिक)' : 'Valid Until Expiry Date (Optional)'}
           placeholder="DD/MM/YYYY"
           value={validUntil}
           onChangeText={setValidUntil}
@@ -218,7 +224,7 @@ export const PoliceVerificationScreen: React.FC = () => {
         />
 
         <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginTop: 8 }}>
-          Clearance Certificate Photo
+          {isHindi ? 'क्लीयरेंस प्रमाणपत्र फोटो' : 'Clearance Certificate Photo'}
         </Text>
 
         {docPhoto ? (
@@ -231,7 +237,7 @@ export const PoliceVerificationScreen: React.FC = () => {
                 activeOpacity={0.8}
               >
                 <AppIcon name="camera" size={14} color="#FFFFFF" />
-                <Text style={styles.changeImageText}>Change</Text>
+                <Text style={styles.changeImageText}>{isHindi ? 'बदलें' : 'Change'}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => setDocPhoto(null)}
@@ -249,12 +255,18 @@ export const PoliceVerificationScreen: React.FC = () => {
             activeOpacity={0.7}
           >
             <AppIcon name="camera" size={32} color={brandColor} />
-            <Text style={styles.uploadText}>Photograph police clearance certificate</Text>
+            <Text style={styles.uploadText}>
+              {isHindi ? 'पुलिस क्लीयरेंस प्रमाणपत्र की फोटो लें' : 'Photograph police clearance certificate'}
+            </Text>
           </TouchableOpacity>
         )}
 
         <AppButton
-          title={isSubmitting ? 'Submitting...' : 'Submit Clearance Certificate'}
+          title={
+            isSubmitting
+              ? (isHindi ? 'सबमिट हो रहा है...' : 'Submitting...')
+              : (isHindi ? 'क्लीयरेंस प्रमाणपत्र सबमिट करें' : 'Submit Clearance Certificate')
+          }
           onPress={handleSubmit}
           iconLeft={isSubmitting ? undefined : 'check'}
           disabled={isSubmitting}
@@ -266,23 +278,27 @@ export const PoliceVerificationScreen: React.FC = () => {
       {/* Camera / Gallery Selection Modal */}
       <CustomAlertModal
         visible={isPhotoPickerOpen}
-        title="Upload Certificate Photo"
-        message="Choose how you would like to photograph or attach your police certificate."
+        title={isHindi ? 'प्रमाणपत्र फोटो अपलोड करें' : 'Upload Certificate Photo'}
+        message={
+          isHindi
+            ? 'चुनें कि आप अपने पुलिस प्रमाणपत्र की फोटो कैसे लेना या संलग्न करना चाहते हैं।'
+            : 'Choose how you would like to photograph or attach your police certificate.'
+        }
         type="choose"
         onClose={() => setIsPhotoPickerOpen(false)}
         buttons={[
           {
-            text: 'Camera',
+            text: isHindi ? 'कैमरा' : 'Camera',
             icon: 'camera',
             onPress: openCameraPicker,
           },
           {
-            text: 'Gallery',
+            text: isHindi ? 'गैलरी' : 'Gallery',
             icon: 'document',
             onPress: openGalleryPicker,
           },
           {
-            text: 'Cancel',
+            text: isHindi ? 'रद्द करें' : 'Cancel',
             style: 'cancel',
             onPress: () => setIsPhotoPickerOpen(false),
           },

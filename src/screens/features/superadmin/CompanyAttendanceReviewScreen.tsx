@@ -27,6 +27,7 @@ import { apiClient } from '../../../api/client';
 import { apiConfig } from '../../../api/config';
 import { saveAttendanceExcel, saveMonthlyCalendarExcel, ExcelAttendanceRow } from '../../../utils/excelExport';
 import { colors } from '../../../theme';
+import { useTranslation } from '../../../i18n';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -94,6 +95,7 @@ const formatPunchTime = (raw?: string): { formatted: string; isPending: boolean 
 
 export const CompanyAttendanceReviewScreen: React.FC = () => {
   const { goBack } = useNavigation();
+  const { isHindi } = useTranslation();
   const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
   const brandColor = currentCompany?.brandColor || colors.primary;
@@ -140,7 +142,10 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
 
   // Month navigation
   const monthDate = useMemo(() => new Date(selectedYear, selectedMonth, 1), [selectedYear, selectedMonth]);
-  const monthName = useMemo(() => monthDate.toLocaleString('default', { month: 'long', year: 'numeric' }), [monthDate]);
+  const monthName = useMemo(
+    () => monthDate.toLocaleString(isHindi ? 'hi-IN' : 'default', { month: 'long', year: 'numeric' }),
+    [monthDate, isHindi]
+  );
   const daysInMonth = useMemo(() => new Date(selectedYear, selectedMonth + 1, 0).getDate(), [selectedYear, selectedMonth]);
   const firstDayOfWeek = useMemo(() => new Date(selectedYear, selectedMonth, 1).getDay(), [selectedYear, selectedMonth]);
 
@@ -218,13 +223,13 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
       }
     } catch (err: any) {
       console.warn('[CompanyAttendanceReview] Error fetching attendance:', err);
-      setErrorMsg(err?.message || 'Could not load company attendance logs.');
+      setErrorMsg(err?.message || (isHindi ? 'कंपनी उपस्थिति लॉग लोड नहीं हो सके।' : 'Could not load company attendance logs.'));
       setRecords([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [selectedDay, selectedMonth, selectedYear]);
+  }, [selectedDay, selectedMonth, selectedYear, isHindi]);
 
   useEffect(() => {
     fetchDayAttendance();
@@ -301,7 +306,11 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
     if (exportingType) return;
     const list = filteredRecords.length > 0 ? filteredRecords : records;
     if (list.length === 0) {
-      showToast({ type: 'info', title: 'No Data', message: 'No punch records to export for this date.' });
+      showToast({
+        type: 'info',
+        title: isHindi ? 'कोई डेटा नहीं' : 'No Data',
+        message: isHindi ? 'इस दिनांक के लिए निर्यात करने हेतु कोई पंच रिकॉर्ड नहीं है।' : 'No punch records to export for this date.',
+      });
       return;
     }
     setExportingType('daily');
@@ -312,9 +321,17 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
       const fileName = `Attendance_Daily_${dStr}-${mStr}-${yStr}.xlsx`;
       const rows = mapRecordsToExcelRows(list, `${dStr}/${mStr}/${yStr}`);
       const savedPath = await saveAttendanceExcel(fileName, rows, `Daily ${dStr}-${mStr}-${yStr}`);
-      showToast({ type: 'success', title: 'Excel Downloaded', message: `Saved to ${savedPath}` });
+      showToast({
+        type: 'success',
+        title: isHindi ? 'एक्सेल डाउनलोड हुआ' : 'Excel Downloaded',
+        message: isHindi ? `${savedPath} पर सहेजा गया` : `Saved to ${savedPath}`,
+      });
     } catch (e: any) {
-      showToast({ type: 'error', title: 'Export Failed', message: e?.message || 'Could not export Excel.' });
+      showToast({
+        type: 'error',
+        title: isHindi ? 'निर्यात विफल' : 'Export Failed',
+        message: e?.message || (isHindi ? 'एक्सेल निर्यात नहीं हो सका।' : 'Could not export Excel.'),
+      });
     } finally {
       setExportingType(null);
     }
@@ -374,13 +391,13 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
 
   const selectedDateLabel = useMemo(() => {
     const d = new Date(selectedYear, selectedMonth, selectedDay);
-    return d.toLocaleDateString('en-IN', {
+    return d.toLocaleDateString(isHindi ? 'hi-IN' : 'en-IN', {
       weekday: 'long',
       day: 'numeric',
       month: 'short',
       year: 'numeric',
     });
-  }, [selectedYear, selectedMonth, selectedDay]);
+  }, [selectedYear, selectedMonth, selectedDay, isHindi]);
 
   const isTodaySelected =
     now.getFullYear() === selectedYear &&
@@ -393,8 +410,8 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
       header={
         <View style={uiStyles.headerWrapper}>
           <AppHeader
-            title="Company Attendance Review"
-            subtitle={`${currentCompany?.name || 'All Branches'} • Punch In & Out Photos`}
+            title={isHindi ? 'कंपनी उपस्थिति समीक्षा' : 'Company Attendance Review'}
+            subtitle={`${currentCompany?.name || (isHindi ? 'सभी शाखाएँ' : 'All Branches')} • ${isHindi ? 'पंच इन और आउट फोटो' : 'Punch In & Out Photos'}`}
             onBack={goBack}
           />
         </View>
@@ -415,7 +432,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
 
           <View style={uiStyles.monthTitleContainer}>
             <Text style={uiStyles.monthTitleText}>{monthName}</Text>
-            <Text style={uiStyles.monthSubText}>Tap any date below to inspect punches</Text>
+            <Text style={uiStyles.monthSubText}>{isHindi ? 'पंच देखने के लिए नीचे किसी भी दिनांक पर टैप करें' : 'Tap any date below to inspect punches'}</Text>
           </View>
 
           <TouchableOpacity
@@ -435,13 +452,13 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
             activeOpacity={0.8}
           >
             <AppIcon name="calendar" size={13} color={brandColor} />
-            <Text style={[uiStyles.todayBtnText, { color: brandColor }]}>Jump to Today</Text>
+            <Text style={[uiStyles.todayBtnText, { color: brandColor }]}>{isHindi ? 'आज पर जाएँ' : 'Jump to Today'}</Text>
           </TouchableOpacity>
         )}
 
         {/* Calendar Day of Week Header */}
         <View style={uiStyles.weekDaysRow}>
-          {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((w, idx) => (
+          {(isHindi ? ['रवि', 'सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि'] : ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']).map((w, idx) => (
             <View key={idx} style={uiStyles.weekDayCol}>
               <Text style={[uiStyles.weekDayText, idx === 0 && { color: '#EF4444' }]}>{w}</Text>
             </View>
@@ -500,7 +517,9 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
           <View>
             <Text style={uiStyles.summaryDateTitle}>{selectedDateLabel}</Text>
             <Text style={uiStyles.summarySubText}>
-              {loading ? 'Fetching punches...' : `${records.length} Employees Logged Attendance`}
+              {loading
+                ? (isHindi ? 'पंच प्राप्त किए जा रहे हैं...' : 'Fetching punches...')
+                : (isHindi ? `${records.length} कर्मचारियों ने उपस्थिति दर्ज की` : `${records.length} Employees Logged Attendance`)}
             </Text>
           </View>
         </View>
@@ -512,7 +531,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
               { color: records.length > 0 ? '#16A34A' : '#64748B' },
             ]}
           >
-            {records.length} Present
+            {records.length} {isHindi ? 'उपस्थित' : 'Present'}
           </Text>
         </View>
       </View>
@@ -540,7 +559,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
             <AppIcon name="download" size={16} color="#FFFFFF" />
           )}
           <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>
-            Daily Excel
+            {isHindi ? 'दैनिक एक्सेल' : 'Daily Excel'}
           </Text>
         </TouchableOpacity>
 
@@ -579,7 +598,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
             </View>
             <TextInput
               style={uiStyles.searchInput}
-              placeholder="Search employee by name, code (H00001) or unit..."
+              placeholder={isHindi ? 'कर्मचारी के नाम, कोड (H00001) या यूनिट से खोजें...' : 'Search employee by name, code (H00001) or unit...'}
               placeholderTextColor="#94A3B8"
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -598,7 +617,9 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
           </View>
           {searchQuery.trim().length > 0 && (
             <Text style={uiStyles.searchCountText}>
-              Showing {filteredRecords.length} of {records.length} staff
+              {isHindi
+                ? `${records.length} में से ${filteredRecords.length} कर्मचारी दिखाए जा रहे हैं`
+                : `Showing ${filteredRecords.length} of ${records.length} staff`}
             </Text>
           )}
         </>
@@ -608,30 +629,36 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
       {loading && !refreshing ? (
         <View style={uiStyles.loadingBox}>
           <ActivityIndicator size="large" color={brandColor} />
-          <Text style={uiStyles.loadingText}>Fetching punch in/out photos from cloud database...</Text>
+          <Text style={uiStyles.loadingText}>
+            {isHindi ? 'क्लाउड डेटाबेस से पंच इन/आउट फोटो प्राप्त किए जा रहे हैं...' : 'Fetching punch in/out photos from cloud database...'}
+          </Text>
         </View>
       ) : records.length === 0 ? (
         <AppCard style={uiStyles.emptyCard}>
           <AppIcon name="camera" size={38} color="#CBD5E1" />
-          <Text style={uiStyles.emptyTitle}>No Punches on this Date</Text>
+          <Text style={uiStyles.emptyTitle}>{isHindi ? 'इस दिनांक को कोई पंच नहीं' : 'No Punches on this Date'}</Text>
           <Text style={uiStyles.emptySubtext}>
-            No employee punch logs or selfie proofs were recorded for {selectedDateLabel}.
+            {isHindi
+              ? `${selectedDateLabel} के लिए कोई कर्मचारी पंच लॉग या सेल्फी प्रमाण दर्ज नहीं किए गए।`
+              : `No employee punch logs or selfie proofs were recorded for ${selectedDateLabel}.`}
           </Text>
-          {errorMsg ? <Text style={uiStyles.errorHintText}>Note: {errorMsg}</Text> : null}
+          {errorMsg ? <Text style={uiStyles.errorHintText}>{isHindi ? `नोट: ${errorMsg}` : `Note: ${errorMsg}`}</Text> : null}
         </AppCard>
       ) : filteredRecords.length === 0 ? (
         <AppCard style={uiStyles.emptyCard}>
           <AppIcon name="search" size={36} color="#CBD5E1" />
-          <Text style={uiStyles.emptyTitle}>No Matching Employee</Text>
+          <Text style={uiStyles.emptyTitle}>{isHindi ? 'कोई मेल खाने वाला कर्मचारी नहीं' : 'No Matching Employee'}</Text>
           <Text style={uiStyles.emptySubtext}>
-            No punch record found matching "{searchQuery}" on {selectedDateLabel}.
+            {isHindi
+              ? `${selectedDateLabel} को "${searchQuery}" से मेल खाने वाला कोई पंच रिकॉर्ड नहीं मिला।`
+              : `No punch record found matching "${searchQuery}" on ${selectedDateLabel}.`}
           </Text>
           <TouchableOpacity
             style={uiStyles.clearFilterBtn}
             onPress={() => setSearchQuery('')}
             activeOpacity={0.8}
           >
-            <Text style={uiStyles.clearFilterBtnText}>Clear Search Filter</Text>
+            <Text style={uiStyles.clearFilterBtnText}>{isHindi ? 'खोज फ़िल्टर साफ़ करें' : 'Clear Search Filter'}</Text>
           </TouchableOpacity>
         </AppCard>
       ) : (
@@ -660,24 +687,24 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
                 </View>
                 <View style={uiStyles.empDetailsWrap}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <Text style={uiStyles.empNameText}>{item.EMP_NAME || 'Staff Member'}</Text>
+                    <Text style={uiStyles.empNameText}>{item.EMP_NAME || (isHindi ? 'स्टाफ सदस्य' : 'Staff Member')}</Text>
                     {String(item.address || '').toUpperCase().startsWith('[WFH]') && (
                       <View style={{ backgroundColor: '#EFF6FF', borderColor: '#93C5FD', borderWidth: 1, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 }}>
-                        <Text style={{ fontSize: 10, fontWeight: '700', color: '#1D4ED8' }}>🏠 WFH</Text>
+                        <Text style={{ fontSize: 10, fontWeight: '700', color: '#1D4ED8' }}>🏠 {isHindi ? 'घर से कार्य' : 'WFH'}</Text>
                       </View>
                     )}
                     {String(item.address || '').toUpperCase().startsWith('[OFFSITE]') && (
                       <View style={{ backgroundColor: '#FFFBEB', borderColor: '#FCD34D', borderWidth: 1, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 }}>
-                        <Text style={{ fontSize: 10, fontWeight: '700', color: '#B45309' }}>🚗 OFFSITE</Text>
+                        <Text style={{ fontSize: 10, fontWeight: '700', color: '#B45309' }}>🚗 {isHindi ? 'ऑफ़साइट' : 'OFFSITE'}</Text>
                       </View>
                     )}
                   </View>
                   <Text style={uiStyles.empCodeBadge}>
-                    Code: {item.emp_code} • Unit: {item.unit_name || item.unit_code || 'Site'}
+                    {isHindi ? 'कोड' : 'Code'}: {item.emp_code} • {isHindi ? 'यूनिट' : 'Unit'}: {item.unit_name || item.unit_code || (isHindi ? 'साइट' : 'Site')}
                   </Text>
                   {item.address ? (
                     <Text style={uiStyles.addressText} numberOfLines={1}>
-                      📍 {item.address} {item.distances ? `(${item.distances}m away)` : ''}
+                      📍 {item.address} {item.distances ? (isHindi ? `(${item.distances}मी दूर)` : `(${item.distances}m away)`) : ''}
                     </Text>
                   ) : null}
                 </View>
@@ -688,14 +715,14 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
                 <View style={uiStyles.timingBox}>
                   <View style={uiStyles.timingHeaderRow}>
                     <View style={[uiStyles.dot, { backgroundColor: '#16A34A' }]} />
-                    <Text style={uiStyles.timingLabel}>PUNCH IN</Text>
+                    <Text style={uiStyles.timingLabel}>{isHindi ? 'पंच इन' : 'PUNCH IN'}</Text>
                   </View>
                   <Text
                     style={[uiStyles.timingValue, { color: '#16A34A' }]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                   >
-                    {inTimeObj.formatted}
+                    {inTimeObj.isPending ? (isHindi ? 'लंबित' : 'Pending') : inTimeObj.formatted}
                   </Text>
                 </View>
 
@@ -704,7 +731,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
                 <View style={uiStyles.timingBox}>
                   <View style={uiStyles.timingHeaderRow}>
                     <View style={[uiStyles.dot, { backgroundColor: outTimeObj.isPending ? '#94A3B8' : '#2563EB' }]} />
-                    <Text style={uiStyles.timingLabel}>PUNCH OUT</Text>
+                    <Text style={uiStyles.timingLabel}>{isHindi ? 'पंच आउट' : 'PUNCH OUT'}</Text>
                   </View>
                   <Text
                     style={[
@@ -714,26 +741,26 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
                     numberOfLines={1}
                     adjustsFontSizeToFit
                   >
-                    {outTimeObj.isPending ? 'Pending Out' : outTimeObj.formatted}
+                    {outTimeObj.isPending ? (isHindi ? 'आउट लंबित' : 'Pending Out') : outTimeObj.formatted}
                   </Text>
                 </View>
               </View>
 
               {/* Side-by-Side Punch In & Punch Out Selfie Photos */}
-              <Text style={uiStyles.photosSectionTitle}>Selfie Verification Proofs</Text>
+              <Text style={uiStyles.photosSectionTitle}>{isHindi ? 'सेल्फी सत्यापन प्रमाण' : 'Selfie Verification Proofs'}</Text>
               <View style={uiStyles.photosRow}>
                 {/* 1. Punch In Selfie */}
                 <View style={uiStyles.photoCol}>
-                  <Text style={uiStyles.photoLabel}>📷 Punch In Photo</Text>
+                  <Text style={uiStyles.photoLabel}>📷 {isHindi ? 'पंच इन फोटो' : 'Punch In Photo'}</Text>
                   {inPhotoUrl ? (
                     <TouchableOpacity
                       activeOpacity={0.85}
                       onPress={() =>
                         setPreviewImage({
                           url: inPhotoUrl,
-                          title: 'Punch In Verification Photo',
+                          title: isHindi ? 'पंच इन सत्यापन फोटो' : 'Punch In Verification Photo',
                           empName: item.EMP_NAME,
-                          time: inTimeObj.formatted,
+                          time: inTimeObj.isPending ? (isHindi ? 'लंबित' : 'Pending') : inTimeObj.formatted,
                         })
                       }
                       style={uiStyles.photoWrap}
@@ -741,29 +768,29 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
                       <Image source={{ uri: inPhotoUrl }} style={uiStyles.photoImg} />
                       <View style={uiStyles.zoomBadge}>
                         <AppIcon name="search" size={11} color="#FFFFFF" />
-                        <Text style={uiStyles.zoomText}>View</Text>
+                        <Text style={uiStyles.zoomText}>{isHindi ? 'देखें' : 'View'}</Text>
                       </View>
                     </TouchableOpacity>
                   ) : (
                     <View style={uiStyles.noPhotoPlaceholder}>
                       <AppIcon name="camera" size={20} color="#94A3B8" />
-                      <Text style={uiStyles.noPhotoText}>No In Photo</Text>
+                      <Text style={uiStyles.noPhotoText}>{isHindi ? 'कोई इन फोटो नहीं' : 'No In Photo'}</Text>
                     </View>
                   )}
                 </View>
 
                 {/* 2. Punch Out Selfie */}
                 <View style={uiStyles.photoCol}>
-                  <Text style={uiStyles.photoLabel}>📷 Punch Out Photo</Text>
+                  <Text style={uiStyles.photoLabel}>📷 {isHindi ? 'पंच आउट फोटो' : 'Punch Out Photo'}</Text>
                   {outPhotoUrl ? (
                     <TouchableOpacity
                       activeOpacity={0.85}
                       onPress={() =>
                         setPreviewImage({
                           url: outPhotoUrl,
-                          title: 'Punch Out Verification Photo',
+                          title: isHindi ? 'पंच आउट सत्यापन फोटो' : 'Punch Out Verification Photo',
                           empName: item.EMP_NAME,
-                          time: outTimeObj.formatted,
+                          time: outTimeObj.isPending ? (isHindi ? 'लंबित' : 'Pending') : outTimeObj.formatted,
                         })
                       }
                       style={uiStyles.photoWrap}
@@ -771,14 +798,14 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
                       <Image source={{ uri: outPhotoUrl }} style={uiStyles.photoImg} />
                       <View style={uiStyles.zoomBadge}>
                         <AppIcon name="search" size={11} color="#FFFFFF" />
-                        <Text style={uiStyles.zoomText}>View</Text>
+                        <Text style={uiStyles.zoomText}>{isHindi ? 'देखें' : 'View'}</Text>
                       </View>
                     </TouchableOpacity>
                   ) : (
                     <View style={uiStyles.noPhotoPlaceholder}>
                       <AppIcon name="camera" size={20} color="#94A3B8" />
                       <Text style={uiStyles.noPhotoText}>
-                        {outTimeObj.isPending ? 'Pending Out' : 'No Out Photo'}
+                        {outTimeObj.isPending ? (isHindi ? 'आउट लंबित' : 'Pending Out') : (isHindi ? 'कोई आउट फोटो नहीं' : 'No Out Photo')}
                       </Text>
                     </View>
                   )}
@@ -827,7 +854,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
             {/* Modal Footer */}
             <View style={uiStyles.modalFooter}>
               <AppButton
-                title="Close Photo"
+                title={isHindi ? 'फोटो बंद करें' : 'Close Photo'}
                 variant="outline"
                 onPress={() => setPreviewImage(null)}
               />

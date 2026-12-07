@@ -17,27 +17,31 @@ import { colors } from '../../../theme/colors';
 import { apiClient } from '../../../api/client';
 import { ANDROID_API_KEY } from '../../../api/config';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { useTranslation } from '../../../i18n';
 
 interface GroomingItem {
   id: number;
   label: string;
+  labelHi: string;
   subLabel: string;
+  subLabelHi: string;
 }
 
 const GROOMING_ITEMS: GroomingItem[] = [
-  { id: 1, label: 'Clean & ironed uniform', subLabel: 'Proper uniform with company logo' },
-  { id: 2, label: 'Safety shoes / Polished boots', subLabel: 'Cleaned and tied laces' },
-  { id: 3, label: 'Company ID Card worn visibly', subLabel: 'Lanyard with RFID card' },
-  { id: 4, label: 'Clean shaven / Groomed beard', subLabel: 'Professional appearance' },
-  { id: 5, label: 'Cap / Beret positioned correctly', subLabel: 'Headwear alignment' },
-  { id: 6, label: 'Whistle & Lanyard equipped', subLabel: 'Operational signal kit' },
-  { id: 7, label: 'Baton / Torch equipped', subLabel: 'Security gear inspection' },
-  { id: 8, label: 'Pocket notebook & pen carried', subLabel: 'Duty logbook readiness' },
-  { id: 9, label: 'Post awareness & greeting posture', subLabel: 'Alert visitor protocol' },
-  { id: 10, label: 'Fit and alert for physical duty', subLabel: 'Zero intoxication & high vigilance' },
+  { id: 1, label: 'Clean & ironed uniform', labelHi: 'साफ़ और इस्त्री की हुई वर्दी', subLabel: 'Proper uniform with company logo', subLabelHi: 'कंपनी लोगो के साथ उचित वर्दी' },
+  { id: 2, label: 'Safety shoes / Polished boots', labelHi: 'सेफ्टी शूज़ / पॉलिश किए हुए जूते', subLabel: 'Cleaned and tied laces', subLabelHi: 'साफ़ और बंधे हुए फीते' },
+  { id: 3, label: 'Company ID Card worn visibly', labelHi: 'कंपनी आईडी कार्ड स्पष्ट रूप से पहना हुआ', subLabel: 'Lanyard with RFID card', subLabelHi: 'आरएफआईडी कार्ड के साथ लैनयार्ड' },
+  { id: 4, label: 'Clean shaven / Groomed beard', labelHi: 'क्लीन शेव / सजी हुई दाढ़ी', subLabel: 'Professional appearance', subLabelHi: 'प्रोफेशनल दिखावट' },
+  { id: 5, label: 'Cap / Beret positioned correctly', labelHi: 'कैप / बेरेट सही तरीके से पहनी हुई', subLabel: 'Headwear alignment', subLabelHi: 'हेडवियर का सही संरेखण' },
+  { id: 6, label: 'Whistle & Lanyard equipped', labelHi: 'सीटी और डोरी (लैनयार्ड) साथ हो', subLabel: 'Operational signal kit', subLabelHi: 'ऑपरेशनल सिग्नल किट' },
+  { id: 7, label: 'Baton / Torch equipped', labelHi: 'बैटॉन / टॉर्च साथ हो', subLabel: 'Security gear inspection', subLabelHi: 'सुरक्षा उपकरण निरीक्षण' },
+  { id: 8, label: 'Pocket notebook & pen carried', labelHi: 'पॉकेट नोटबुक और पेन साथ हो', subLabel: 'Duty logbook readiness', subLabelHi: 'ड्यूटी लॉगबुक तैयारी' },
+  { id: 9, label: 'Post awareness & greeting posture', labelHi: 'पोस्ट की जानकारी और अभिवादन मुद्रा', subLabel: 'Alert visitor protocol', subLabelHi: 'सतर्क आगंतुक प्रोटोकॉल' },
+  { id: 10, label: 'Fit and alert for physical duty', labelHi: 'शारीरिक ड्यूटी के लिए फिट और सतर्क', subLabel: 'Zero intoxication & high vigilance', subLabelHi: 'शून्य नशा और उच्च सतर्कता' },
 ];
 
 export const GroomingChecklistScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
   const { goBack } = useNavigation();
@@ -57,7 +61,7 @@ export const GroomingChecklistScreen: React.FC = () => {
     (currentUser as any)?.scope?.unit_code ||
     (currentUser as any)?.unitCode ||
     '';
-  const supervisorName = currentUser?.name || currentUser?.username || 'Supervisor';
+  const supervisorName = currentUser?.name || currentUser?.username || (isHindi ? 'सुपरवाइज़र' : 'Supervisor');
   const supervisorEmpCode = currentUser?.empCode || currentUser?.username || '';
   const companyName = currentCompany?.name || (currentUser as any)?.scope?.comp_name || '';
 
@@ -107,8 +111,8 @@ export const GroomingChecklistScreen: React.FC = () => {
               });
               showToast({
                 type: 'success',
-                title: 'Photo Captured',
-                message: 'Guard turnout evidence photo attached.',
+                title: isHindi ? 'फोटो कैप्चर हुई' : 'Photo Captured',
+                message: isHindi ? 'गार्ड टर्नाउट साक्ष्य फोटो संलग्न हो गई।' : 'Guard turnout evidence photo attached.',
               });
             }
           }
@@ -132,8 +136,8 @@ export const GroomingChecklistScreen: React.FC = () => {
               });
               showToast({
                 type: 'success',
-                title: 'Photo Attached',
-                message: 'Image selected from gallery.',
+                title: isHindi ? 'फोटो संलग्न' : 'Photo Attached',
+                message: isHindi ? 'गैलरी से छवि चुनी गई।' : 'Image selected from gallery.',
               });
             }
           }
@@ -146,8 +150,8 @@ export const GroomingChecklistScreen: React.FC = () => {
     if (checkedIds.length < 7) {
       showToast({
         type: 'warning',
-        title: 'Minimum Compliance Required',
-        message: 'Guard must meet at least 7 out of 10 grooming checkpoints.',
+        title: isHindi ? 'न्यूनतम अनुपालन आवश्यक' : 'Minimum Compliance Required',
+        message: isHindi ? 'गार्ड को 10 में से कम से कम 7 ग्रूमिंग मानकों को पूरा करना होगा।' : 'Guard must meet at least 7 out of 10 grooming checkpoints.',
       });
       return;
     }
@@ -174,23 +178,27 @@ export const GroomingChecklistScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: 'Inspection Submitted',
-          message: `Guard grooming compliance (${checkedIds.length}/10) saved successfully.`,
+          title: isHindi ? 'निरीक्षण सबमिट किया गया' : 'Inspection Submitted',
+          message: isHindi
+            ? `गार्ड ग्रूमिंग अनुपालन (${checkedIds.length}/10) सफलतापूर्वक सहेजा गया।`
+            : `Guard grooming compliance (${checkedIds.length}/10) saved successfully.`,
         });
         goBack();
       } else {
         showToast({
           type: 'info',
-          title: 'Checklist Submitted',
-          message: res.error || 'Grooming inspection saved.',
+          title: isHindi ? 'चेकलिस्ट सबमिट की गई' : 'Checklist Submitted',
+          message: res.error || (isHindi ? 'ग्रूमिंग निरीक्षण सहेजा गया।' : 'Grooming inspection saved.'),
         });
         goBack();
       }
     } catch {
       showToast({
         type: 'warning',
-        title: 'Offline Queued',
-        message: 'Inspection recorded locally and queued for server sync.',
+        title: isHindi ? 'ऑफ़लाइन कतार में' : 'Offline Queued',
+        message: isHindi
+          ? 'निरीक्षण स्थानीय रूप से दर्ज किया गया और सर्वर सिंक के लिए कतार में है।'
+          : 'Inspection recorded locally and queued for server sync.',
       });
       goBack();
     } finally {
@@ -204,7 +212,7 @@ export const GroomingChecklistScreen: React.FC = () => {
     <AppScreenContainer
       scrollable
       contentContainerStyle={styles.container}
-      header={<AppHeader title="Guard Grooming Inspection" onBack={goBack} />}
+      header={<AppHeader title={isHindi ? 'गार्ड ग्रूमिंग निरीक्षण' : 'Guard Grooming Inspection'} onBack={goBack} />}
     >
       {/* ── Enterprise Unit Card (Clean Business Grid) ── */}
       <View style={styles.scopeCard}>
@@ -214,7 +222,9 @@ export const GroomingChecklistScreen: React.FC = () => {
               <AppIcon name="shield" size={18} color="#7C3AED" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.scopeHeaderTitle}>Turnout & Grooming Audit</Text>
+              <Text style={styles.scopeHeaderTitle}>
+                {isHindi ? 'टर्नाउट और ग्रूमिंग ऑडिट' : 'Turnout & Grooming Audit'}
+              </Text>
               <Text style={styles.scopeHeaderSubtitle} numberOfLines={1}>
                 {companyName}{unitName ? ` • ${unitName}` : ''}
               </Text>
@@ -226,11 +236,11 @@ export const GroomingChecklistScreen: React.FC = () => {
         <View style={styles.scopeGrid}>
           <View style={styles.scopeGridRow}>
             <View style={styles.scopeGridCell}>
-              <Text style={styles.scopeGridLabel}>Unit Code</Text>
+              <Text style={styles.scopeGridLabel}>{isHindi ? 'यूनिट कोड' : 'Unit Code'}</Text>
               <Text style={styles.scopeGridValue} numberOfLines={1}>{unitCode}</Text>
             </View>
             <View style={styles.scopeGridCell}>
-              <Text style={styles.scopeGridLabel}>Compliance</Text>
+              <Text style={styles.scopeGridLabel}>{isHindi ? 'अनुपालन' : 'Compliance'}</Text>
               <Text
                 style={[
                   styles.scopeGridValue,
@@ -238,18 +248,20 @@ export const GroomingChecklistScreen: React.FC = () => {
                 ]}
                 numberOfLines={1}
               >
-                {checkedIds.length >= 8 ? 'Compliant' : 'Needs Correction'}
+                {checkedIds.length >= 8
+                  ? (isHindi ? 'अनुपालित' : 'Compliant')
+                  : (isHindi ? 'सुधार आवश्यक' : 'Needs Correction')}
               </Text>
             </View>
           </View>
 
           <View style={styles.scopeGridRow}>
             <View style={styles.scopeGridCell}>
-              <Text style={styles.scopeGridLabel}>Supervisor</Text>
+              <Text style={styles.scopeGridLabel}>{isHindi ? 'सुपरवाइज़र' : 'Supervisor'}</Text>
               <Text style={styles.scopeGridValue} numberOfLines={1}>{supervisorName}</Text>
             </View>
             <View style={styles.scopeGridCell}>
-              <Text style={styles.scopeGridLabel}>City / Location</Text>
+              <Text style={styles.scopeGridLabel}>{isHindi ? 'शहर / स्थान' : 'City / Location'}</Text>
               <Text style={styles.scopeGridValue} numberOfLines={1}>
                 {unitCity || unitName || 'Raipur'}
               </Text>
@@ -265,22 +277,28 @@ export const GroomingChecklistScreen: React.FC = () => {
             <Text style={styles.sectionBadgeText}>1</Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.sectionTitle}>Personnel Details</Text>
-            <Text style={styles.sectionSubtitle}>Guard undergoing grooming verification</Text>
+            <Text style={styles.sectionTitle}>{isHindi ? 'कर्मचारी विवरण' : 'Personnel Details'}</Text>
+            <Text style={styles.sectionSubtitle}>
+              {isHindi ? 'ग्रूमिंग सत्यापन के लिए गार्ड' : 'Guard undergoing grooming verification'}
+            </Text>
           </View>
         </View>
 
         <AppTextInput
-          label="Guard Name & ID"
-          placeholder="e.g. Ramesh Kumar (G-102)"
+          label={isHindi ? 'गार्ड का नाम और आईडी' : 'Guard Name & ID'}
+          placeholder={isHindi ? 'जैसे रमेश कुमार (G-102)' : 'e.g. Ramesh Kumar (G-102)'}
           value={inspectedStaff}
           onChangeText={setInspectedStaff}
           iconLeft="person"
         />
 
         <AppTextInput
-          label="Supervisor Briefing Remarks"
-          placeholder="e.g. Uniform neat, briefing on visitor gate protocol given"
+          label={isHindi ? 'सुपरवाइज़र ब्रीफिंग टिप्पणी' : 'Supervisor Briefing Remarks'}
+          placeholder={
+            isHindi
+              ? 'जैसे वर्दी साफ है, विज़िटर गेट प्रोटोकॉल की जानकारी दी गई'
+              : 'e.g. Uniform neat, briefing on visitor gate protocol given'
+          }
           value={remarks}
           onChangeText={setRemarks}
           multiline
@@ -296,8 +314,10 @@ export const GroomingChecklistScreen: React.FC = () => {
             <Text style={styles.sectionBadgeText}>2</Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.sectionTitle}>10-Point Standards</Text>
-            <Text style={styles.sectionSubtitle}>Tap to toggle compliance check</Text>
+            <Text style={styles.sectionTitle}>{isHindi ? '10-बिंदु मानक' : '10-Point Standards'}</Text>
+            <Text style={styles.sectionSubtitle}>
+              {isHindi ? 'अनुपालन जांच बदलने के लिए टैप करें' : 'Tap to toggle compliance check'}
+            </Text>
           </View>
         </View>
 
@@ -317,14 +337,14 @@ export const GroomingChecklistScreen: React.FC = () => {
 
               <View style={styles.checkTextWrap}>
                 <Text style={[styles.checkLabel, isChecked && styles.checkLabelChecked]}>
-                  {item.id}. {item.label}
+                  {item.id}. {isHindi ? item.labelHi : item.label}
                 </Text>
-                <Text style={styles.checkSubLabel}>{item.subLabel}</Text>
+                <Text style={styles.checkSubLabel}>{isHindi ? item.subLabelHi : item.subLabel}</Text>
               </View>
 
               <View style={[styles.statusTag, isChecked ? styles.statusTagPass : styles.statusTagFail]}>
                 <Text style={[styles.statusTagText, isChecked ? styles.statusTextPass : styles.statusTextFail]}>
-                  {isChecked ? 'PASS' : 'FAIL'}
+                  {isChecked ? (isHindi ? 'पास' : 'PASS') : (isHindi ? 'फेल' : 'FAIL')}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -339,8 +359,10 @@ export const GroomingChecklistScreen: React.FC = () => {
             <Text style={styles.sectionBadgeText}>3</Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.sectionTitle}>Photo Proof Evidence</Text>
-            <Text style={styles.sectionSubtitle}>Capture on-duty guard turnout photo</Text>
+            <Text style={styles.sectionTitle}>{isHindi ? 'फोटो साक्ष्य प्रमाण' : 'Photo Proof Evidence'}</Text>
+            <Text style={styles.sectionSubtitle}>
+              {isHindi ? 'ड्यूटी पर तैनात गार्ड की टर्नाउट फोटो लें' : 'Capture on-duty guard turnout photo'}
+            </Text>
           </View>
         </View>
 
@@ -350,7 +372,7 @@ export const GroomingChecklistScreen: React.FC = () => {
             <View style={styles.photoPreviewOverlay}>
               <View style={styles.photoAttachedBadge}>
                 <AppIcon name="check" size={13} color="#FFFFFF" />
-                <Text style={styles.photoAttachedText}>Photo Attached</Text>
+                <Text style={styles.photoAttachedText}>{isHindi ? 'फोटो संलग्न' : 'Photo Attached'}</Text>
               </View>
               <TouchableOpacity
                 onPress={() => setIsPhotoPickerOpen(true)}
@@ -358,7 +380,7 @@ export const GroomingChecklistScreen: React.FC = () => {
                 activeOpacity={0.8}
               >
                 <AppIcon name="camera" size={14} color="#FFFFFF" />
-                <Text style={styles.retakeBtnText}>Retake</Text>
+                <Text style={styles.retakeBtnText}>{isHindi ? 'दोबारा लें' : 'Retake'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -371,13 +393,23 @@ export const GroomingChecklistScreen: React.FC = () => {
             <View style={styles.cameraIconCircle}>
               <AppIcon name="camera" size={20} color="#7C3AED" />
             </View>
-            <Text style={styles.photoBoxTitle}>Take Guard Turnout Photo</Text>
-            <Text style={styles.photoBoxSub}>Tap to capture camera evidence for SQL storage</Text>
+            <Text style={styles.photoBoxTitle}>
+              {isHindi ? 'गार्ड टर्नाउट फोटो लें' : 'Take Guard Turnout Photo'}
+            </Text>
+            <Text style={styles.photoBoxSub}>
+              {isHindi ? 'कैमरा साक्ष्य लेने के लिए टैप करें' : 'Tap to capture camera evidence for SQL storage'}
+            </Text>
           </TouchableOpacity>
         )}
 
         <AppButton
-          title={isSubmitting ? 'Saving to Database...' : `Authorize Shift (${checkedIds.length}/10)`}
+          title={
+            isSubmitting
+              ? (isHindi ? 'डेटाबेस में सहेजा जा रहा है...' : 'Saving to Database...')
+              : isHindi
+              ? `शिफ्ट अधिकृत करें (${checkedIds.length}/10)`
+              : `Authorize Shift (${checkedIds.length}/10)`
+          }
           onPress={() => setShowConfirmModal(true)}
           disabled={isSubmitting}
           iconLeft="shield"
@@ -389,22 +421,26 @@ export const GroomingChecklistScreen: React.FC = () => {
       {/* Photo Picker Modal */}
       <CustomAlertModal
         visible={isPhotoPickerOpen}
-        title="Attach Guard Evidence"
-        message="Select camera to take live guard turnout picture, or choose from gallery."
+        title={isHindi ? 'गार्ड साक्ष्य संलग्न करें' : 'Attach Guard Evidence'}
+        message={
+          isHindi
+            ? 'लाइव गार्ड टर्नाउट फोटो लेने के लिए कैमरा चुनें, या गैलरी से चुनें।'
+            : 'Select camera to take live guard turnout picture, or choose from gallery.'
+        }
         type="choose"
         buttons={[
           {
-            text: 'Camera',
+            text: isHindi ? 'कैमरा' : 'Camera',
             icon: 'camera',
             onPress: openCamera,
           },
           {
-            text: 'Gallery',
+            text: isHindi ? 'गैलरी' : 'Gallery',
             icon: 'document',
             onPress: openGallery,
           },
           {
-            text: 'Cancel',
+            text: isHindi ? 'रद्द करें' : 'Cancel',
             style: 'cancel',
             onPress: () => setIsPhotoPickerOpen(false),
           },
@@ -415,17 +451,21 @@ export const GroomingChecklistScreen: React.FC = () => {
       {/* Confirm Submission Modal */}
       <CustomAlertModal
         visible={showConfirmModal}
-        title="Submit Grooming Inspection?"
-        message={`Authorize guard shift with ${checkedIds.length}/10 standards compliant?`}
+        title={isHindi ? 'ग्रूमिंग निरीक्षण सबमिट करें?' : 'Submit Grooming Inspection?'}
+        message={
+          isHindi
+            ? `${checkedIds.length}/10 मानकों के अनुपालन के साथ गार्ड शिफ्ट अधिकृत करें?`
+            : `Authorize guard shift with ${checkedIds.length}/10 standards compliant?`
+        }
         type="info"
         buttons={[
           {
-            text: 'Cancel',
+            text: isHindi ? 'रद्द करें' : 'Cancel',
             style: 'cancel',
             onPress: () => setShowConfirmModal(false),
           },
           {
-            text: 'Submit Now',
+            text: isHindi ? 'अभी सबमिट करें' : 'Submit Now',
             icon: 'check',
             onPress: () => {
               setShowConfirmModal(false);

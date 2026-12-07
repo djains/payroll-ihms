@@ -12,6 +12,7 @@ import { showToast } from '../../store/toastStore';
 import { authApi } from '../../api';
 import { useNavigation } from '../../navigation/navigationContext';
 import { useResponsive } from '../../theme/responsive';
+import { useTranslation } from '../../i18n';
 
 export const ForgotPasswordScreen: React.FC = () => {
   const [empCode, setEmpCode] = useState('');
@@ -29,6 +30,7 @@ export const ForgotPasswordScreen: React.FC = () => {
 
   const { navigate, goBack } = useNavigation();
   const { maxContentWidth, isTablet } = useResponsive();
+  const { isHindi } = useTranslation();
 
   const handleVerify = async () => {
     setFieldErrors({});
@@ -39,17 +41,21 @@ export const ForgotPasswordScreen: React.FC = () => {
 
     const errors: Record<string, string> = {};
     if (!cleanCode) {
-      errors.empCode = 'Employee Code is required';
+      errors.empCode = isHindi ? 'कर्मचारी कोड आवश्यक है' : 'Employee Code is required';
     }
     if (!cleanDob) {
-      errors.dob = 'Date of birth is required';
+      errors.dob = isHindi ? 'जन्म तिथि आवश्यक है' : 'Date of birth is required';
     } else if (!/^\d{2}\/\d{2}\/\d{4}$/.test(cleanDob) && !/^\d{4}-\d{2}-\d{2}$/.test(cleanDob)) {
-      errors.dob = 'Use format DD/MM/YYYY (e.g. 15/08/1995)';
+      errors.dob = isHindi
+        ? 'DD/MM/YYYY प्रारूप का उपयोग करें (उदा. 15/08/1995)'
+        : 'Use format DD/MM/YYYY (e.g. 15/08/1995)';
     }
     if (!cleanAadhaar) {
-      errors.aadhaar = 'Aadhaar Number is required';
+      errors.aadhaar = isHindi ? 'आधार नंबर आवश्यक है' : 'Aadhaar Number is required';
     } else if (cleanAadhaar.length < 12) {
-      errors.aadhaar = 'Aadhaar must be at least 12 digits';
+      errors.aadhaar = isHindi
+        ? 'आधार कम से कम 12 अंकों का होना चाहिए'
+        : 'Aadhaar must be at least 12 digits';
     }
 
     if (Object.keys(errors).length > 0) {
@@ -65,49 +71,66 @@ export const ForgotPasswordScreen: React.FC = () => {
       if (res.success && res.data && Array.isArray(res.data) && res.data.length > 0) {
         const item = res.data[0];
         setVerifiedRecord({
-          name: item.emp_name || 'Staff Member',
+          name: item.emp_name || (isHindi ? 'स्टाफ सदस्य' : 'Staff Member'),
           empCode: cleanCode,
         });
         showToast({
           type: 'success',
-          title: 'Identity Verified',
-          message: `Official record found for ${item.emp_name || cleanCode}.`,
+          title: isHindi ? 'पहचान सत्यापित' : 'Identity Verified',
+          message: isHindi
+            ? `${item.emp_name || cleanCode} के लिए आधिकारिक रिकॉर्ड मिल गया है।`
+            : `Official record found for ${item.emp_name || cleanCode}.`,
         });
       } else {
         showToast({
           type: 'error',
-          title: 'Verification Failed',
-          message: 'Details could not be matched with enterprise records. Please verify Employee Code, DOB, and Aadhaar.',
+          title: isHindi ? 'सत्यापन विफल' : 'Verification Failed',
+          message: isHindi
+            ? 'विवरण एंटरप्राइज रिकॉर्ड से मेल नहीं खा सका। कृपया कर्मचारी कोड, जन्म तिथि और आधार जांचें।'
+            : 'Details could not be matched with enterprise records. Please verify Employee Code, DOB, and Aadhaar.',
         });
         setFieldErrors({
-          empCode: 'Details could not be matched with enterprise database records',
+          empCode: isHindi
+            ? 'विवरण एंटरप्राइज डेटाबेस रिकॉर्ड से मेल नहीं खा सका'
+            : 'Details could not be matched with enterprise database records',
         });
       }
     } catch (err: any) {
       setIsLoading(false);
       showToast({
         type: 'error',
-        title: 'Connection Error',
-        message: err?.message || 'Unable to reach backend verification service.',
+        title: isHindi ? 'कनेक्शन त्रुटि' : 'Connection Error',
+        message:
+          err?.message ||
+          (isHindi
+            ? 'बैकएंड सत्यापन सेवा से संपर्क नहीं हो सका।'
+            : 'Unable to reach backend verification service.'),
       });
     }
   };
 
   const handleSendWhatsApp = () => {
     if (!verifiedRecord) return;
-    const msg =
-      `Hello HR Administrator / Supervisor,\n\n` +
-      `My identity has been verified on the NG GLOBAL Workforce App:\n` +
-      `• Employee ID: ${verifiedRecord.empCode}\n` +
-      `• Name: ${verifiedRecord.name}\n\n` +
-      `Please reset my login password in User Management.\n\nThank you.`;
+    const msg = isHindi
+      ? `नमस्ते HR एडमिनिस्ट्रेटर / सुपरवाइज़र,\n\n` +
+        `NG GLOBAL वर्कफोर्स ऐप पर मेरी पहचान सत्यापित हो चुकी है:\n` +
+        `• कर्मचारी आईडी: ${verifiedRecord.empCode}\n` +
+        `• नाम: ${verifiedRecord.name}\n\n` +
+        `कृपया यूजर मैनेजमेंट में मेरा लॉगिन पासवर्ड रीसेट करें।\n\nधन्यवाद।`
+      : `Hello HR Administrator / Supervisor,\n\n` +
+        `My identity has been verified on the NG GLOBAL Workforce App:\n` +
+        `• Employee ID: ${verifiedRecord.empCode}\n` +
+        `• Name: ${verifiedRecord.name}\n\n` +
+        `Please reset my login password in User Management.\n\nThank you.`;
 
     const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
     Linking.openURL(url).catch(() => {
       showToast({
         type: 'warning',
-        title: 'Could Not Open WhatsApp',
-        message: 'Please contact HR directly or share your Employee ID.',
+        title: isHindi ? 'व्हाट्सएप नहीं खुल सका' : 'Could Not Open WhatsApp',
+        message: isHindi
+          ? 'कृपया सीधे HR से संपर्क करें या अपना कर्मचारी आईडी साझा करें।'
+          : 'Please contact HR directly or share your Employee ID.',
       });
     });
   };
@@ -117,8 +140,10 @@ export const ForgotPasswordScreen: React.FC = () => {
     Linking.openURL('tel:1800120000').catch(() => {
       showToast({
         type: 'info',
-        title: 'Helpdesk Phone',
-        message: 'Please contact your supervisor or company branch office.',
+        title: isHindi ? 'हेल्पडेस्क फोन' : 'Helpdesk Phone',
+        message: isHindi
+          ? 'कृपया अपने सुपरवाइज़र या कंपनी शाखा कार्यालय से संपर्क करें।'
+          : 'Please contact your supervisor or company branch office.',
       });
     });
   };
@@ -132,9 +157,11 @@ export const ForgotPasswordScreen: React.FC = () => {
           <View style={styles.logoBadge}>
             <AppIcon name="lock" size={20} color="#111827" />
           </View>
-          <Text style={styles.heroTitle}>Forgot Password</Text>
+          <Text style={styles.heroTitle}>{isHindi ? 'पासवर्ड भूल गए' : 'Forgot Password'}</Text>
           <Text style={styles.heroSubtitle}>
-            {verifiedRecord ? 'IDENTITY VERIFIED • HR HELPDESK' : '3-POINT IDENTITY VERIFICATION'}
+            {verifiedRecord
+              ? (isHindi ? 'पहचान सत्यापित • HR हेल्पडेस्क' : 'IDENTITY VERIFIED • HR HELPDESK')
+              : (isHindi ? '3-बिंदु पहचान सत्यापन' : '3-POINT IDENTITY VERIFICATION')}
           </Text>
         </View>
 
@@ -147,30 +174,38 @@ export const ForgotPasswordScreen: React.FC = () => {
                 <AppIcon name="checkmark" size={26} color="#16A34A" />
               </View>
 
-              <Text style={styles.verifiedTitle}>Identity Confirmed!</Text>
+              <Text style={styles.verifiedTitle}>
+                {isHindi ? 'पहचान की पुष्टि हो गई!' : 'Identity Confirmed!'}
+              </Text>
               <Text style={styles.verifiedSub}>
-                Your employee details matched official records in MySQL database.
+                {isHindi
+                  ? 'आपके कर्मचारी विवरण MySQL डेटाबेस के आधिकारिक रिकॉर्ड से मेल खाते हैं।'
+                  : 'Your employee details matched official records in MySQL database.'}
               </Text>
 
               {/* Employee Summary Box */}
               <View style={styles.verifiedDetailsBox}>
                 <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Employee ID</Text>
+                  <Text style={styles.detailLabel}>{isHindi ? 'कर्मचारी आईडी' : 'Employee ID'}</Text>
                   <Text style={styles.detailValue}>{verifiedRecord.empCode}</Text>
                 </View>
                 <View style={[styles.detailRow, { borderTopWidth: 1, borderTopColor: '#F1F5F9', marginTop: 4, paddingTop: 4 }]}>
-                  <Text style={styles.detailLabel}>Employee Name</Text>
+                  <Text style={styles.detailLabel}>{isHindi ? 'कर्मचारी का नाम' : 'Employee Name'}</Text>
                   <Text style={styles.detailValue}>{verifiedRecord.name}</Text>
                 </View>
                 <View style={[styles.detailRow, { borderTopWidth: 1, borderTopColor: '#F1F5F9', marginTop: 4, paddingTop: 4 }]}>
-                  <Text style={styles.detailLabel}>Verification Status</Text>
-                  <Text style={[styles.detailValue, { color: '#16A34A' }]}>● Verified</Text>
+                  <Text style={styles.detailLabel}>{isHindi ? 'सत्यापन स्थिति' : 'Verification Status'}</Text>
+                  <Text style={[styles.detailValue, { color: '#16A34A' }]}>
+                    {isHindi ? '● सत्यापित' : '● Verified'}
+                  </Text>
                 </View>
               </View>
 
               <View style={styles.instructionsBox}>
                 <Text style={styles.instructionsText}>
-                  As per enterprise data security, password updates are performed via HR Administrator / Supervisor. Tap below to send your pre-verified reset request.
+                  {isHindi
+                    ? 'एंटरप्राइज डेटा सुरक्षा के अनुसार, पासवर्ड अपडेट HR एडमिनिस्ट्रेटर / सुपरवाइज़र द्वारा किए जाते हैं। अपना पूर्व-सत्यापित रीसेट अनुरोध भेजने के लिए नीचे टैप करें।'
+                    : 'As per enterprise data security, password updates are performed via HR Administrator / Supervisor. Tap below to send your pre-verified reset request.'}
                 </Text>
               </View>
 
@@ -181,7 +216,9 @@ export const ForgotPasswordScreen: React.FC = () => {
                 activeOpacity={0.8}
               >
                 <AppIcon name="chatbubble" size={18} color="#FFFFFF" />
-                <Text style={styles.whatsappButtonText}>Send Reset Request via WhatsApp</Text>
+                <Text style={styles.whatsappButtonText}>
+                  {isHindi ? 'व्हाट्सएप से रीसेट अनुरोध भेजें' : 'Send Reset Request via WhatsApp'}
+                </Text>
               </TouchableOpacity>
 
               {/* Action 2: Call Helpdesk */}
@@ -191,12 +228,14 @@ export const ForgotPasswordScreen: React.FC = () => {
                 activeOpacity={0.8}
               >
                 <AppIcon name="call" size={16} color="#334155" />
-                <Text style={styles.callButtonText}>Call Company Helpdesk</Text>
+                <Text style={styles.callButtonText}>
+                  {isHindi ? 'कंपनी हेल्पडेस्क को कॉल करें' : 'Call Company Helpdesk'}
+                </Text>
               </TouchableOpacity>
 
               {/* Action 3: Back to Login */}
               <AppButton
-                title="Back to Sign In"
+                title={isHindi ? 'साइन इन पर वापस जाएं' : 'Back to Sign In'}
                 onPress={() => navigate('Login')}
                 style={styles.submitButton}
               />
@@ -206,13 +245,15 @@ export const ForgotPasswordScreen: React.FC = () => {
             <>
               <View style={styles.instructionsBox}>
                 <Text style={styles.instructionsText}>
-                  Enter your Employee ID, Date of Birth, and 12-digit Aadhaar Number to verify your identity with backend records.
+                  {isHindi
+                    ? 'बैकएंड रिकॉर्ड से अपनी पहचान सत्यापित करने के लिए अपना कर्मचारी आईडी, जन्म तिथि और 12 अंकों का आधार नंबर दर्ज करें।'
+                    : 'Enter your Employee ID, Date of Birth, and 12-digit Aadhaar Number to verify your identity with backend records.'}
                 </Text>
               </View>
 
               <AppTextInput
-                label="Employee Code"
-                placeholder="e.g. Y00002, 77777006"
+                label={isHindi ? 'कर्मचारी कोड' : 'Employee Code'}
+                placeholder={isHindi ? 'उदा. Y00002, 77777006' : 'e.g. Y00002, 77777006'}
                 value={empCode}
                 onChangeText={(val) => {
                   setEmpCode(val);
@@ -232,8 +273,8 @@ export const ForgotPasswordScreen: React.FC = () => {
               >
                 <View pointerEvents="none">
                   <AppTextInput
-                    label="Date of Birth"
-                    placeholder="Select Date of Birth (DD/MM/YYYY)"
+                    label={isHindi ? 'जन्म तिथि' : 'Date of Birth'}
+                    placeholder={isHindi ? 'जन्म तिथि चुनें (DD/MM/YYYY)' : 'Select Date of Birth (DD/MM/YYYY)'}
                     value={dob}
                     editable={false}
                     iconLeft="calendar"
@@ -244,8 +285,8 @@ export const ForgotPasswordScreen: React.FC = () => {
               </TouchableOpacity>
 
               <AppTextInput
-                label="Aadhaar Card Number"
-                placeholder="12-digit Aadhaar number"
+                label={isHindi ? 'आधार कार्ड नंबर' : 'Aadhaar Card Number'}
+                placeholder={isHindi ? '12 अंकों का आधार नंबर' : '12-digit Aadhaar number'}
                 value={aadhaar}
                 onChangeText={(val) => {
                   setAadhaar(val);
@@ -261,7 +302,7 @@ export const ForgotPasswordScreen: React.FC = () => {
               />
 
               <AppButton
-                title="Verify Identity & Request Reset"
+                title={isHindi ? 'पहचान सत्यापित करें और रीसेट अनुरोध भेजें' : 'Verify Identity & Request Reset'}
                 onPress={handleVerify}
                 loading={isLoading}
                 style={styles.submitButton}
@@ -272,7 +313,9 @@ export const ForgotPasswordScreen: React.FC = () => {
                 style={styles.cancelButton}
                 activeOpacity={0.7}
               >
-                <Text style={styles.cancelButtonText}>Back to Sign In</Text>
+                <Text style={styles.cancelButtonText}>
+                  {isHindi ? 'साइन इन पर वापस जाएं' : 'Back to Sign In'}
+                </Text>
               </TouchableOpacity>
             </>
           )}
@@ -281,7 +324,7 @@ export const ForgotPasswordScreen: React.FC = () => {
         {/* Date Picker Modal for Date of Birth Selection */}
         <DatePickerModal
           visible={showDatePicker}
-          title="Select Date of Birth"
+          title={isHindi ? 'जन्म तिथि चुनें' : 'Select Date of Birth'}
           initialDate={dob}
           onClose={() => setShowDatePicker(false)}
           onSelect={(formatted) => {

@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { styles } from './CompanySelectScreen.styles';
 import { useResponsive } from '../../theme/responsive';
+import { useTranslation } from '../../i18n';
 
 export interface CompanyOption {
   id: string;
@@ -58,6 +59,7 @@ export const CompanySelectScreen: React.FC<CompanySelectScreenProps> = ({
   onSelectCompany,
 }) => {
   const { isTablet, maxContentWidth } = useResponsive();
+  const { isHindi } = useTranslation();
 
   return (
     <View style={styles.container}>
@@ -68,7 +70,7 @@ export const CompanySelectScreen: React.FC<CompanySelectScreenProps> = ({
 
       <View style={[styles.innerWrapper, isTablet && { maxWidth: maxContentWidth }]}>
         <View style={styles.header}>
-          <Text style={styles.title}>Select Your Company</Text>
+          <Text style={styles.title}>{isHindi ? 'अपनी कंपनी चुनें' : 'Select Your Company'}</Text>
         </View>
 
         <View style={styles.grid}>
@@ -79,7 +81,7 @@ export const CompanySelectScreen: React.FC<CompanySelectScreenProps> = ({
               activeOpacity={0.82}
               onPress={() => onSelectCompany(item)}
               accessibilityRole="button"
-              accessibilityLabel={`Select ${item.name}`}
+              accessibilityLabel={isHindi ? `${item.name} चुनें` : `Select ${item.name}`}
             >
               {item.logo ? (
                 <Image

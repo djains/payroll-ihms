@@ -23,27 +23,34 @@ import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
 import { supervisorApi, apiClient } from '../../../api';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { useTranslation } from '../../../i18n';
 
 type TravelMode = 'Bike' | 'Auto' | 'Bus' | 'Train';
 
 interface TravelModeConfig {
   key: TravelMode;
   label: string;
+  labelHi: string;
   icon: 'location' | 'car' | 'navigation' | 'document';
 }
 
 const MODES: TravelModeConfig[] = [
-  { key: 'Bike', label: 'Bike', icon: 'navigation' },
-  { key: 'Auto', label: 'Auto', icon: 'car' },
-  { key: 'Bus', label: 'Bus', icon: 'location' },
-  { key: 'Train', label: 'Train', icon: 'document' },
+  { key: 'Bike', label: 'Bike', labelHi: 'बाइक', icon: 'navigation' },
+  { key: 'Auto', label: 'Auto', labelHi: 'ऑटो', icon: 'car' },
+  { key: 'Bus', label: 'Bus', labelHi: 'बस', icon: 'location' },
+  { key: 'Train', label: 'Train', labelHi: 'ट्रेन', icon: 'document' },
 ];
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
+const MONTH_NAMES_HI = [
+  'जनवरी', 'फरवरी', 'मार्च', 'अप्रैल', 'मई', 'जून',
+  'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर',
+];
 const WEEK_DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const WEEK_DAYS_HI = ['रवि', 'सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि'];
 
 interface PastClaim {
   id: string | number;
@@ -59,6 +66,7 @@ export const TravelExpenseScreen: React.FC = () => {
   const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
   const { goBack } = useNavigation();
+  const { isHindi } = useTranslation();
 
   // Active Navigation Tab
   const [activeTab, setActiveTab] = useState<'NEW_CLAIM' | 'HISTORY'>('NEW_CLAIM');
@@ -225,8 +233,8 @@ export const TravelExpenseScreen: React.FC = () => {
               });
               showToast({
                 type: 'success',
-                title: 'Receipt Captured',
-                message: 'Conveyance proof photo attached.',
+                title: isHindi ? 'रसीद कैप्चर की गई' : 'Receipt Captured',
+                message: isHindi ? 'यात्रा व्यय प्रमाण फोटो संलग्न किया गया।' : 'Conveyance proof photo attached.',
               });
             }
           }
@@ -251,8 +259,8 @@ export const TravelExpenseScreen: React.FC = () => {
             });
             showToast({
               type: 'success',
-              title: 'Receipt Selected',
-              message: 'Bill attached from gallery.',
+              title: isHindi ? 'रसीद चयनित' : 'Receipt Selected',
+              message: isHindi ? 'गैलरी से बिल संलग्न किया गया।' : 'Bill attached from gallery.',
             });
           }
         }
@@ -281,16 +289,28 @@ export const TravelExpenseScreen: React.FC = () => {
   // Form Submit
   const handleSubmitClaim = async () => {
     if (!origin.trim()) {
-      showToast({ type: 'warning', title: 'Origin Required', message: 'Please enter starting point/location.' });
+      showToast({
+        type: 'warning',
+        title: isHindi ? 'प्रारंभिक स्थान आवश्यक' : 'Origin Required',
+        message: isHindi ? 'कृपया प्रारंभिक स्थान दर्ज करें।' : 'Please enter starting point/location.',
+      });
       return;
     }
     if (!destination.trim()) {
-      showToast({ type: 'warning', title: 'Destination Required', message: 'Please enter destination unit.' });
+      showToast({
+        type: 'warning',
+        title: isHindi ? 'गंतव्य आवश्यक' : 'Destination Required',
+        message: isHindi ? 'कृपया गंतव्य यूनिट दर्ज करें।' : 'Please enter destination unit.',
+      });
       return;
     }
     const amountVal = parseFloat(fareAmount);
     if (isNaN(amountVal) || amountVal <= 0) {
-      showToast({ type: 'warning', title: 'Invalid Amount', message: 'Please enter a valid fare/claim amount.' });
+      showToast({
+        type: 'warning',
+        title: isHindi ? 'अमान्य राशि' : 'Invalid Amount',
+        message: isHindi ? 'कृपया मान्य किराया/दावा राशि दर्ज करें।' : 'Please enter a valid fare/claim amount.',
+      });
       return;
     }
 
@@ -333,8 +353,10 @@ export const TravelExpenseScreen: React.FC = () => {
 
       showToast({
         type: 'success',
-        title: 'Claim Submitted Successfully',
-        message: `Conveyance claim for ₹${amountVal} forwarded for Admin & Finance approval.`,
+        title: isHindi ? 'दावा सफलतापूर्वक सबमिट किया गया' : 'Claim Submitted Successfully',
+        message: isHindi
+          ? `₹${amountVal} का यात्रा व्यय दावा एडमिन और वित्त अनुमोदन के लिए भेजा गया।`
+          : `Conveyance claim for ₹${amountVal} forwarded for Admin & Finance approval.`,
       });
 
       // Reset and switch to history
@@ -346,19 +368,28 @@ export const TravelExpenseScreen: React.FC = () => {
     } catch (err: any) {
       showToast({
         type: 'error',
-        title: 'Submission Failed',
-        message: err?.message || 'Could not record claim. Check network.',
+        title: isHindi ? 'सबमिशन विफल' : 'Submission Failed',
+        message: err?.message || (isHindi ? 'दावा दर्ज नहीं किया जा सका। नेटवर्क जांचें।' : 'Could not record claim. Check network.'),
       });
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const getStatusLabel = (status: string) => {
+    if (!isHindi) return status;
+    if (status.includes('Approved')) return 'स्वीकृत';
+    if (status.includes('Rejected')) return 'अस्वीकृत';
+    if (status.toLowerCase() === 'pending') return 'लंबित';
+    if (status.toLowerCase() === 'submitted') return 'सबमिट किया गया';
+    return status;
+  };
+
   return (
     <AppScreenContainer
       scrollable
       contentContainerStyle={styles.container}
-      header={<AppHeader title="Conveyance & Travel" onBack={goBack} />}
+      header={<AppHeader title={isHindi ? 'यात्रा एवं वाहन व्यय' : 'Conveyance & Travel'} onBack={goBack} />}
     >
       {/* ── Tab Switcher ── */}
       <View style={styles.tabBar}>
@@ -368,7 +399,7 @@ export const TravelExpenseScreen: React.FC = () => {
           activeOpacity={0.8}
         >
           <Text style={[styles.tabText, activeTab === 'NEW_CLAIM' && styles.tabTextActive]}>
-            New Travel Claim
+            {isHindi ? 'नया यात्रा दावा' : 'New Travel Claim'}
           </Text>
         </TouchableOpacity>
 
@@ -378,7 +409,7 @@ export const TravelExpenseScreen: React.FC = () => {
           activeOpacity={0.8}
         >
           <Text style={[styles.tabText, activeTab === 'HISTORY' && styles.tabTextActive]}>
-            Past Claims & History
+            {isHindi ? 'पिछले दावे और इतिहास' : 'Past Claims & History'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -389,14 +420,16 @@ export const TravelExpenseScreen: React.FC = () => {
           <View style={styles.card}>
             <View style={styles.cardTitleRow}>
               <AppIcon name="calendar" size={18} color={brandColor} />
-              <Text style={styles.cardTitle}>Journey Details</Text>
+              <Text style={styles.cardTitle}>{isHindi ? 'यात्रा विवरण' : 'Journey Details'}</Text>
             </View>
 
             {/* Allocated Unit info pill from SQL */}
             <View style={styles.unitChipRow}>
               <AppIcon name="building" size={15} color="#64748B" />
               <Text style={styles.unitChipText} numberOfLines={1}>
-                {unitName ? `${unitName} (${unitCode})` : `Unit Code: ${unitCode}`}
+                {unitName
+                  ? `${unitName} (${unitCode})`
+                  : (isHindi ? `यूनिट कोड: ${unitCode}` : `Unit Code: ${unitCode}`)}
               </Text>
               {unitCity ? <Text style={styles.unitChipCity}>{unitCity}</Text> : null}
             </View>
@@ -405,7 +438,7 @@ export const TravelExpenseScreen: React.FC = () => {
             <TouchableOpacity activeOpacity={0.8} onPress={() => setShowDatePicker(true)}>
               <View pointerEvents="none">
                 <AppTextInput
-                  label="Travel Date *"
+                  label={isHindi ? 'यात्रा तिथि *' : 'Travel Date *'}
                   value={travelDate}
                   onChangeText={() => {}}
                   iconLeft="calendar"
@@ -417,7 +450,7 @@ export const TravelExpenseScreen: React.FC = () => {
 
             {/* Travel Mode Selector */}
             <Text style={styles.inputLabel}>
-              Mode of Travel <Text style={styles.inputRequired}>*</Text>
+              {isHindi ? 'यात्रा का माध्यम' : 'Mode of Travel'} <Text style={styles.inputRequired}>*</Text>
             </Text>
             <View style={styles.modeGrid}>
               {MODES.map((m) => {
@@ -435,7 +468,7 @@ export const TravelExpenseScreen: React.FC = () => {
                       color={isSelected ? '#4F46E5' : '#64748B'}
                     />
                     <Text style={[styles.modeLabel, isSelected && styles.modeLabelActive]}>
-                      {m.key}
+                      {isHindi ? m.labelHi : m.label}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -444,19 +477,19 @@ export const TravelExpenseScreen: React.FC = () => {
 
             {/* Origin & Destination */}
             <AppTextInput
-              label="Starting Location (From) *"
+              label={isHindi ? 'प्रारंभिक स्थान (कहाँ से) *' : 'Starting Location (From) *'}
               value={origin}
               onChangeText={setOrigin}
               iconLeft="location"
-              placeholder="e.g. Branch Office / Home"
+              placeholder={isHindi ? 'जैसे शाखा कार्यालय / घर' : 'e.g. Branch Office / Home'}
             />
 
             <AppTextInput
-              label="Destination Site (To) *"
+              label={isHindi ? 'गंतव्य साइट (कहाँ तक) *' : 'Destination Site (To) *'}
               value={destination}
               onChangeText={setDestination}
               iconLeft="location"
-              placeholder="e.g. Unit 402 Nesco Tech Park"
+              placeholder={isHindi ? 'जैसे यूनिट 402 नेस्को टेक पार्क' : 'e.g. Unit 402 Nesco Tech Park'}
             />
 
             {/* Bike Distance + Rate per KM Auto Calculator */}
@@ -465,17 +498,17 @@ export const TravelExpenseScreen: React.FC = () => {
                 <View style={styles.bikeCalcRow}>
                   <View style={styles.bikeInputWrap}>
                     <AppTextInput
-                      label="Total KM *"
+                      label={isHindi ? 'कुल किमी *' : 'Total KM *'}
                       value={distanceKm}
                       onChangeText={setDistanceKm}
                       keyboardType="numeric"
-                      placeholder="e.g. 24"
+                      placeholder={isHindi ? 'जैसे 24' : 'e.g. 24'}
                       iconLeft="navigation"
                     />
                   </View>
                   <View style={styles.bikeInputWrap}>
                     <AppTextInput
-                      label="Rate / KM (₹)"
+                      label={isHindi ? 'दर / किमी (₹)' : 'Rate / KM (₹)'}
                       value={ratePerKm}
                       onChangeText={setRatePerKm}
                       keyboardType="numeric"
@@ -488,7 +521,9 @@ export const TravelExpenseScreen: React.FC = () => {
                 <View style={styles.calcHintBox}>
                   <AppIcon name="check" size={14} color="#166534" />
                   <Text style={styles.calcHintText}>
-                    Formula: {distanceKm || '0'} KM × ₹{ratePerKm || '3.50'} = ₹{fareAmount || '0'}
+                    {isHindi
+                      ? `सूत्र: ${distanceKm || '0'} किमी × ₹${ratePerKm || '3.50'} = ₹${fareAmount || '0'}`
+                      : `Formula: ${distanceKm || '0'} KM × ₹${ratePerKm || '3.50'} = ₹${fareAmount || '0'}`}
                   </Text>
                 </View>
               </>
@@ -496,25 +531,25 @@ export const TravelExpenseScreen: React.FC = () => {
 
             {/* Fare Amount (Editable for Auto/Bus/Train, Auto-computed for Bike) */}
             <AppTextInput
-              label="Claim Amount in Rupees (₹) *"
+              label={isHindi ? 'रुपये में दावा राशि (₹) *' : 'Claim Amount in Rupees (₹) *'}
               value={fareAmount}
               onChangeText={setFareAmount}
               keyboardType="numeric"
               iconLeft="money"
-              placeholder="Total expense amount"
+              placeholder={isHindi ? 'कुल व्यय राशि' : 'Total expense amount'}
             />
 
             {/* Purpose */}
             <AppTextInput
-              label="Purpose / Remarks *"
+              label={isHindi ? 'उद्देश्य / टिप्पणी *' : 'Purpose / Remarks *'}
               value={purpose}
               onChangeText={setPurpose}
               iconLeft="document"
-              placeholder="e.g. Surprise night audit & guard muster verification"
+              placeholder={isHindi ? 'जैसे रात्रि औचक ऑडिट और गार्ड मस्टर सत्यापन' : 'e.g. Surprise night audit & guard muster verification'}
             />
 
             {/* Receipt Proof Photo Capture */}
-            <Text style={styles.inputLabel}>Fuel Bill / Travel Ticket Photo</Text>
+            <Text style={styles.inputLabel}>{isHindi ? 'ईंधन बिल / यात्रा टिकट फोटो' : 'Fuel Bill / Travel Ticket Photo'}</Text>
             <TouchableOpacity
               onPress={handleOpenReceiptPicker}
               style={[styles.receiptUploadBox, receiptImage ? styles.receiptAttachedBox : null]}
@@ -525,11 +560,11 @@ export const TravelExpenseScreen: React.FC = () => {
                   <View style={styles.receiptThumbWrap}>
                     <Image source={{ uri: receiptImage.uri }} style={styles.receiptThumb} />
                   </View>
-                  <Text style={styles.receiptTextTitle}>Receipt Attached ✓</Text>
+                  <Text style={styles.receiptTextTitle}>{isHindi ? 'रसीद संलग्न ✓' : 'Receipt Attached ✓'}</Text>
                   <Text style={styles.receiptTextSub} numberOfLines={1}>{receiptImage.name}</Text>
                   <View style={styles.receiptActionRow}>
                     <View style={styles.receiptActionBtn}>
-                      <Text style={styles.receiptActionText}>Retake Photo</Text>
+                      <Text style={styles.receiptActionText}>{isHindi ? 'फोटो दोबारा लें' : 'Retake Photo'}</Text>
                     </View>
                     <TouchableOpacity
                       onPress={(e) => {
@@ -538,16 +573,20 @@ export const TravelExpenseScreen: React.FC = () => {
                       }}
                       style={[styles.receiptActionBtn, { backgroundColor: '#FEE2E2' }]}
                     >
-                      <Text style={[styles.receiptActionText, { color: '#B91C1C' }]}>Remove</Text>
+                      <Text style={[styles.receiptActionText, { color: '#B91C1C' }]}>{isHindi ? 'हटाएं' : 'Remove'}</Text>
                     </TouchableOpacity>
                   </View>
                 </>
               ) : (
                 <>
                   <AppIcon name="camera" size={26} color={brandColor} />
-                  <Text style={styles.receiptTextTitle}>Tap to Photograph Receipt / Ticket</Text>
+                  <Text style={styles.receiptTextTitle}>
+                    {isHindi ? 'रसीद / टिकट की फोटो लेने के लिए टैप करें' : 'Tap to Photograph Receipt / Ticket'}
+                  </Text>
                   <Text style={styles.receiptTextSub}>
-                    Capture fuel bill, toll voucher, or travel ticket
+                    {isHindi
+                      ? 'ईंधन बिल, टोल वाउचर या यात्रा टिकट की फोटो लें'
+                      : 'Capture fuel bill, toll voucher, or travel ticket'}
                   </Text>
                 </>
               )}
@@ -556,7 +595,7 @@ export const TravelExpenseScreen: React.FC = () => {
             {/* Total Highlight */}
             {fareAmount ? (
               <View style={styles.totalBanner}>
-                <Text style={styles.totalBannerLabel}>Total Conveyance Claim</Text>
+                <Text style={styles.totalBannerLabel}>{isHindi ? 'कुल यात्रा व्यय दावा' : 'Total Conveyance Claim'}</Text>
                 <Text style={styles.totalBannerValue}>₹{fareAmount}</Text>
               </View>
             ) : null}
@@ -564,7 +603,11 @@ export const TravelExpenseScreen: React.FC = () => {
             {/* Submit Button */}
             <View style={styles.submitBtnWrap}>
               <AppButton
-                title={isSubmitting ? 'Submitting Claim...' : 'Submit Conveyance Claim'}
+                title={
+                  isSubmitting
+                    ? (isHindi ? 'दावा सबमिट हो रहा है...' : 'Submitting Claim...')
+                    : (isHindi ? 'यात्रा व्यय दावा सबमिट करें' : 'Submit Conveyance Claim')
+                }
                 onPress={handleSubmitClaim}
                 iconLeft="check"
                 loading={isSubmitting}
@@ -579,13 +622,17 @@ export const TravelExpenseScreen: React.FC = () => {
           {historyLoading ? (
             <View style={styles.emptyState}>
               <ActivityIndicator size="small" color={brandColor} />
-              <Text style={styles.emptyStateSub}>Loading your travel claims...</Text>
+              <Text style={styles.emptyStateSub}>
+                {isHindi ? 'आपके यात्रा दावे लोड हो रहे हैं...' : 'Loading your travel claims...'}
+              </Text>
             </View>
           ) : pastClaims.length === 0 ? (
             <View style={[styles.card, styles.emptyState]}>
               <AppIcon name="document" size={36} color="#94A3B8" />
-              <Text style={styles.emptyStateText}>No Claims Found</Text>
-              <Text style={styles.emptyStateSub}>You haven't submitted any travel claims this month.</Text>
+              <Text style={styles.emptyStateText}>{isHindi ? 'कोई दावा नहीं मिला' : 'No Claims Found'}</Text>
+              <Text style={styles.emptyStateSub}>
+                {isHindi ? 'आपने इस महीने कोई यात्रा दावा सबमिट नहीं किया है।' : "You haven't submitted any travel claims this month."}
+              </Text>
             </View>
           ) : (
             pastClaims.map((claim) => (
@@ -626,7 +673,7 @@ export const TravelExpenseScreen: React.FC = () => {
                           : styles.statusPendingText
                       }
                     >
-                      {claim.status}
+                      {getStatusLabel(claim.status)}
                     </Text>
                   </View>
                 </View>
@@ -641,7 +688,7 @@ export const TravelExpenseScreen: React.FC = () => {
         <View style={styles.modalBackdrop}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeaderRow}>
-              <Text style={styles.modalTitle}>Select Travel Date</Text>
+              <Text style={styles.modalTitle}>{isHindi ? 'यात्रा तिथि चुनें' : 'Select Travel Date'}</Text>
               <TouchableOpacity onPress={() => setShowDatePicker(false)}>
                 <AppIcon name="close" size={20} color="#64748B" />
               </TouchableOpacity>
@@ -663,7 +710,7 @@ export const TravelExpenseScreen: React.FC = () => {
                 <AppIcon name="chevron-left" size={16} color="#0F172A" />
               </TouchableOpacity>
               <Text style={styles.monthNavText}>
-                {MONTH_NAMES[pickerMonth]} {pickerYear}
+                {(isHindi ? MONTH_NAMES_HI : MONTH_NAMES)[pickerMonth]} {pickerYear}
               </Text>
               <TouchableOpacity
                 onPress={() => {
@@ -682,7 +729,7 @@ export const TravelExpenseScreen: React.FC = () => {
 
             {/* Weekday Row */}
             <View style={styles.weekDaysRow}>
-              {WEEK_DAYS.map((wd) => (
+              {(isHindi ? WEEK_DAYS_HI : WEEK_DAYS).map((wd) => (
                 <Text key={wd} style={styles.weekDayText}>{wd}</Text>
               ))}
             </View>
@@ -715,7 +762,7 @@ export const TravelExpenseScreen: React.FC = () => {
               onPress={() => setShowDatePicker(false)}
               style={styles.calendarCancelBtn}
             >
-              <Text style={styles.calendarCancelText}>Cancel</Text>
+              <Text style={styles.calendarCancelText}>{isHindi ? 'रद्द करें' : 'Cancel'}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -725,21 +772,21 @@ export const TravelExpenseScreen: React.FC = () => {
       <CustomAlertModal
         visible={isPhotoPickerOpen}
         type="choose"
-        title="Upload Receipt Proof"
-        message="Take a live photo of your petrol bill, toll slip, or ticket, or pick from gallery."
+        title={isHindi ? 'रसीद प्रमाण अपलोड करें' : 'Upload Receipt Proof'}
+        message={isHindi ? 'पेट्रोल बिल, टोल पर्ची या टिकट की लाइव फोटो लें या गैलरी से चुनें।' : 'Take a live photo of your petrol bill, toll slip, or ticket, or pick from gallery.'}
         buttons={[
           {
-            text: 'Take Live Photo (Camera)',
+            text: isHindi ? 'लाइव फोटो लें (कैमरा)' : 'Take Live Photo (Camera)',
             style: 'default',
             onPress: openCameraPicker,
           },
           {
-            text: 'Choose from Gallery',
+            text: isHindi ? 'गैलरी से चुनें' : 'Choose from Gallery',
             style: 'default',
             onPress: openGalleryPicker,
           },
           {
-            text: 'Cancel',
+            text: isHindi ? 'रद्द करें' : 'Cancel',
             style: 'cancel',
             onPress: () => setIsPhotoPickerOpen(false),
           },

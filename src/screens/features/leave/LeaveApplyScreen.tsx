@@ -7,6 +7,7 @@ import { useTenantStore } from '../../../store/tenantStore';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
 import { staffApi } from '../../../api';
+import { useTranslation } from '../../../i18n';
 
 interface LeaveBalanceItem {
   abbreviation: string;
@@ -30,12 +31,13 @@ interface LeaveHistoryItem {
 }
 
 const LEAVE_TYPES = [
-  { label: 'Casual Leave', code: 'CL', color: '#2563EB' },
-  { label: 'Sick Leave', code: 'SL', color: '#D97706' },
-  { label: 'Paid Leave', code: 'PL', color: '#16A34A' },
+  { label: 'Casual Leave', labelHi: 'आकस्मिक अवकाश', shortHi: 'आकस्मिक', code: 'CL', color: '#2563EB' },
+  { label: 'Sick Leave', labelHi: 'बीमारी अवकाश', shortHi: 'बीमारी', code: 'SL', color: '#D97706' },
+  { label: 'Paid Leave', labelHi: 'सवेतन अवकाश', shortHi: 'सवेतन', code: 'PL', color: '#16A34A' },
 ];
 
 export const LeaveApplyScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const [activeTab, setActiveTab] = useState<'APPLY' | 'HISTORY'>('APPLY');
   const [selectedType, setSelectedType] = useState<string>('CL');
   const [startDate, setStartDate] = useState<string>(() => {
@@ -76,7 +78,7 @@ export const LeaveApplyScreen: React.FC = () => {
       type,
       buttons: buttons || [
         {
-          text: 'OK',
+          text: isHindi ? 'ठीक है' : 'OK',
           onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
         },
       ],
@@ -209,8 +211,8 @@ export const LeaveApplyScreen: React.FC = () => {
   const handleSubmitLeave = async () => {
     if (!reason.trim()) {
       showAlert(
-        'Reason Required',
-        'Please provide a reason for your leave request.',
+        isHindi ? 'कारण आवश्यक है' : 'Reason Required',
+        isHindi ? 'कृपया अपने अवकाश अनुरोध का कारण बताएं।' : 'Please provide a reason for your leave request.',
         'warning'
       );
       return;
@@ -239,12 +241,14 @@ export const LeaveApplyScreen: React.FC = () => {
         fetchBalances();
         fetchHistory();
         showAlert(
-          'Leave Request Submitted',
-          `${selectedType} request submitted successfully for approval.`,
+          isHindi ? 'अवकाश अनुरोध सबमिट किया गया' : 'Leave Request Submitted',
+          isHindi
+            ? `${selectedType} अनुरोध स्वीकृति के लिए सफलतापूर्वक सबमिट किया गया।`
+            : `${selectedType} request submitted successfully for approval.`,
           'success',
           [
             {
-              text: 'View History',
+              text: isHindi ? 'इतिहास देखें' : 'View History',
               onPress: () => {
                 setAlertConfig((prev) => ({ ...prev, visible: false }));
                 setActiveTab('HISTORY');
@@ -254,12 +258,12 @@ export const LeaveApplyScreen: React.FC = () => {
         );
       } else {
         showAlert(
-          'Leave Application Logged',
-          res.error || `${selectedType} request routed to ${reportingOfficer}.`,
+          isHindi ? 'अवकाश आवेदन दर्ज' : 'Leave Application Logged',
+          res.error || (isHindi ? `${selectedType} अनुरोध ${reportingOfficer} को भेजा गया।` : `${selectedType} request routed to ${reportingOfficer}.`),
           'info',
           [
             {
-              text: 'OK',
+              text: isHindi ? 'ठीक है' : 'OK',
               onPress: () => {
                 setAlertConfig((prev) => ({ ...prev, visible: false }));
                 setActiveTab('HISTORY');
@@ -270,12 +274,12 @@ export const LeaveApplyScreen: React.FC = () => {
       }
     } catch (e: any) {
       showAlert(
-        'Leave Application Logged',
-        `${selectedType} request recorded locally.`,
+        isHindi ? 'अवकाश आवेदन दर्ज' : 'Leave Application Logged',
+        isHindi ? `${selectedType} अनुरोध स्थानीय रूप से दर्ज किया गया।` : `${selectedType} request recorded locally.`,
         'info',
         [
           {
-            text: 'OK',
+            text: isHindi ? 'ठीक है' : 'OK',
             onPress: () => {
               setAlertConfig((prev) => ({ ...prev, visible: false }));
               setActiveTab('HISTORY');
@@ -295,13 +299,23 @@ export const LeaveApplyScreen: React.FC = () => {
     return { bg: '#FEF3C7', text: '#B45309' };
   };
 
+  const getDisplayStatus = (status?: string) => {
+    const s = (status || '').toUpperCase();
+    if (s.includes('APPROV')) return isHindi ? 'स्वीकृत' : status || 'Approved';
+    if (s.includes('REJECT')) return isHindi ? 'अस्वीकृत' : status || 'Rejected';
+    if (s.includes('CANCEL')) return isHindi ? 'रद्द' : status || 'Cancelled';
+    return isHindi ? 'लंबित' : status || 'Pending';
+  };
+
+  const selectedLeaveMeta = LEAVE_TYPES.find((t) => t.code === selectedType);
+
   return (
     <AppScreenContainer
       scrollable
       header={
         <AppHeader
-          title="Leave Balance & Apply"
-          subtitle="Annual Quota & Records"
+          title={isHindi ? 'अवकाश शेष और आवेदन' : 'Leave Balance & Apply'}
+          subtitle={isHindi ? 'वार्षिक कोटा और रिकॉर्ड' : 'Annual Quota & Records'}
           onBack={goBack}
         />
       }
@@ -316,7 +330,7 @@ export const LeaveApplyScreen: React.FC = () => {
           activeOpacity={0.75}
         >
           <Text style={[styles.tabText, activeTab === 'APPLY' && styles.tabTextActive]}>
-            Apply Leave
+            {isHindi ? 'अवकाश आवेदन' : 'Apply Leave'}
           </Text>
         </TouchableOpacity>
 
@@ -326,7 +340,7 @@ export const LeaveApplyScreen: React.FC = () => {
           activeOpacity={0.75}
         >
           <Text style={[styles.tabText, activeTab === 'HISTORY' && styles.tabTextActive]}>
-            History ({historyList.length})
+            {isHindi ? `इतिहास (${historyList.length})` : `History (${historyList.length})`}
           </Text>
         </TouchableOpacity>
       </View>
@@ -334,42 +348,48 @@ export const LeaveApplyScreen: React.FC = () => {
       {/* Hero Summary Card: Exactly 5 Days Remaining out of 6 Annual Quota */}
       <View style={styles.heroCard}>
         <View style={styles.heroHeaderRow}>
-          <Text style={styles.heroHeaderLabel}>Total Remaining Balance</Text>
+          <Text style={styles.heroHeaderLabel}>
+            {isHindi ? 'कुल शेष अवकाश' : 'Total Remaining Balance'}
+          </Text>
           <View style={styles.heroBadge}>
-            <Text style={styles.heroBadgeText}>Annual Quota: {summary.totalQuota} Days</Text>
+            <Text style={styles.heroBadgeText}>
+              {isHindi ? `वार्षिक कोटा: ${summary.totalQuota} दिन` : `Annual Quota: ${summary.totalQuota} Days`}
+            </Text>
           </View>
         </View>
 
         <View style={styles.heroMainRow}>
           <Text style={styles.heroDaysVal}>{summary.totalRemaining}</Text>
-          <Text style={styles.heroDaysSub}>Days Left to Apply</Text>
+          <Text style={styles.heroDaysSub}>
+            {isHindi ? 'आवेदन के लिए शेष दिन' : 'Days Left to Apply'}
+          </Text>
         </View>
       </View>
 
       {/* 3-Column Quota Breakdown Cards (Casual, Sick, Paid) */}
       <View style={styles.quotaGrid}>
         <View style={styles.quotaCard}>
-          <Text style={styles.quotaTitle}>Casual (CL)</Text>
+          <Text style={styles.quotaTitle}>{isHindi ? 'आकस्मिक (CL)' : 'Casual (CL)'}</Text>
           <Text style={[styles.quotaVal, { color: '#2563EB' }]}>
             {breakdown['CL']?.remaining ?? 0} / {breakdown['CL']?.quota ?? 0}
           </Text>
-          <Text style={styles.quotaSub}>Days Left</Text>
+          <Text style={styles.quotaSub}>{isHindi ? 'दिन शेष' : 'Days Left'}</Text>
         </View>
 
         <View style={styles.quotaCard}>
-          <Text style={styles.quotaTitle}>Sick (SL)</Text>
+          <Text style={styles.quotaTitle}>{isHindi ? 'बीमारी (SL)' : 'Sick (SL)'}</Text>
           <Text style={[styles.quotaVal, { color: '#D97706' }]}>
             {breakdown['SL']?.remaining ?? 0} / {breakdown['SL']?.quota ?? 0}
           </Text>
-          <Text style={styles.quotaSub}>Days Left</Text>
+          <Text style={styles.quotaSub}>{isHindi ? 'दिन शेष' : 'Days Left'}</Text>
         </View>
 
         <View style={styles.quotaCard}>
-          <Text style={styles.quotaTitle}>Paid (PL)</Text>
+          <Text style={styles.quotaTitle}>{isHindi ? 'सवेतन (PL)' : 'Paid (PL)'}</Text>
           <Text style={[styles.quotaVal, { color: '#16A34A' }]}>
             {breakdown['PL']?.remaining ?? 0} / {breakdown['PL']?.quota ?? 0}
           </Text>
-          <Text style={styles.quotaSub}>Days Left</Text>
+          <Text style={styles.quotaSub}>{isHindi ? 'दिन शेष' : 'Days Left'}</Text>
         </View>
       </View>
 
@@ -379,18 +399,24 @@ export const LeaveApplyScreen: React.FC = () => {
           <View style={styles.balanceBox}>
             <View style={{ flex: 1 }}>
               <Text style={styles.balanceLabel}>
-                {LEAVE_TYPES.find((t) => t.code === selectedType)?.label || selectedType} Quota
+                {isHindi
+                  ? `${selectedLeaveMeta?.labelHi || selectedType} कोटा`
+                  : `${selectedLeaveMeta?.label || selectedType} Quota`}
               </Text>
               <Text style={styles.balanceSub}>
-                {balRemaining} of {maxAllowed} Days Available this Year
+                {isHindi
+                  ? `इस वर्ष ${maxAllowed} में से ${balRemaining} दिन उपलब्ध`
+                  : `${balRemaining} of ${maxAllowed} Days Available this Year`}
               </Text>
             </View>
             <View style={styles.quotaBadge}>
-              <Text style={[styles.balanceVal, { color: brandColor }]}>{balRemaining} Days Left</Text>
+              <Text style={[styles.balanceVal, { color: brandColor }]}>
+                {isHindi ? `${balRemaining} दिन शेष` : `${balRemaining} Days Left`}
+              </Text>
             </View>
           </View>
 
-          <Text style={styles.sectionTitle}>SELECT LEAVE TYPE</Text>
+          <Text style={styles.sectionTitle}>{isHindi ? 'अवकाश प्रकार चुनें' : 'SELECT LEAVE TYPE'}</Text>
           <View style={styles.typeRow}>
             {LEAVE_TYPES.map((lt) => {
               const isSelected = selectedType === lt.code;
@@ -403,11 +429,11 @@ export const LeaveApplyScreen: React.FC = () => {
                   activeOpacity={0.7}
                 >
                   <Text style={[styles.typeText, isSelected && styles.typeTextActive]}>
-                    {lt.label.split(' ')[0]} ({lt.code})
+                    {isHindi ? lt.shortHi : lt.label.split(' ')[0]} ({lt.code})
                   </Text>
                   <View style={[styles.typePill, isSelected && styles.typePillActive]}>
                     <Text style={[styles.typePillText, isSelected && styles.typePillTextActive]}>
-                      {rem} left
+                      {isHindi ? `${rem} शेष` : `${rem} left`}
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -416,29 +442,29 @@ export const LeaveApplyScreen: React.FC = () => {
           </View>
 
           <AppTextInput
-            label="Reporting Officer"
+            label={isHindi ? 'रिपोर्टिंग अधिकारी' : 'Reporting Officer'}
             value={reportingOfficer}
             editable={false}
             iconLeft="person"
           />
 
           <AppTextInput
-            label="Start Date (DD/MM/YYYY)"
+            label={isHindi ? 'प्रारंभ तिथि (DD/MM/YYYY)' : 'Start Date (DD/MM/YYYY)'}
             value={startDate}
             onChangeText={setStartDate}
             iconLeft="calendar"
           />
 
           <AppTextInput
-            label="End Date (DD/MM/YYYY)"
+            label={isHindi ? 'समाप्ति तिथि (DD/MM/YYYY)' : 'End Date (DD/MM/YYYY)'}
             value={endDate}
             onChangeText={setEndDate}
             iconLeft="calendar"
           />
 
           <AppTextInput
-            label="Reason for Leave"
-            placeholder="e.g. Attending family function in hometown"
+            label={isHindi ? 'अवकाश का कारण' : 'Reason for Leave'}
+            placeholder={isHindi ? 'उदा. गृहनगर में पारिवारिक समारोह में शामिल होना' : 'e.g. Attending family function in hometown'}
             value={reason}
             onChangeText={setReason}
             iconLeft="document"
@@ -446,7 +472,11 @@ export const LeaveApplyScreen: React.FC = () => {
           />
 
           <AppButton
-            title={submitting ? 'Submitting...' : 'Submit Leave Request'}
+            title={
+              submitting
+                ? (isHindi ? 'सबमिट हो रहा है...' : 'Submitting...')
+                : (isHindi ? 'अवकाश अनुरोध सबमिट करें' : 'Submit Leave Request')
+            }
             onPress={handleSubmitLeave}
             iconLeft="check"
             style={styles.submitBtn}
@@ -461,15 +491,19 @@ export const LeaveApplyScreen: React.FC = () => {
             <View style={{ paddingVertical: 40, alignItems: 'center' }}>
               <ActivityIndicator size="small" color={colors.primary} />
               <Text style={{ marginTop: 8, fontSize: 12, color: colors.textSecondary }}>
-                Loading leave transactions...
+                {isHindi ? 'अवकाश लेनदेन लोड हो रहे हैं...' : 'Loading leave transactions...'}
               </Text>
             </View>
           ) : historyList.length === 0 ? (
             <View style={styles.emptyBox}>
               <Text style={styles.emptyIcon}>📝</Text>
-              <Text style={styles.emptyTitle}>No Leave Applications Yet</Text>
+              <Text style={styles.emptyTitle}>
+                {isHindi ? 'अभी तक कोई अवकाश आवेदन नहीं' : 'No Leave Applications Yet'}
+              </Text>
               <Text style={styles.emptySubtitle}>
-                Submitted leave requests and approvals will appear here.
+                {isHindi
+                  ? 'सबमिट किए गए अवकाश अनुरोध और स्वीकृतियां यहां दिखाई देंगी।'
+                  : 'Submitted leave requests and approvals will appear here.'}
               </Text>
             </View>
           ) : (
@@ -483,7 +517,7 @@ export const LeaveApplyScreen: React.FC = () => {
                     </View>
                     <View style={[styles.statusBadge, { backgroundColor: stStyle.bg }]}>
                       <Text style={[styles.statusBadgeText, { color: stStyle.text }]}>
-                        {item.leave_status || 'Pending'}
+                        {getDisplayStatus(item.leave_status)}
                       </Text>
                     </View>
                   </View>
@@ -493,20 +527,22 @@ export const LeaveApplyScreen: React.FC = () => {
                       {item.from_date} ➔ {item.to_date}
                     </Text>
                     <View style={styles.historyDaysPill}>
-                      <Text style={styles.historyDaysText}>{item.no_of_days} Day(s)</Text>
+                      <Text style={styles.historyDaysText}>
+                        {item.no_of_days} {isHindi ? 'दिन' : 'Day(s)'}
+                      </Text>
                     </View>
                   </View>
 
                   <Text style={styles.historyReasonText}>
-                    💬 Reason: {item.leave_reason || 'Personal Work'}
+                    💬 {isHindi ? 'कारण' : 'Reason'}: {item.leave_reason || (isHindi ? 'व्यक्तिगत कार्य' : 'Personal Work')}
                   </Text>
 
                   <View style={styles.historyFooter}>
                     <Text style={styles.historyFooterText}>
-                      Routed to: {item.reporing_to || item.manager || 'Manager'}
+                      {isHindi ? 'भेजा गया' : 'Routed to'}: {item.reporing_to || item.manager || (isHindi ? 'प्रबंधक' : 'Manager')}
                     </Text>
                     <Text style={styles.historyFooterText}>
-                      ID: #{item.leave_id}
+                      {isHindi ? 'आईडी' : 'ID'}: #{item.leave_id}
                     </Text>
                   </View>
                 </View>

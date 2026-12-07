@@ -23,11 +23,13 @@ import {
 import { useNavigation } from '../../../navigation/navigationContext';
 import { superadminApi, BackendUserItem } from '../../../api';
 import { colors } from '../../../theme';
+import { useTranslation } from '../../../i18n';
 
 // Module-level in-memory cache
 let cachedUsers: BackendUserItem[] | null = null;
 
 export const UserManagementScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const { goBack } = useNavigation();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 24 : 16);
@@ -62,17 +64,21 @@ export const UserManagementScreen: React.FC = () => {
     const cleanConfirm = confirmAdminPassword.trim();
 
     if (!cleanNew) {
-      setResetError('Please enter a new password.');
+      setResetError(isHindi ? 'कृपया नया पासवर्ड दर्ज करें।' : 'Please enter a new password.');
       return;
     }
 
     if (cleanNew.length < 9) {
-      setResetError('Password must be at least 9 characters (e.g. Staff@1234).');
+      setResetError(
+        isHindi
+          ? 'पासवर्ड कम से कम 9 अक्षरों का होना चाहिए (उदा. Staff@1234)।'
+          : 'Password must be at least 9 characters (e.g. Staff@1234).'
+      );
       return;
     }
 
     if (cleanNew !== cleanConfirm) {
-      setResetError('Passwords do not match.');
+      setResetError(isHindi ? 'पासवर्ड मेल नहीं खाते।' : 'Passwords do not match.');
       return;
     }
 
@@ -93,17 +99,27 @@ export const UserManagementScreen: React.FC = () => {
         setConfirmAdminPassword('');
         setAlertConfig({
           visible: true,
-          title: 'Password Reset Successful',
-          message: `Password has been reset for ${userObj.username}. The employee can now log in with the new password.`,
+          title: isHindi ? 'पासवर्ड रीसेट सफल' : 'Password Reset Successful',
+          message: isHindi
+            ? `${userObj.username} के लिए पासवर्ड रीसेट कर दिया गया है। कर्मचारी अब नए पासवर्ड से लॉग इन कर सकते हैं।`
+            : `Password has been reset for ${userObj.username}. The employee can now log in with the new password.`,
           type: 'success',
         });
       } else {
-        const err = res.error || (res.data as any)?.detail || 'Failed to reset password';
+        const err =
+          res.error ||
+          (res.data as any)?.detail ||
+          (isHindi ? 'पासवर्ड रीसेट करने में विफल' : 'Failed to reset password');
         setResetError(typeof err === 'string' ? err : JSON.stringify(err));
       }
     } catch (err: any) {
       setResetLoading(false);
-      setResetError(err?.message || 'Network error while resetting password.');
+      setResetError(
+        err?.message ||
+          (isHindi
+            ? 'पासवर्ड रीसेट करते समय नेटवर्क त्रुटि।'
+            : 'Network error while resetting password.')
+      );
     }
   };
 
@@ -144,23 +160,29 @@ export const UserManagementScreen: React.FC = () => {
         );
         setAlertConfig({
           visible: true,
-          title: 'Status Updated',
-          message: `User ${user.username} is now ${newStatus ? 'Active' : 'Blocked'}.`,
+          title: isHindi ? 'स्थिति अपडेट की गई' : 'Status Updated',
+          message: isHindi
+            ? `उपयोगकर्ता ${user.username} अब ${newStatus ? 'सक्रिय' : 'अवरुद्ध'} है।`
+            : `User ${user.username} is now ${newStatus ? 'Active' : 'Blocked'}.`,
           type: 'success',
         });
       } else {
         setAlertConfig({
           visible: true,
-          title: 'Update Failed',
-          message: 'Could not change user status in MySQL.',
+          title: isHindi ? 'अपडेट विफल' : 'Update Failed',
+          message: isHindi
+            ? 'MySQL में उपयोगकर्ता की स्थिति बदली नहीं जा सकी।'
+            : 'Could not change user status in MySQL.',
           type: 'danger',
         });
       }
     } catch (err: any) {
       setAlertConfig({
         visible: true,
-        title: 'Error',
-        message: err?.message || 'Network error while updating user.',
+        title: isHindi ? 'त्रुटि' : 'Error',
+        message:
+          err?.message ||
+          (isHindi ? 'उपयोगकर्ता अपडेट करते समय नेटवर्क त्रुटि।' : 'Network error while updating user.'),
         type: 'danger',
       });
     } finally {
@@ -213,7 +235,13 @@ export const UserManagementScreen: React.FC = () => {
             <Text
               style={item.is_active ? styles.statusTextActive : styles.statusTextInactive}
             >
-              {item.is_active ? 'Active' : 'Blocked'}
+              {item.is_active
+                ? isHindi
+                  ? 'सक्रिय'
+                  : 'Active'
+                : isHindi
+                  ? 'अवरुद्ध'
+                  : 'Blocked'}
             </Text>
           </View>
         </View>
@@ -221,7 +249,7 @@ export const UserManagementScreen: React.FC = () => {
         <View style={styles.cardBottomRow}>
           <View style={styles.rolePill}>
             <Text style={styles.rolePillText}>
-              Role: {item.current_role || 'Not Assigned'}
+              {isHindi ? 'भूमिका' : 'Role'}: {item.current_role || (isHindi ? 'अनिर्धारित' : 'Not Assigned')}
             </Text>
           </View>
 
@@ -237,7 +265,9 @@ export const UserManagementScreen: React.FC = () => {
               activeOpacity={0.7}
             >
               <AppIcon name="lock" size={11} color="#4F46E5" />
-              <Text style={styles.resetPwBtnText}>Reset Pw</Text>
+              <Text style={styles.resetPwBtnText}>
+                {isHindi ? 'पासवर्ड रीसेट' : 'Reset Pw'}
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -258,7 +288,13 @@ export const UserManagementScreen: React.FC = () => {
                     { color: item.is_active ? '#DC2626' : '#059669' },
                   ]}
                 >
-                  {item.is_active ? 'Block User' : 'Activate User'}
+                  {item.is_active
+                    ? isHindi
+                      ? 'ब्लॉक करें'
+                      : 'Block User'
+                    : isHindi
+                      ? 'सक्रिय करें'
+                      : 'Activate User'}
                 </Text>
               )}
             </TouchableOpacity>
@@ -284,9 +320,11 @@ export const UserManagementScreen: React.FC = () => {
             <AppIcon name="chevronLeft" size={18} color="#0F172A" />
           </TouchableOpacity>
           <View>
-            <Text style={styles.headerTitle}>User Management</Text>
+            <Text style={styles.headerTitle}>
+              {isHindi ? 'उपयोगकर्ता प्रबंधन' : 'User Management'}
+            </Text>
             <Text style={styles.headerSubtitle}>
-              Live MySQL Authentication Directory
+              {isHindi ? 'लाइव MySQL प्रमाणीकरण निर्देशिका' : 'Live MySQL Authentication Directory'}
             </Text>
           </View>
         </View>
@@ -295,7 +333,11 @@ export const UserManagementScreen: React.FC = () => {
       {/* Search Input */}
       <View style={styles.searchBoxWrap}>
         <AppTextInput
-          placeholder="Search by username, login name, or role..."
+          placeholder={
+            isHindi
+              ? 'यूज़रनेम, लॉगिन नाम या भूमिका से खोजें...'
+              : 'Search by username, login name, or role...'
+          }
           value={searchQuery}
           onChangeText={setSearchQuery}
           iconLeft="search"
@@ -305,7 +347,9 @@ export const UserManagementScreen: React.FC = () => {
       {/* Stats row */}
       <View style={styles.statsRow}>
         <Text style={styles.statsText}>
-          Total Users: {users.length} • Showing: {filteredUsers.length}
+          {isHindi
+            ? `कुल उपयोगकर्ता: ${users.length} • प्रदर्शित: ${filteredUsers.length}`
+            : `Total Users: ${users.length} • Showing: ${filteredUsers.length}`}
         </Text>
       </View>
 
@@ -313,7 +357,9 @@ export const UserManagementScreen: React.FC = () => {
       {loading ? (
         <View style={styles.emptyWrap}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.emptyText}>Fetching live users from backend...</Text>
+          <Text style={styles.emptyText}>
+            {isHindi ? 'बैकएंड से लाइव उपयोगकर्ता लाए जा रहे हैं...' : 'Fetching live users from backend...'}
+          </Text>
         </View>
       ) : (
         <FlatList
@@ -328,7 +374,9 @@ export const UserManagementScreen: React.FC = () => {
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
               <AppIcon name="person" size={32} color="#94A3B8" />
-              <Text style={styles.emptyText}>No users matched your query.</Text>
+              <Text style={styles.emptyText}>
+                {isHindi ? 'आपकी खोज से कोई उपयोगकर्ता नहीं मिला।' : 'No users matched your query.'}
+              </Text>
             </View>
           }
         />
@@ -342,7 +390,7 @@ export const UserManagementScreen: React.FC = () => {
         message={alertConfig.message}
         buttons={[
           {
-            text: 'OK',
+            text: isHindi ? 'ठीक है' : 'OK',
             onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
           },
         ]}
@@ -381,9 +429,11 @@ export const UserManagementScreen: React.FC = () => {
                     <AppIcon name="lock" size={18} color="#4F46E5" />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.modalTitle}>Reset User Password</Text>
+                    <Text style={styles.modalTitle}>
+                      {isHindi ? 'उपयोगकर्ता पासवर्ड रीसेट करें' : 'Reset User Password'}
+                    </Text>
                     <Text style={styles.modalSubtitle}>
-                      Target ID: {selectedUserForReset?.username}
+                      {isHindi ? 'लक्ष्य आईडी' : 'Target ID'}: {selectedUserForReset?.username}
                     </Text>
                   </View>
                 </View>
@@ -392,8 +442,8 @@ export const UserManagementScreen: React.FC = () => {
 
                 <View style={{ gap: 12 }}>
                   <AppTextInput
-                    label="New Password"
-                    placeholder="Min 9 chars (e.g. Staff@1234)"
+                    label={isHindi ? 'नया पासवर्ड' : 'New Password'}
+                    placeholder={isHindi ? 'न्यूनतम 9 अक्षर (उदा. Staff@1234)' : 'Min 9 chars (e.g. Staff@1234)'}
                     value={newAdminPassword}
                     onChangeText={(t) => {
                       setNewAdminPassword(t);
@@ -401,13 +451,13 @@ export const UserManagementScreen: React.FC = () => {
                     }}
                     isPassword
                     iconLeft="lock"
-                    helperText="Must be >= 9 characters"
+                    helperText={isHindi ? 'कम से कम 9 अक्षर होने चाहिए' : 'Must be >= 9 characters'}
                   />
                   <PasswordStrengthMeter password={newAdminPassword} minChars={9} />
 
                   <AppTextInput
-                    label="Confirm New Password"
-                    placeholder="Re-enter new password"
+                    label={isHindi ? 'नया पासवर्ड पुष्टि करें' : 'Confirm New Password'}
+                    placeholder={isHindi ? 'नया पासवर्ड पुनः दर्ज करें' : 'Re-enter new password'}
                     value={confirmAdminPassword}
                     onChangeText={(t) => {
                       setConfirmAdminPassword(t);
@@ -420,14 +470,22 @@ export const UserManagementScreen: React.FC = () => {
 
                 <View style={styles.modalActions}>
                   <AppButton
-                    title="Cancel"
+                    title={isHindi ? 'रद्द करें' : 'Cancel'}
                     variant="secondary"
                     onPress={() => setSelectedUserForReset(null)}
                     disabled={resetLoading}
                     style={{ flex: 1 }}
                   />
                   <AppButton
-                    title={resetLoading ? 'Resetting...' : 'Reset Password'}
+                    title={
+                      resetLoading
+                        ? isHindi
+                          ? 'रीसेट हो रहा है...'
+                          : 'Resetting...'
+                        : isHindi
+                          ? 'पासवर्ड रीसेट करें'
+                          : 'Reset Password'
+                    }
                     variant="primary"
                     onPress={handleAdminResetPassword}
                     loading={resetLoading}

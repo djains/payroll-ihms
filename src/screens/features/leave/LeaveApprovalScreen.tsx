@@ -24,6 +24,7 @@ import {
 import { useNavigation } from '../../../navigation/navigationContext';
 import { staffApi, superadminApi, BackendUnit, apiClient, API_ENDPOINTS } from '../../../api';
 import { showToast } from '../../../store/toastStore';
+import { useTranslation } from '../../../i18n';
 
 interface LeaveApplicationItem {
   leave_id: number;
@@ -46,6 +47,7 @@ interface LeaveApplicationItem {
 }
 
 export const LeaveApprovalScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const { goBack } = useNavigation();
 
   const [applications, setApplications] = useState<LeaveApplicationItem[]>([]);
@@ -121,8 +123,8 @@ export const LeaveApprovalScreen: React.FC = () => {
       console.warn('[LeaveApprovalScreen] Fetch error:', e);
       showToast({
         type: 'error',
-        title: 'Network Error',
-        message: 'Could not load leave requests from backend.',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message: isHindi ? 'बैकएंड से अवकाश अनुरोध लोड नहीं हो सके।' : 'Could not load leave requests from backend.',
       });
     } finally {
       setLoading(false);
@@ -142,17 +144,19 @@ export const LeaveApprovalScreen: React.FC = () => {
   const handleApprove = (item: LeaveApplicationItem) => {
     setAlertConfig({
       visible: true,
-      title: 'Approve Leave Request ✅',
-      message: `Approve ${item.no_of_days} day(s) ${item.leave_type} leave for ${item.emp_name || item.emp_code}?\n\nThis will automatically deduct ${item.no_of_days} day(s) from their leave balance.`,
+      title: isHindi ? 'अवकाश अनुरोध स्वीकृत करें ✅' : 'Approve Leave Request ✅',
+      message: isHindi
+        ? `क्या ${item.emp_name || item.emp_code} के लिए ${item.no_of_days} दिन का ${item.leave_type} अवकाश स्वीकृत करें?\n\nयह उनके अवकाश शेष से स्वचालित रूप से ${item.no_of_days} दिन घटा देगा।`
+        : `Approve ${item.no_of_days} day(s) ${item.leave_type} leave for ${item.emp_name || item.emp_code}?\n\nThis will automatically deduct ${item.no_of_days} day(s) from their leave balance.`,
       type: 'warning',
       buttons: [
         {
-          text: 'Cancel',
+          text: isHindi ? 'रद्द करें' : 'Cancel',
           style: 'cancel',
           onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
         },
         {
-          text: 'Approve ✅',
+          text: isHindi ? 'स्वीकृत करें ✅' : 'Approve ✅',
           style: 'default',
           onPress: async () => {
             setAlertConfig((prev) => ({ ...prev, visible: false }));
@@ -162,12 +166,14 @@ export const LeaveApprovalScreen: React.FC = () => {
               if (res.success) {
                 setAlertConfig({
                   visible: true,
-                  title: 'Leave Approved ✅',
-                  message: `Leave request for ${item.emp_name || item.emp_code} has been approved successfully.`,
+                  title: isHindi ? 'अवकाश स्वीकृत ✅' : 'Leave Approved ✅',
+                  message: isHindi
+                    ? `${item.emp_name || item.emp_code} का अवकाश अनुरोध सफलतापूर्वक स्वीकृत हो गया है।`
+                    : `Leave request for ${item.emp_name || item.emp_code} has been approved successfully.`,
                   type: 'success',
                   buttons: [
                     {
-                      text: 'OK',
+                      text: isHindi ? 'ठीक है' : 'OK',
                       onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
                     },
                   ],
@@ -176,12 +182,12 @@ export const LeaveApprovalScreen: React.FC = () => {
               } else {
                 setAlertConfig({
                   visible: true,
-                  title: 'Approval Failed',
-                  message: res.error || 'Could not approve leave.',
+                  title: isHindi ? 'स्वीकृति विफल' : 'Approval Failed',
+                  message: res.error || (isHindi ? 'अवकाश स्वीकृत नहीं हो सका।' : 'Could not approve leave.'),
                   type: 'danger',
                   buttons: [
                     {
-                      text: 'OK',
+                      text: isHindi ? 'ठीक है' : 'OK',
                       onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
                     },
                   ],
@@ -190,12 +196,12 @@ export const LeaveApprovalScreen: React.FC = () => {
             } catch (err: any) {
               setAlertConfig({
                 visible: true,
-                title: 'Error',
-                message: err?.message || 'Server error occurred during approval.',
+                title: isHindi ? 'त्रुटि' : 'Error',
+                message: err?.message || (isHindi ? 'स्वीकृति के दौरान सर्वर त्रुटि हुई।' : 'Server error occurred during approval.'),
                 type: 'danger',
                 buttons: [
                   {
-                    text: 'OK',
+                    text: isHindi ? 'ठीक है' : 'OK',
                     onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
                   },
                 ],
@@ -220,8 +226,10 @@ export const LeaveApprovalScreen: React.FC = () => {
     if (!rejectComment.trim()) {
       showToast({
         type: 'warning',
-        title: 'Comment Required',
-        message: 'Please enter a reason or next availability for rejection.',
+        title: isHindi ? 'टिप्पणी आवश्यक है' : 'Comment Required',
+        message: isHindi
+          ? 'कृपया अस्वीकृति का कारण या अगली उपलब्धता दर्ज करें।'
+          : 'Please enter a reason or next availability for rejection.',
       });
       return;
     }
@@ -235,22 +243,22 @@ export const LeaveApprovalScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: 'Leave Rejected',
-          message: `Leave request has been rejected.`,
+          title: isHindi ? 'अवकाश अस्वीकृत' : 'Leave Rejected',
+          message: isHindi ? 'अवकाश अनुरोध अस्वीकृत कर दिया गया है।' : 'Leave request has been rejected.',
         });
         fetchLeaveRequests();
       } else {
         showToast({
           type: 'error',
-          title: 'Rejection Failed',
-          message: res.error || 'Could not reject leave.',
+          title: isHindi ? 'अस्वीकृति विफल' : 'Rejection Failed',
+          message: res.error || (isHindi ? 'अवकाश अस्वीकृत नहीं हो सका।' : 'Could not reject leave.'),
         });
       }
     } catch (err: any) {
       showToast({
         type: 'error',
-        title: 'Error',
-        message: err?.message || 'Server error occurred during rejection.',
+        title: isHindi ? 'त्रुटि' : 'Error',
+        message: err?.message || (isHindi ? 'अस्वीकृति के दौरान सर्वर त्रुटि हुई।' : 'Server error occurred during rejection.'),
       });
     } finally {
       setActionInProgressId(null);
@@ -331,14 +339,14 @@ export const LeaveApprovalScreen: React.FC = () => {
             <Text style={styles.workerAvatarText}>{initial}</Text>
           </View>
           <View style={styles.workerMeta}>
-            <Text style={styles.workerName}>{item.emp_name || 'Worker'}</Text>
+            <Text style={styles.workerName}>{item.emp_name || (isHindi ? 'कर्मचारी' : 'Worker')}</Text>
             <Text style={styles.workerSubText}>
-              ID: {item.emp_code} • Type: {item.leave_type}
+              {isHindi ? 'आईडी' : 'ID'}: {item.emp_code} • {isHindi ? 'प्रकार' : 'Type'}: {item.leave_type}
             </Text>
             <View style={styles.unitBadgeRow}>
               <AppIcon name="location" size={10} color="#0F766E" />
               <Text style={styles.unitBadgeRowText} numberOfLines={1}>
-                Unit: {workerUnit || 'General Site'}
+                {isHindi ? 'यूनिट' : 'Unit'}: {workerUnit || (isHindi ? 'सामान्य साइट' : 'General Site')}
               </Text>
             </View>
           </View>
@@ -362,7 +370,11 @@ export const LeaveApprovalScreen: React.FC = () => {
                   : styles.statusTextPending,
               ]}
             >
-              {item.leave_status || 'Pending'}
+              {isApproved
+                ? (isHindi ? 'स्वीकृत' : item.leave_status || 'Approved')
+                : isRejected
+                ? (isHindi ? 'अस्वीकृत' : item.leave_status || 'Rejected')
+                : (isHindi ? 'लंबित' : item.leave_status || 'Pending')}
             </Text>
           </View>
         </View>
@@ -370,18 +382,20 @@ export const LeaveApprovalScreen: React.FC = () => {
         {/* Details Box */}
         <View style={styles.detailsBox}>
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Duration</Text>
+            <Text style={styles.detailLabel}>{isHindi ? 'अवधि' : 'Duration'}</Text>
             <Text style={styles.detailVal}>
               {item.from_date} ➔ {item.to_date}
             </Text>
           </View>
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Requested Days</Text>
-            <Text style={styles.detailVal}>{item.no_of_days} Day(s)</Text>
+            <Text style={styles.detailLabel}>{isHindi ? 'अनुरोधित दिन' : 'Requested Days'}</Text>
+            <Text style={styles.detailVal}>
+              {item.no_of_days} {isHindi ? 'दिन' : 'Day(s)'}
+            </Text>
           </View>
           {item.leave_apply_date ? (
             <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Applied On</Text>
+              <Text style={styles.detailLabel}>{isHindi ? 'आवेदन तिथि' : 'Applied On'}</Text>
               <Text style={styles.detailVal}>
                 {String(item.leave_apply_date).split('T')[0]}
               </Text>
@@ -391,7 +405,7 @@ export const LeaveApprovalScreen: React.FC = () => {
           {/* Reason */}
           {item.leave_reason ? (
             <View style={styles.reasonBox}>
-              <Text style={styles.reasonLabel}>Reason for Leave:</Text>
+              <Text style={styles.reasonLabel}>{isHindi ? 'अवकाश का कारण:' : 'Reason for Leave:'}</Text>
               <Text style={styles.reasonText}>"{item.leave_reason}"</Text>
             </View>
           ) : null}
@@ -399,7 +413,7 @@ export const LeaveApprovalScreen: React.FC = () => {
           {/* Rejection comment if rejected */}
           {isRejected && item.status_comment ? (
             <Text style={styles.statusCommentText}>
-              Supervisor Comment: {item.status_comment}
+              {isHindi ? 'सुपरवाइज़र टिप्पणी:' : 'Supervisor Comment:'} {item.status_comment}
             </Text>
           ) : null}
         </View>
@@ -417,7 +431,7 @@ export const LeaveApprovalScreen: React.FC = () => {
                   activeOpacity={0.8}
                 >
                   <AppIcon name="check" size={15} color="#FFFFFF" />
-                  <Text style={styles.approveBtnText}>Approve</Text>
+                  <Text style={styles.approveBtnText}>{isHindi ? 'स्वीकृत करें' : 'Approve'}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -426,7 +440,7 @@ export const LeaveApprovalScreen: React.FC = () => {
                   activeOpacity={0.8}
                 >
                   <AppIcon name="close" size={15} color="#DC2626" />
-                  <Text style={styles.rejectBtnText}>Reject</Text>
+                  <Text style={styles.rejectBtnText}>{isHindi ? 'अस्वीकृत करें' : 'Reject'}</Text>
                 </TouchableOpacity>
               </>
             )}
@@ -442,8 +456,8 @@ export const LeaveApprovalScreen: React.FC = () => {
       backgroundColor="#F8FAFC"
       header={
         <AppHeader
-          title="Leave Approvals"
-          subtitle="Review Unit Leave Applications"
+          title={isHindi ? 'अवकाश स्वीकृतियाँ' : 'Leave Approvals'}
+          subtitle={isHindi ? 'यूनिट अवकाश आवेदनों की समीक्षा करें' : 'Review Unit Leave Applications'}
           onBack={goBack}
         />
       }
@@ -475,7 +489,7 @@ export const LeaveApprovalScreen: React.FC = () => {
                 selectedUnitFilter === 'ALL' && styles.unitChipTextActive,
               ]}
             >
-              All Units
+              {isHindi ? 'सभी यूनिट' : 'All Units'}
             </Text>
             <View
               style={[
@@ -547,7 +561,7 @@ export const LeaveApprovalScreen: React.FC = () => {
         <View style={styles.searchInputWrap}>
           <AppIcon name="search" size={16} color="#64748B" />
           <TextInput
-            placeholder="Search by worker name, ID, type or reason..."
+            placeholder={isHindi ? 'कर्मचारी का नाम, आईडी, प्रकार या कारण से खोजें...' : 'Search by worker name, ID, type or reason...'}
             placeholderTextColor="#94A3B8"
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -570,7 +584,7 @@ export const LeaveApprovalScreen: React.FC = () => {
             activeOpacity={0.75}
           >
             <Text style={[styles.tabChipText, activeTab === 'PENDING' && styles.tabChipTextActive]}>
-              Pending
+              {isHindi ? 'लंबित' : 'Pending'}
             </Text>
             <View style={[styles.tabBadge, activeTab === 'PENDING' && styles.tabBadgeActive]}>
               <Text style={[styles.tabBadgeText, activeTab === 'PENDING' && styles.tabBadgeTextActive]}>
@@ -585,7 +599,7 @@ export const LeaveApprovalScreen: React.FC = () => {
             activeOpacity={0.75}
           >
             <Text style={[styles.tabChipText, activeTab === 'APPROVED' && styles.tabChipTextActive]}>
-              Approved
+              {isHindi ? 'स्वीकृत' : 'Approved'}
             </Text>
             <View style={[styles.tabBadge, activeTab === 'APPROVED' && styles.tabBadgeActive]}>
               <Text style={[styles.tabBadgeText, activeTab === 'APPROVED' && styles.tabBadgeTextActive]}>
@@ -600,7 +614,7 @@ export const LeaveApprovalScreen: React.FC = () => {
             activeOpacity={0.75}
           >
             <Text style={[styles.tabChipText, activeTab === 'REJECTED' && styles.tabChipTextActive]}>
-              Rejected
+              {isHindi ? 'अस्वीकृत' : 'Rejected'}
             </Text>
             <View style={[styles.tabBadge, activeTab === 'REJECTED' && styles.tabBadgeActive]}>
               <Text style={[styles.tabBadgeText, activeTab === 'REJECTED' && styles.tabBadgeTextActive]}>
@@ -615,7 +629,7 @@ export const LeaveApprovalScreen: React.FC = () => {
             activeOpacity={0.75}
           >
             <Text style={[styles.tabChipText, activeTab === 'ALL' && styles.tabChipTextActive]}>
-              All
+              {isHindi ? 'सभी' : 'All'}
             </Text>
             <View style={[styles.tabBadge, activeTab === 'ALL' && styles.tabBadgeActive]}>
               <Text style={[styles.tabBadgeText, activeTab === 'ALL' && styles.tabBadgeTextActive]}>
@@ -630,7 +644,9 @@ export const LeaveApprovalScreen: React.FC = () => {
       {loading ? (
         <View style={styles.emptyContainer}>
           <ActivityIndicator size="large" color="#0F766E" />
-          <Text style={styles.emptySubtitle}>Loading unit leave requests...</Text>
+          <Text style={styles.emptySubtitle}>
+            {isHindi ? 'यूनिट अवकाश अनुरोध लोड हो रहे हैं...' : 'Loading unit leave requests...'}
+          </Text>
         </View>
       ) : (
         <FlatList
@@ -644,17 +660,25 @@ export const LeaveApprovalScreen: React.FC = () => {
               <AppIcon name="calendar" size={48} color="#CBD5E1" />
               <Text style={styles.emptyTitle}>
                 {activeTab === 'PENDING'
-                  ? 'No Pending Requests'
+                  ? (isHindi ? 'कोई लंबित अनुरोध नहीं' : 'No Pending Requests')
+                  : isHindi
+                  ? activeTab === 'APPROVED'
+                    ? 'कोई स्वीकृत अनुरोध नहीं'
+                    : activeTab === 'REJECTED'
+                    ? 'कोई अस्वीकृत अनुरोध नहीं'
+                    : 'कोई अनुरोध नहीं'
                   : `No ${activeTab.toLowerCase()} requests`}
               </Text>
               <Text style={styles.emptySubtitle}>
                 {selectedUnitFilter !== 'ALL'
-                  ? `No leave applications found for Unit ${selectedUnitFilter}.`
+                  ? (isHindi
+                    ? `यूनिट ${selectedUnitFilter} के लिए कोई अवकाश आवेदन नहीं मिला।`
+                    : `No leave applications found for Unit ${selectedUnitFilter}.`)
                   : searchQuery
-                  ? 'No applications match your search query.'
+                  ? (isHindi ? 'आपकी खोज से कोई आवेदन मेल नहीं खाता।' : 'No applications match your search query.')
                   : activeTab === 'PENDING'
-                  ? 'Great job! All leave applications have been reviewed.'
-                  : 'There are no leave applications matching this filter.'}
+                  ? (isHindi ? 'बहुत बढ़िया! सभी अवकाश आवेदनों की समीक्षा हो चुकी है।' : 'Great job! All leave applications have been reviewed.')
+                  : (isHindi ? 'इस फ़िल्टर से मेल खाने वाले कोई अवकाश आवेदन नहीं हैं।' : 'There are no leave applications matching this filter.')}
               </Text>
             </View>
           }
@@ -673,14 +697,22 @@ export const LeaveApprovalScreen: React.FC = () => {
           style={styles.modalBackdrop}
         >
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Reject Leave Request</Text>
+            <Text style={styles.modalTitle}>
+              {isHindi ? 'अवकाश अनुरोध अस्वीकृत करें' : 'Reject Leave Request'}
+            </Text>
             <Text style={styles.modalSubtitle}>
-              Please provide the reason for rejecting {rejectingItem?.emp_name || rejectingItem?.emp_code}'s leave request.
+              {isHindi
+                ? `कृपया ${rejectingItem?.emp_name || rejectingItem?.emp_code} के अवकाश अनुरोध को अस्वीकृत करने का कारण लिखें।`
+                : `Please provide the reason for rejecting ${rejectingItem?.emp_name || rejectingItem?.emp_code}'s leave request.`}
             </Text>
 
             <TextInput
               style={styles.commentInput}
-              placeholder="e.g. Critical deployment on site, please re-apply next week."
+              placeholder={
+                isHindi
+                  ? 'उदा. साइट पर महत्वपूर्ण कार्य है, कृपया अगले सप्ताह पुनः आवेदन करें।'
+                  : 'e.g. Critical deployment on site, please re-apply next week.'
+              }
               placeholderTextColor="#94A3B8"
               value={rejectComment}
               onChangeText={setRejectComment}
@@ -695,7 +727,7 @@ export const LeaveApprovalScreen: React.FC = () => {
                 onPress={() => setRejectModalVisible(false)}
                 activeOpacity={0.7}
               >
-                <Text style={styles.modalCancelText}>Cancel</Text>
+                <Text style={styles.modalCancelText}>{isHindi ? 'रद्द करें' : 'Cancel'}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -703,7 +735,9 @@ export const LeaveApprovalScreen: React.FC = () => {
                 onPress={handleConfirmReject}
                 activeOpacity={0.8}
               >
-                <Text style={styles.modalConfirmRejectText}>Confirm Reject</Text>
+                <Text style={styles.modalConfirmRejectText}>
+                  {isHindi ? 'अस्वीकृति की पुष्टि करें' : 'Confirm Reject'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>

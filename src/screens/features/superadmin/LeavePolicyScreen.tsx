@@ -30,6 +30,7 @@ import {
 import { useAuthStore } from '../../../store/authStore';
 import { useTenantStore } from '../../../store/tenantStore';
 import { showToast } from '../../../store/toastStore';
+import { useTranslation } from '../../../i18n';
 
 interface EditableLeaveType {
   leave_name: string;
@@ -102,6 +103,7 @@ const getLeaveTheme = (abbr: string, name: string) => {
 };
 
 export const LeavePolicyScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const { goBack } = useNavigation();
   const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
@@ -267,7 +269,12 @@ export const LeavePolicyScreen: React.FC = () => {
 
   const handleRemoveLeaveType = (index: number) => {
     if (leaveTypes.length <= 1) {
-      showToast({ message: 'Policy must have at least one leave type.', type: 'warning' });
+      showToast({
+        message: isHindi
+          ? 'नीति में कम से कम एक अवकाश प्रकार होना चाहिए।'
+          : 'Policy must have at least one leave type.',
+        type: 'warning',
+      });
       return;
     }
     setLeaveTypes((prev) => prev.filter((_, i) => i !== index));
@@ -283,11 +290,17 @@ export const LeavePolicyScreen: React.FC = () => {
 
   const handleSavePolicy = async (activateImmediately: boolean = false) => {
     if (!policyName.trim()) {
-      showToast({ message: 'Please enter a policy name.', type: 'warning' });
+      showToast({
+        message: isHindi ? 'कृपया नीति का नाम दर्ज करें।' : 'Please enter a policy name.',
+        type: 'warning',
+      });
       return;
     }
     if (leaveTypes.length === 0) {
-      showToast({ message: 'Please add at least one leave type.', type: 'warning' });
+      showToast({
+        message: isHindi ? 'कृपया कम से कम एक अवकाश प्रकार जोड़ें।' : 'Please add at least one leave type.',
+        type: 'warning',
+      });
       return;
     }
 
@@ -323,7 +336,7 @@ export const LeavePolicyScreen: React.FC = () => {
             rawErr?.data?.non_field_errors?.[0] ||
             rawErr?.data?.detail ||
             rawErr?.message ||
-            'Failed to update leave policy.';
+            (isHindi ? 'अवकाश नीति अपडेट करने में विफल।' : 'Failed to update leave policy.');
           showToast({ message: String(msg), type: 'error' });
           setCreating(false);
           return;
@@ -341,7 +354,7 @@ export const LeavePolicyScreen: React.FC = () => {
             rawErr?.data?.non_field_errors?.[0] ||
             rawErr?.data?.detail ||
             rawErr?.message ||
-            'Failed to create leave policy.';
+            (isHindi ? 'अवकाश नीति बनाने में विफल।' : 'Failed to create leave policy.');
           showToast({ message: String(msg), type: 'error' });
           setCreating(false);
           return;
@@ -360,18 +373,32 @@ export const LeavePolicyScreen: React.FC = () => {
         const submitRes = await superadminApi.submitLeavePolicy(savedPolicyId);
         if (submitRes.success && submitRes.data) {
           showToast({
-            message: `Quotas Synced! Updated for ${submitRes.data.employees_considered || 0} staff.`,
+            message: isHindi
+              ? `कोटा सिंक हो गया! ${submitRes.data.employees_considered || 0} कर्मचारियों के लिए अपडेट किया गया।`
+              : `Quotas Synced! Updated for ${submitRes.data.employees_considered || 0} staff.`,
             type: 'success',
           });
         } else {
           showToast({
-            message: editingPolicyId ? 'Policy updated, sync pending.' : 'Policy created, sync pending.',
+            message: editingPolicyId
+              ? isHindi
+                ? 'नीति अपडेट हुई, सिंक लंबित है।'
+                : 'Policy updated, sync pending.'
+              : isHindi
+                ? 'नीति बनाई गई, सिंक लंबित है।'
+                : 'Policy created, sync pending.',
             type: 'info',
           });
         }
       } else {
         showToast({
-          message: editingPolicyId ? 'Policy updated successfully.' : 'Leave policy created successfully.',
+          message: editingPolicyId
+            ? isHindi
+              ? 'नीति सफलतापूर्वक अपडेट हो गई।'
+              : 'Policy updated successfully.'
+            : isHindi
+              ? 'अवकाश नीति सफलतापूर्वक बनाई गई।'
+              : 'Leave policy created successfully.',
           type: 'success',
         });
       }
@@ -380,7 +407,10 @@ export const LeavePolicyScreen: React.FC = () => {
       setEditingPolicyId(null);
       loadData();
     } catch (e: any) {
-      showToast({ message: e?.message || 'Error saving policy', type: 'error' });
+      showToast({
+        message: e?.message || (isHindi ? 'नीति सहेजने में त्रुटि' : 'Error saving policy'),
+        type: 'error',
+      });
     } finally {
       setCreating(false);
     }
@@ -392,16 +422,23 @@ export const LeavePolicyScreen: React.FC = () => {
       const res = await superadminApi.submitLeavePolicy(policy.id);
       if (res.success && res.data) {
         showToast({
-          message: `Activated! Provisioned for ${res.data.employees_considered} staff.`,
+          message: isHindi
+            ? `सक्रिय! ${res.data.employees_considered} कर्मचारियों के लिए लागू किया गया।`
+            : `Activated! Provisioned for ${res.data.employees_considered} staff.`,
           type: 'success',
         });
         loadData();
       } else {
-        const err = (res as any).error?.message || 'Failed to activate policy.';
+        const err =
+          (res as any).error?.message ||
+          (isHindi ? 'नीति सक्रिय करने में विफल।' : 'Failed to activate policy.');
         showToast({ message: err, type: 'error' });
       }
     } catch (e: any) {
-      showToast({ message: e?.message || 'Network error activating policy', type: 'error' });
+      showToast({
+        message: e?.message || (isHindi ? 'नीति सक्रिय करते समय नेटवर्क त्रुटि' : 'Network error activating policy'),
+        type: 'error',
+      });
     } finally {
       setSubmittingId(null);
     }
@@ -415,7 +452,10 @@ export const LeavePolicyScreen: React.FC = () => {
 
   const handleSaveUnitAssignment = async () => {
     if (!policyToAssign || !assigningUnitCode) {
-      showToast({ message: 'Please select a unit.', type: 'warning' });
+      showToast({
+        message: isHindi ? 'कृपया एक यूनिट चुनें।' : 'Please select a unit.',
+        type: 'warning',
+      });
       return;
     }
 
@@ -428,16 +468,24 @@ export const LeavePolicyScreen: React.FC = () => {
 
       if (res.success) {
         showToast({
-          message: `Assigned to Unit ${assigningUnitCode}!`,
+          message: isHindi
+            ? `यूनिट ${assigningUnitCode} को असाइन किया गया!`
+            : `Assigned to Unit ${assigningUnitCode}!`,
           type: 'success',
         });
         setAssignModalVisible(false);
         loadData();
       } else {
-        showToast({ message: 'Failed to assign policy to unit.', type: 'error' });
+        showToast({
+          message: isHindi ? 'यूनिट को नीति असाइन करने में विफल।' : 'Failed to assign policy to unit.',
+          type: 'error',
+        });
       }
     } catch (e: any) {
-      showToast({ message: e?.message || 'Error assigning policy', type: 'error' });
+      showToast({
+        message: e?.message || (isHindi ? 'नीति असाइन करने में त्रुटि' : 'Error assigning policy'),
+        type: 'error',
+      });
     } finally {
       setSavingAssignment(false);
     }
@@ -445,24 +493,33 @@ export const LeavePolicyScreen: React.FC = () => {
 
   const handleDeletePolicy = (policy: BackendLeavePolicy) => {
     Alert.alert(
-      'Delete Policy',
-      `Delete "${policy.policy_name}"?`,
+      isHindi ? 'नीति हटाएं' : 'Delete Policy',
+      isHindi ? `"${policy.policy_name}" को हटाएं?` : `Delete "${policy.policy_name}"?`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: isHindi ? 'रद्द करें' : 'Cancel', style: 'cancel' },
         {
-          text: 'Delete',
+          text: isHindi ? 'हटाएं' : 'Delete',
           style: 'destructive',
           onPress: async () => {
             try {
               const res = await superadminApi.deleteLeavePolicy(policy.id);
               if (res.success) {
-                showToast({ message: 'Policy deleted successfully.', type: 'info' });
+                showToast({
+                  message: isHindi ? 'नीति सफलतापूर्वक हटाई गई।' : 'Policy deleted successfully.',
+                  type: 'info',
+                });
                 loadData();
               } else {
-                showToast({ message: 'Failed to delete policy.', type: 'error' });
+                showToast({
+                  message: isHindi ? 'नीति हटाने में विफल।' : 'Failed to delete policy.',
+                  type: 'error',
+                });
               }
             } catch (e: any) {
-              showToast({ message: e?.message || 'Error deleting policy', type: 'error' });
+              showToast({
+                message: e?.message || (isHindi ? 'नीति हटाने में त्रुटि' : 'Error deleting policy'),
+                type: 'error',
+              });
             }
           },
         },
@@ -492,7 +549,7 @@ export const LeavePolicyScreen: React.FC = () => {
             <View style={styles.policyDatesRow}>
               <AppIcon name="clock" size={10} color="#64748B" />
               <Text style={styles.policyDates} numberOfLines={1}>
-                Validity: {item.start_date || 'Annual'} — {item.end_date || 'Year End'}
+                {isHindi ? 'वैधता' : 'Validity'}: {item.start_date || (isHindi ? 'वार्षिक' : 'Annual')} — {item.end_date || (isHindi ? 'वर्ष अंत' : 'Year End')}
               </Text>
             </View>
           </View>
@@ -504,24 +561,30 @@ export const LeavePolicyScreen: React.FC = () => {
             <AppIcon name="location" size={11} color="#0F766E" />
             <Text style={styles.unitScopeText} numberOfLines={1}>
               {assignedUnits.length > 0
-                ? `Unit: ${assignedUnits.join(', ')}`
-                : 'All Units (Company Wide)'}
+                ? `${isHindi ? 'यूनिट' : 'Unit'}: ${assignedUnits.join(', ')}`
+                : isHindi
+                  ? 'सभी यूनिट्स (कंपनी स्तर)'
+                  : 'All Units (Company Wide)'}
             </Text>
           </View>
 
           <View style={styles.totalDaysBadge}>
             <AppIcon name="calendar" size={10} color="#0F766E" />
             <Text style={styles.totalDaysText} numberOfLines={1}>
-              {totalDays} Days / Yr
+              {isHindi ? `${totalDays} दिन / वर्ष` : `${totalDays} Days / Yr`}
             </Text>
           </View>
         </View>
 
         {/* Quota Section Header */}
         <View style={styles.quotaSectionTitleRow}>
-          <Text style={styles.quotaSectionTitle}>Day Quotas & Rules</Text>
+          <Text style={styles.quotaSectionTitle}>
+            {isHindi ? 'दिनों का कोटा और नियम' : 'Day Quotas & Rules'}
+          </Text>
           <Text style={styles.quotaCountText}>
-            {lTypes.length} {lTypes.length === 1 ? 'type' : 'types'} configured
+            {isHindi
+              ? `${lTypes.length} प्रकार कॉन्फ़िगर किए गए`
+              : `${lTypes.length} ${lTypes.length === 1 ? 'type' : 'types'} configured`}
           </Text>
         </View>
 
@@ -566,7 +629,18 @@ export const LeavePolicyScreen: React.FC = () => {
                         {lt.leave_name}
                       </Text>
                       <Text style={styles.leaveCardSub} numberOfLines={1}>
-                        Annual Allowance • {lt.gender === 'F' ? 'Female Only' : lt.gender === 'M' ? 'Male Only' : 'All Staff'}
+                        {isHindi ? 'वार्षिक भत्ता' : 'Annual Allowance'} •{' '}
+                        {lt.gender === 'F'
+                          ? isHindi
+                            ? 'केवल महिला'
+                            : 'Female Only'
+                          : lt.gender === 'M'
+                            ? isHindi
+                              ? 'केवल पुरुष'
+                              : 'Male Only'
+                            : isHindi
+                              ? 'सभी स्टाफ'
+                              : 'All Staff'}
                       </Text>
                     </View>
                   </View>
@@ -579,7 +653,7 @@ export const LeavePolicyScreen: React.FC = () => {
                       >
                         {lt.max_no_of_leave}
                       </Text>
-                      <Text style={styles.leaveDaysUnit}>Days</Text>
+                      <Text style={styles.leaveDaysUnit}>{isHindi ? 'दिन' : 'Days'}</Text>
                     </View>
 
                     <View
@@ -595,7 +669,13 @@ export const LeavePolicyScreen: React.FC = () => {
                         ]}
                         numberOfLines={1}
                       >
-                        {isCf ? '✓ Carry Fwd' : '✗ No CF'}
+                        {isCf
+                          ? isHindi
+                            ? '✓ कैरी फॉरवर्ड'
+                            : '✓ Carry Fwd'
+                          : isHindi
+                            ? '✗ कोई CF नहीं'
+                            : '✗ No CF'}
                       </Text>
                     </View>
                   </View>
@@ -603,7 +683,9 @@ export const LeavePolicyScreen: React.FC = () => {
               );
             })
           ) : (
-            <Text style={styles.leaveTypeMeta}>No quotas configured.</Text>
+            <Text style={styles.leaveTypeMeta}>
+              {isHindi ? 'कोई कोटा कॉन्फ़िगर नहीं है।' : 'No quotas configured.'}
+            </Text>
           )}
         </View>
 
@@ -618,7 +700,7 @@ export const LeavePolicyScreen: React.FC = () => {
             >
               <AppIcon name="edit" size={15} color="#4338CA" />
               <Text style={styles.editBtnText} numberOfLines={1}>
-                Edit Policy
+                {isHindi ? 'नीति संपादित करें' : 'Edit Policy'}
               </Text>
             </TouchableOpacity>
 
@@ -629,7 +711,7 @@ export const LeavePolicyScreen: React.FC = () => {
             >
               <AppIcon name="building" size={15} color="#0369A1" />
               <Text style={styles.unitAssignBtnText} numberOfLines={1}>
-                Assign Unit
+                {isHindi ? 'यूनिट असाइन करें' : 'Assign Unit'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -643,7 +725,7 @@ export const LeavePolicyScreen: React.FC = () => {
             >
               <AppIcon name="trash" size={15} color="#DC2626" />
               <Text style={styles.deleteBtnText} numberOfLines={1}>
-                Delete
+                {isHindi ? 'हटाएं' : 'Delete'}
               </Text>
             </TouchableOpacity>
 
@@ -659,7 +741,13 @@ export const LeavePolicyScreen: React.FC = () => {
                 <>
                   <AppIcon name="refresh-cw" size={15} color="#FFFFFF" />
                   <Text style={styles.activateBtnText} numberOfLines={1}>
-                    {isSubmitted ? 'Sync Quotas' : 'Activate Policy'}
+                    {isSubmitted
+                      ? isHindi
+                        ? 'कोटा सिंक करें'
+                        : 'Sync Quotas'
+                      : isHindi
+                        ? 'नीति सक्रिय करें'
+                        : 'Activate Policy'}
                   </Text>
                 </>
               )}
@@ -677,11 +765,17 @@ export const LeavePolicyScreen: React.FC = () => {
         <View style={styles.emptyIconWrap}>
           <AppIcon name="calendar" size={28} color="#0284C7" />
         </View>
-        <Text style={styles.emptyTitle}>No Leave Policy Configured</Text>
+        <Text style={styles.emptyTitle}>
+          {isHindi ? 'कोई अवकाश नीति कॉन्फ़िगर नहीं' : 'No Leave Policy Configured'}
+        </Text>
         <Text style={styles.emptySubtitle}>
           {selectedUnitFilter !== 'ALL'
-            ? `No leave policy assigned for Unit ${selectedUnitFilter}.`
-            : 'Workers have 0 leave balance because no policy is active in MySQL.'}
+            ? isHindi
+              ? `यूनिट ${selectedUnitFilter} के लिए कोई अवकाश नीति असाइन नहीं है।`
+              : `No leave policy assigned for Unit ${selectedUnitFilter}.`
+            : isHindi
+              ? 'कर्मचारियों के पास 0 अवकाश शेष है क्योंकि MySQL में कोई नीति सक्रिय नहीं है।'
+              : 'Workers have 0 leave balance because no policy is active in MySQL.'}
         </Text>
         <TouchableOpacity
           style={styles.emptyCtaBtn}
@@ -689,7 +783,9 @@ export const LeavePolicyScreen: React.FC = () => {
           activeOpacity={0.85}
         >
           <AppIcon name="plus" size={14} color="#FFFFFF" />
-          <Text style={styles.emptyCtaText}>Create Standard Policy</Text>
+          <Text style={styles.emptyCtaText}>
+            {isHindi ? 'मानक नीति बनाएं' : 'Create Standard Policy'}
+          </Text>
         </TouchableOpacity>
       </View>
     );
@@ -701,8 +797,8 @@ export const LeavePolicyScreen: React.FC = () => {
       backgroundColor="#F8FAFC"
       header={
         <AppHeader
-          title="Leave Policy"
-          subtitle="Unit Quotas & Rules"
+          title={isHindi ? 'अवकाश नीति' : 'Leave Policy'}
+          subtitle={isHindi ? 'यूनिट कोटा और नियम' : 'Unit Quotas & Rules'}
           onBack={goBack}
           rightComponent={
             <TouchableOpacity
@@ -711,7 +807,9 @@ export const LeavePolicyScreen: React.FC = () => {
               activeOpacity={0.8}
             >
               <AppIcon name="plus" size={13} color="#FFFFFF" />
-              <Text style={styles.headerActionText}>New Policy</Text>
+              <Text style={styles.headerActionText}>
+                {isHindi ? 'नई नीति' : 'New Policy'}
+              </Text>
             </TouchableOpacity>
           }
         />
@@ -721,11 +819,15 @@ export const LeavePolicyScreen: React.FC = () => {
       <View style={styles.topSummaryBanner}>
         <View style={styles.summaryLeft}>
           <View style={styles.companyBadge}>
-            <Text style={styles.companyBadgeText}>Company: {compCode || 'Current'}</Text>
+            <Text style={styles.companyBadgeText}>
+              {isHindi ? 'कंपनी' : 'Company'}: {compCode || (isHindi ? 'वर्तमान' : 'Current')}
+            </Text>
           </View>
         </View>
         <View style={styles.countBadge}>
-          <Text style={styles.countBadgeText}>{filteredPolicies.length} Active</Text>
+          <Text style={styles.countBadgeText}>
+            {isHindi ? `${filteredPolicies.length} सक्रिय` : `${filteredPolicies.length} Active`}
+          </Text>
         </View>
       </View>
 
@@ -756,7 +858,7 @@ export const LeavePolicyScreen: React.FC = () => {
                 selectedUnitFilter === 'ALL' && styles.unitChipTextActive,
               ]}
             >
-              All Units
+              {isHindi ? 'सभी यूनिट्स' : 'All Units'}
             </Text>
           </TouchableOpacity>
 
@@ -828,12 +930,22 @@ export const LeavePolicyScreen: React.FC = () => {
             <View style={styles.modalHeader}>
               <View style={styles.modalHeaderLeft}>
                 <Text style={styles.modalTitle} numberOfLines={1}>
-                  {editingPolicyId ? 'Edit Leave Policy' : 'New Leave Policy'}
+                  {editingPolicyId
+                    ? isHindi
+                      ? 'अवकाश नीति संपादित करें'
+                      : 'Edit Leave Policy'
+                    : isHindi
+                      ? 'नई अवकाश नीति'
+                      : 'New Leave Policy'}
                 </Text>
                 <Text style={styles.modalSubtitle} numberOfLines={1}>
                   {editingPolicyId
-                    ? 'Update day quotas, dates & unit assignments'
-                    : 'Set day quotas & provision to unit workforce'}
+                    ? isHindi
+                      ? 'दिनों का कोटा, तिथियां और यूनिट असाइनमेंट अपडेट करें'
+                      : 'Update day quotas, dates & unit assignments'
+                    : isHindi
+                      ? 'दिनों का कोटा तय करें और यूनिट कार्यबल को प्रदान करें'
+                      : 'Set day quotas & provision to unit workforce'}
                 </Text>
               </View>
               <TouchableOpacity
@@ -854,17 +966,21 @@ export const LeavePolicyScreen: React.FC = () => {
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
             >
-              <Text style={styles.fieldLabel}>Policy Name</Text>
+              <Text style={styles.fieldLabel}>
+                {isHindi ? 'नीति का नाम' : 'Policy Name'}
+              </Text>
               <TextInput
                 style={styles.textInput}
-                placeholder="e.g. Workforce Policy 2026"
+                placeholder={isHindi ? 'उदा. कार्यबल नीति 2026' : 'e.g. Workforce Policy 2026'}
                 placeholderTextColor="#94A3B8"
                 value={policyName}
                 onChangeText={setPolicyName}
               />
 
               {/* Target Unit Scope Selector Chips */}
-              <Text style={styles.fieldLabel}>Target Unit Scope</Text>
+              <Text style={styles.fieldLabel}>
+                {isHindi ? 'लक्षित यूनिट क्षेत्र' : 'Target Unit Scope'}
+              </Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.modalUnitRow}>
                 <TouchableOpacity
                   style={[
@@ -879,7 +995,7 @@ export const LeavePolicyScreen: React.FC = () => {
                       targetUnit === 'ALL' && styles.modalUnitChipTextActive,
                     ]}
                   >
-                    All Units (Company Wide)
+                    {isHindi ? 'सभी यूनिट्स (कंपनी स्तर)' : 'All Units (Company Wide)'}
                   </Text>
                 </TouchableOpacity>
 
@@ -906,7 +1022,7 @@ export const LeavePolicyScreen: React.FC = () => {
 
               <View style={styles.dateRow}>
                 <View style={styles.dateCol}>
-                  <Text style={styles.fieldLabel}>Start Date</Text>
+                  <Text style={styles.fieldLabel}>{isHindi ? 'प्रारंभ तिथि' : 'Start Date'}</Text>
                   <TextInput
                     style={styles.textInput}
                     placeholder="YYYY-MM-DD"
@@ -916,7 +1032,7 @@ export const LeavePolicyScreen: React.FC = () => {
                   />
                 </View>
                 <View style={styles.dateCol}>
-                  <Text style={styles.fieldLabel}>End Date</Text>
+                  <Text style={styles.fieldLabel}>{isHindi ? 'समाप्ति तिथि' : 'End Date'}</Text>
                   <TextInput
                     style={styles.textInput}
                     placeholder="YYYY-MM-DD"
@@ -929,13 +1045,17 @@ export const LeavePolicyScreen: React.FC = () => {
 
               <View style={styles.sectionDivider}>
                 <View style={styles.sectionTitleRow}>
-                  <Text style={styles.sectionTitle}>Leave Types & Day Quotas</Text>
+                  <Text style={styles.sectionTitle}>
+                    {isHindi ? 'अवकाश प्रकार और दिन कोटा' : 'Leave Types & Day Quotas'}
+                  </Text>
                   <TouchableOpacity
                     style={styles.addTypeBtn}
                     onPress={handleAddCustomLeaveType}
                   >
                     <AppIcon name="plus" size={11} color="#0369A1" />
-                    <Text style={styles.addTypeText}>Add Type</Text>
+                    <Text style={styles.addTypeText}>
+                      {isHindi ? 'प्रकार जोड़ें' : 'Add Type'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
 
@@ -945,7 +1065,7 @@ export const LeavePolicyScreen: React.FC = () => {
                       <TextInput
                         style={styles.typeNameInput}
                         value={lt.leave_name}
-                        placeholder="Leave Name (e.g. Casual Leave)"
+                        placeholder={isHindi ? 'अवकाश का नाम (उदा. Casual Leave)' : 'Leave Name (e.g. Casual Leave)'}
                         placeholderTextColor="#94A3B8"
                         onChangeText={(v) => handleUpdateLeaveType(idx, 'leave_name', v)}
                       />
@@ -961,7 +1081,7 @@ export const LeavePolicyScreen: React.FC = () => {
 
                     <View style={styles.typeInputsRow}>
                       <View style={[styles.typeInputWrap, { flex: 1 }]}>
-                        <Text style={styles.typeInputLabel}>Code</Text>
+                        <Text style={styles.typeInputLabel}>{isHindi ? 'कोड' : 'Code'}</Text>
                         <TextInput
                           style={styles.typeInput}
                           value={lt.abbreviation}
@@ -970,7 +1090,9 @@ export const LeavePolicyScreen: React.FC = () => {
                         />
                       </View>
                       <View style={[styles.typeInputWrap, { flex: 1.3 }]}>
-                        <Text style={styles.typeInputLabel}>Days Allowed</Text>
+                        <Text style={styles.typeInputLabel}>
+                          {isHindi ? 'अनुमत दिन' : 'Days Allowed'}
+                        </Text>
                         <TextInput
                           style={styles.typeInput}
                           value={lt.max_no_of_leave}
@@ -979,7 +1101,9 @@ export const LeavePolicyScreen: React.FC = () => {
                         />
                       </View>
                       <View style={[styles.typeInputWrap, { flex: 1.1 }]}>
-                        <Text style={styles.typeInputLabel}>Carry Fwd</Text>
+                        <Text style={styles.typeInputLabel}>
+                          {isHindi ? 'कैरी फॉरवर्ड' : 'Carry Fwd'}
+                        </Text>
                         <TouchableOpacity
                           style={[
                             styles.toggleCfBtn,
@@ -996,7 +1120,7 @@ export const LeavePolicyScreen: React.FC = () => {
                               lt.carry_forward && styles.toggleCfTextActive,
                             ]}
                           >
-                            {lt.carry_forward ? 'YES' : 'NO'}
+                            {lt.carry_forward ? (isHindi ? 'हाँ' : 'YES') : isHindi ? 'नहीं' : 'NO'}
                           </Text>
                         </TouchableOpacity>
                       </View>
@@ -1014,7 +1138,13 @@ export const LeavePolicyScreen: React.FC = () => {
                   activeOpacity={0.8}
                 >
                   <Text style={styles.draftBtnText} numberOfLines={1} adjustsFontSizeToFit>
-                    {editingPolicyId ? 'Save Changes' : 'Save as Draft'}
+                    {editingPolicyId
+                      ? isHindi
+                        ? 'बदलाव सहेजें'
+                        : 'Save Changes'
+                      : isHindi
+                        ? 'ड्राफ्ट के रूप में सहेजें'
+                        : 'Save as Draft'}
                   </Text>
                 </TouchableOpacity>
 
@@ -1028,7 +1158,13 @@ export const LeavePolicyScreen: React.FC = () => {
                     <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
                     <Text style={styles.saveBtnText} numberOfLines={1} adjustsFontSizeToFit>
-                      {editingPolicyId ? 'Save & Sync Quotas 🚀' : 'Save & Activate 🚀'}
+                      {editingPolicyId
+                        ? isHindi
+                          ? 'सहेजें और कोटा सिंक करें 🚀'
+                          : 'Save & Sync Quotas 🚀'
+                        : isHindi
+                          ? 'सहेजें और सक्रिय करें 🚀'
+                          : 'Save & Activate 🚀'}
                     </Text>
                   )}
                 </TouchableOpacity>
@@ -1053,9 +1189,11 @@ export const LeavePolicyScreen: React.FC = () => {
           <View style={[styles.modalContent, { maxHeight: '75%', minHeight: '45%', paddingBottom: bottomInset + 10 }]}>
             <View style={styles.modalHeader}>
               <View style={styles.modalHeaderLeft}>
-                <Text style={styles.modalTitle} numberOfLines={1}>Assign Policy to Unit</Text>
+                <Text style={styles.modalTitle} numberOfLines={1}>
+                  {isHindi ? 'यूनिट को नीति असाइन करें' : 'Assign Policy to Unit'}
+                </Text>
                 <Text style={styles.modalSubtitle} numberOfLines={1}>
-                  Policy: {policyToAssign?.policy_name}
+                  {isHindi ? 'नीति' : 'Policy'}: {policyToAssign?.policy_name}
                 </Text>
               </View>
               <TouchableOpacity
@@ -1072,7 +1210,9 @@ export const LeavePolicyScreen: React.FC = () => {
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
-              <Text style={styles.fieldLabel}>Select Unit to Apply This Policy:</Text>
+              <Text style={styles.fieldLabel}>
+                {isHindi ? 'इस नीति को लागू करने के लिए यूनिट चुनें:' : 'Select Unit to Apply This Policy:'}
+              </Text>
               {units.map((u) => {
                 const isSelected = assigningUnitCode === u.unit_code;
                 return (
@@ -1092,14 +1232,14 @@ export const LeavePolicyScreen: React.FC = () => {
                         ]}
                         numberOfLines={1}
                       >
-                        Unit: {u.unit_code} — {u.unit_name}
+                        {isHindi ? 'यूनिट' : 'Unit'}: {u.unit_code} — {u.unit_name}
                       </Text>
                       {isSelected && (
                         <AppIcon name="check" size={15} color="#0F766E" />
                       )}
                     </View>
                     <Text style={styles.leaveTypeMeta} numberOfLines={1}>
-                      City: {u.unit_city || 'N/A'} • {u.unit_add1 || ''}
+                      {isHindi ? 'शहर' : 'City'}: {u.unit_city || 'N/A'} • {u.unit_add1 || ''}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -1116,7 +1256,7 @@ export const LeavePolicyScreen: React.FC = () => {
                     <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
                     <Text style={styles.saveBtnText} numberOfLines={1}>
-                      Confirm Assignment to Unit
+                      {isHindi ? 'यूनिट को असाइनमेंट की पुष्टि करें' : 'Confirm Assignment to Unit'}
                     </Text>
                   )}
                 </TouchableOpacity>

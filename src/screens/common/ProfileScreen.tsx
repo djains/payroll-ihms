@@ -3,7 +3,8 @@ import { View, Text, Image, RefreshControl, TouchableOpacity, LayoutAnimation, P
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { styles } from './ProfileScreen.styles';
-import { AppScreenContainer, AppIcon, AppTextInput, AppButton, PasswordStrengthMeter } from '../../components/common';
+import { AppScreenContainer, AppIcon, AppTextInput, AppButton, PasswordStrengthMeter, LanguageToggle } from '../../components/common';
+import { useTranslation } from '../../i18n';
 import { useAuthStore } from '../../store/authStore';
 import { useTenantStore } from '../../store/tenantStore';
 import { useNavigation } from '../../navigation/navigationContext';
@@ -32,6 +33,7 @@ export const ProfileScreen: React.FC = () => {
   const { currentUser, logout, updateCurrentUser } = useAuthStore();
   const { currentCompany } = useTenantStore();
   const { goBack } = useNavigation();
+  const { t } = useTranslation();
 
   const isCompanyAdmin =
     String(currentUser?.role || '').toUpperCase() === 'COMPANY_ADMIN' ||
@@ -751,7 +753,7 @@ export const ProfileScreen: React.FC = () => {
             <AppIcon name="arrowLeft" size={20} color="#0F172A" />
           </TouchableOpacity>
           <View style={styles.headerTitleWrap}>
-            <Text style={styles.headerTitleText}>My Profile</Text>
+            <Text style={styles.headerTitleText}>{t('my_profile_title')}</Text>
           </View>
         </View>
 
@@ -772,7 +774,7 @@ export const ProfileScreen: React.FC = () => {
             activeOpacity={0.85}
             onPress={() => setIsPhotoModalVisible(true)}
             accessibilityRole="button"
-            accessibilityLabel="Edit profile photo"
+            accessibilityLabel={t('edit_profile_photo')}
           >
             <View style={[styles.avatarBadge, { backgroundColor: brandColor }]}>
               {avatarSource && !avatarError ? (
@@ -822,7 +824,7 @@ export const ProfileScreen: React.FC = () => {
             activeOpacity={0.75}
           >
             <AppIcon name="camera" size={14} color="#334155" />
-            <Text style={styles.heroActionText}>Update Photo</Text>
+            <Text style={styles.heroActionText}>{t('update_photo')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -837,9 +839,18 @@ export const ProfileScreen: React.FC = () => {
             activeOpacity={0.75}
           >
             <AppIcon name="lock" size={14} color="#4F46E5" />
-            <Text style={[styles.heroActionText, styles.heroActionTextPrimary]}>Change Password</Text>
+            <Text style={[styles.heroActionText, styles.heroActionTextPrimary]}>{t('change_password')}</Text>
           </TouchableOpacity>
         </View>
+      </View>
+
+      {/* LANGUAGE SWITCHER CARD */}
+      <View style={[styles.accordionCard, { paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
+        <View style={{ flex: 1, paddingRight: 12 }}>
+          <Text style={styles.accordionTitle}>{t('app_language')}</Text>
+          <Text style={styles.accordionSummary}>{t('choose_preferred_language')}</Text>
+        </View>
+        <LanguageToggle />
       </View>
 
       {/* 2. ACCORDION: EMPLOYMENT & JOB PROFILE */}
@@ -854,7 +865,7 @@ export const ProfileScreen: React.FC = () => {
               <AppIcon name="briefcase" size={16} color="#2563EB" />
             </View>
             <View style={styles.accordionTitleCol}>
-              <Text style={styles.accordionTitle}>Employee Identity & Job Profile</Text>
+              <Text style={styles.accordionTitle}>{t('employment_details')}</Text>
               <Text style={styles.accordionSummary}>Code: {empCode} • {profileData?.status || 'Active'}</Text>
             </View>
           </View>
@@ -870,50 +881,50 @@ export const ProfileScreen: React.FC = () => {
         {expandedSections.identity && (
           <View style={styles.accordionBody}>
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Employee Code</Text>
+              <Text style={styles.infoLabel}>{t('employee_code_label')}</Text>
               <Text style={styles.infoValueHighlight}>{empCode}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Alternate NG GLOBAL Code</Text>
+              <Text style={styles.infoLabel}>{t('alternate_ng_code')}</Text>
               <Text style={styles.infoValue}>{profileData?.ihmscode || profileData?.ihms_code || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Full Name</Text>
+              <Text style={styles.infoLabel}>{t('full_name')}</Text>
               <Text style={styles.infoValue}>{employeeName}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Designation</Text>
+              <Text style={styles.infoLabel}>{t('designation_label')}</Text>
               <Text style={styles.infoValue}>{profileData?.designation || currentUser.designation || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Security / Staff Grade</Text>
+              <Text style={styles.infoLabel}>{t('security_staff_grade')}</Text>
               <Text style={styles.infoValue}>{profileData?.grade_code || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Employment Type</Text>
+              <Text style={styles.infoLabel}>{t('employment_type')}</Text>
               <Text style={styles.infoValue}>{salaryInfo?.job_type || profileData?.employee_type || 'Regular'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Current Status</Text>
+              <Text style={styles.infoLabel}>{t('current_status')}</Text>
               <View style={styles.statusChipActive}>
                 <View style={styles.statusDotActive} />
-                <Text style={styles.statusChipActiveText}>{profileData?.status || 'Active'}</Text>
+                <Text style={styles.statusChipActiveText}>{profileData?.status || t('status_active')}</Text>
               </View>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Joining Date</Text>
+              <Text style={styles.infoLabel}>{t('joining_date_label')}</Text>
               <Text style={styles.infoValue}>{profileData?.joining_date || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Reporting Officer</Text>
+              <Text style={styles.infoLabel}>{t('reporting_officer')}</Text>
               <Text style={styles.infoValue}>{profileData?.reporting_to || '-'}</Text>
             </View>
           </View>
@@ -932,7 +943,7 @@ export const ProfileScreen: React.FC = () => {
               <AppIcon name="location" size={16} color="#0D9488" />
             </View>
             <View style={styles.accordionTitleCol}>
-              <Text style={styles.accordionTitle}>Site, Branch & Shift Allocation</Text>
+              <Text style={styles.accordionTitle}>{t('site_branch_shift')}</Text>
               <Text style={styles.accordionSummary}>{unitName} • {unitCode}</Text>
             </View>
           </View>
@@ -948,48 +959,48 @@ export const ProfileScreen: React.FC = () => {
         {expandedSections.site && (
           <View style={styles.accordionBody}>
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Assigned Branch / Unit Code</Text>
+              <Text style={styles.infoLabel}>{t('assigned_branch_unit')}</Text>
               <Text style={styles.infoValueHighlight}>{unitCode}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Site / Branch Name</Text>
+              <Text style={styles.infoLabel}>{t('site_branch_name')}</Text>
               <Text style={styles.infoValue}>{unitName}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Client Reference Code</Text>
+              <Text style={styles.infoLabel}>{t('client_ref_code')}</Text>
               <Text style={styles.infoValue}>{clientCode}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Site Location Area</Text>
+              <Text style={styles.infoLabel}>{t('site_location_area')}</Text>
               <Text style={[styles.infoValue, { flex: 1, textAlign: 'right' }]} numberOfLines={2}>
                 {profileScope?.location || '-'}
               </Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>City</Text>
+              <Text style={styles.infoLabel}>{t('city')}</Text>
               <Text style={styles.infoValue}>
                 {profileScope?.city || profileData?.emp_current_city || '—'}
               </Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Region / State</Text>
+              <Text style={styles.infoLabel}>{t('region_state')}</Text>
               <Text style={styles.infoValue}>
                 {profileScope?.region || profileScope?.state || profileData?.emp_current_state || '—'}
               </Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Department</Text>
+              <Text style={styles.infoLabel}>{t('department_label')}</Text>
               <Text style={styles.infoValue}>{profileScope?.department || '—'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Shift Schedule Type</Text>
+              <Text style={styles.infoLabel}>{t('shift_schedule_type')}</Text>
               <Text style={styles.infoValue}>
                 {profileData?.shift_time?.includes('(')
                   ? profileData.shift_time.split('(')[1].replace(')', '').trim()
@@ -998,7 +1009,7 @@ export const ProfileScreen: React.FC = () => {
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Shift Timings (IN - OUT)</Text>
+              <Text style={styles.infoLabel}>{t('shift_timings_in_out')}</Text>
               <Text style={styles.infoValue}>
                 {profileData?.shift_time
                   ? profileData.shift_time.split('(')[0].trim()
@@ -1007,7 +1018,7 @@ export const ProfileScreen: React.FC = () => {
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Standard Duty Hours</Text>
+              <Text style={styles.infoLabel}>{t('standard_duty_hours')}</Text>
               <Text style={styles.infoValue}>{profileScope?.working_hours || '—'}</Text>
             </View>
           </View>
@@ -1026,7 +1037,7 @@ export const ProfileScreen: React.FC = () => {
               <AppIcon name="person" size={16} color="#3B82F6" />
             </View>
             <View style={styles.accordionTitleCol}>
-              <Text style={styles.accordionTitle}>Personal & Contact Details</Text>
+              <Text style={styles.accordionTitle}>{t('personal_details')}</Text>
               <Text style={styles.accordionSummary}>Mobile: {profileData?.emp_mobile_no ? `+91 ${profileData.emp_mobile_no}` : '-'}</Text>
             </View>
           </View>
@@ -1042,19 +1053,19 @@ export const ProfileScreen: React.FC = () => {
         {expandedSections.personal && (
           <View style={styles.accordionBody}>
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Primary Mobile</Text>
+              <Text style={styles.infoLabel}>{t('primary_mobile')}</Text>
               <Text style={styles.infoValueHighlight}>{profileData?.emp_mobile_no ? `+91 ${profileData.emp_mobile_no}` : 'Not Provided'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Alternate Mobile</Text>
+              <Text style={styles.infoLabel}>{t('alternate_mobile')}</Text>
               <Text style={styles.infoValue}>
                 {profileData?.emp_mobile_no2 ? `+91 ${profileData.emp_mobile_no2}` : 'Not Provided'}
               </Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Father / Spouse Name</Text>
+              <Text style={styles.infoLabel}>{t('father_spouse_name')}</Text>
               <Text style={styles.infoValue}>
                 {profileData?.father_name || profileData?.emp_father_name || '-'}
                 {profileData?.father_relation ? ` (${profileData.father_relation})` : ''}
@@ -1062,29 +1073,29 @@ export const ProfileScreen: React.FC = () => {
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Date of Birth (DOB)</Text>
+              <Text style={styles.infoLabel}>{t('dob')}</Text>
               <Text style={styles.infoValue}>{profileData?.birth_date || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Gender</Text>
+              <Text style={styles.infoLabel}>{t('gender')}</Text>
               <Text style={styles.infoValue}>{profileData?.gender || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Blood Group</Text>
+              <Text style={styles.infoLabel}>{t('blood_group')}</Text>
               <View style={styles.bloodGroupBadge}>
                 <Text style={styles.bloodGroupText}>{profileData?.emp_blood_group || '-'}</Text>
               </View>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Educational Qualification</Text>
+              <Text style={styles.infoLabel}>{t('educational_qualification')}</Text>
               <Text style={styles.infoValue}>{profileData?.emp_qualification || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Residential Address</Text>
+              <Text style={styles.infoLabel}>{t('residential_address')}</Text>
               <Text style={[styles.infoValue, { flex: 1, textAlign: 'right' }]} numberOfLines={2}>
                 {profileData?.address || profileData?.emp_current_address || '-'}
               </Text>
@@ -1105,7 +1116,7 @@ export const ProfileScreen: React.FC = () => {
               <AppIcon name="shield" size={16} color="#D97706" />
             </View>
             <View style={styles.accordionTitleCol}>
-              <Text style={styles.accordionTitle}>Bank Account & KYC Details</Text>
+              <Text style={styles.accordionTitle}>{t('bank_kyc_details')}</Text>
               <Text style={styles.accordionSummary}>PAN: {profileData?.pan_number || '-'}</Text>
             </View>
           </View>
@@ -1121,44 +1132,44 @@ export const ProfileScreen: React.FC = () => {
         {expandedSections.kyc && (
           <View style={styles.accordionBody}>
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Bank & Branch</Text>
+              <Text style={styles.infoLabel}>{t('bank_and_branch')}</Text>
               <Text style={styles.infoValue}>{profileData?.bank_branch || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Bank Account No.</Text>
+              <Text style={styles.infoLabel}>{t('bank_account_no')}</Text>
               <Text style={styles.infoValueHighlight}>{profileData?.bank_account_no || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>IFSC Code</Text>
+              <Text style={styles.infoLabel}>{t('ifsc_code_label')}</Text>
               <Text style={styles.infoValue}>{profileData?.ifsc_code || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Aadhaar Number</Text>
+              <Text style={styles.infoLabel}>{t('aadhaar_number')}</Text>
               <Text style={styles.infoValue}>{(profileData as any)?.aadhaar_number || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>PAN Card Number</Text>
+              <Text style={styles.infoLabel}>{t('pan_card_number')}</Text>
               <Text style={styles.infoValue}>{profileData?.pan_number || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>KYC Approval Status</Text>
+              <Text style={styles.infoLabel}>{t('kyc_approval_status')}</Text>
               <Text style={[styles.infoValueHighlight, { color: (profileData as any)?.bank_approve === 1 || (profileData as any)?.bank_approve === 3 ? '#16A34A' : '#D97706' }]}>
-                {(profileData as any)?.bank_status || 'Pending'}
+                {(profileData as any)?.bank_status || t('pending')}
               </Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>PF / UAN Number</Text>
+              <Text style={styles.infoLabel}>{t('pf_uan_number')}</Text>
               <Text style={styles.infoValue}>{profileData?.pf_number || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>ESIC IP Number</Text>
+              <Text style={styles.infoLabel}>{t('esic_ip_number')}</Text>
               <Text style={styles.infoValue}>{profileData?.esic_number || '-'}</Text>
             </View>
           </View>
@@ -1177,7 +1188,7 @@ export const ProfileScreen: React.FC = () => {
               <AppIcon name="document" size={16} color="#15803D" />
             </View>
             <View style={styles.accordionTitleCol}>
-              <Text style={styles.accordionTitle}>Salary & Compensation</Text>
+              <Text style={styles.accordionTitle}>{t('salary_compensation')}</Text>
               <Text style={styles.accordionSummary}>Net Pay: {netTakeHome} • Gross: {grossSalary}</Text>
             </View>
           </View>
@@ -1194,22 +1205,22 @@ export const ProfileScreen: React.FC = () => {
           <View style={styles.accordionBody}>
             <View style={styles.payrollGrid}>
               <View style={styles.payrollBox}>
-                <Text style={styles.payrollLabel}>GROSS MONTHLY</Text>
+                <Text style={styles.payrollLabel}>{t('gross_monthly')}</Text>
                 <Text style={styles.payrollAmount}>{grossSalary}</Text>
               </View>
               <View style={styles.payrollBox}>
-                <Text style={styles.payrollLabel}>NET TAKE HOME</Text>
+                <Text style={styles.payrollLabel}>{t('net_take_home')}</Text>
                 <Text style={[styles.payrollAmount, { color: '#15803D' }]}>{netTakeHome}</Text>
               </View>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Annual CTC</Text>
+              <Text style={styles.infoLabel}>{t('annual_ctc')}</Text>
               <Text style={styles.infoValue}>{ctcSalary}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Basic Pay</Text>
+              <Text style={styles.infoLabel}>{t('basic_pay')}</Text>
               <Text style={styles.infoValue}>
                 {salaryInfo?.head1 && !isNaN(parseFloat(salaryInfo.head1)) && parseFloat(salaryInfo.head1) > 0
                   ? `₹${parseFloat(salaryInfo.head1).toLocaleString('en-IN')}`
@@ -1218,7 +1229,7 @@ export const ProfileScreen: React.FC = () => {
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>HRA Allowance</Text>
+              <Text style={styles.infoLabel}>{t('hra_allowance')}</Text>
               <Text style={styles.infoValue}>
                 {salaryInfo?.head2 && !isNaN(parseFloat(salaryInfo.head2)) && parseFloat(salaryInfo.head2) > 0
                   ? `₹${parseFloat(salaryInfo.head2).toLocaleString('en-IN')}`
@@ -1227,7 +1238,7 @@ export const ProfileScreen: React.FC = () => {
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Conveyance & Special</Text>
+              <Text style={styles.infoLabel}>{t('conveyance_special')}</Text>
               <Text style={styles.infoValue}>
                 {salaryInfo && (salaryInfo.head3 || salaryInfo.head4) ? (
                   `₹${(parseFloat(salaryInfo.head3 || '0') + parseFloat(salaryInfo.head4 || '0')).toLocaleString('en-IN')}`
@@ -1236,7 +1247,7 @@ export const ProfileScreen: React.FC = () => {
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Statutory Deductions (PF/ESIC/PT)</Text>
+              <Text style={styles.infoLabel}>{t('statutory_deductions')}</Text>
               <Text style={[styles.infoValue, { color: '#B91C1C' }]}>
                 {salaryInfo && (salaryInfo.dhead1 || salaryInfo.dhead2 || salaryInfo.dhead3) ? (
                   `- ₹${(
@@ -1263,8 +1274,8 @@ export const ProfileScreen: React.FC = () => {
               <AppIcon name="lock" size={16} color="#4F46E5" />
             </View>
             <View style={styles.accordionTitleCol}>
-              <Text style={styles.accordionTitle}>Account Security & Password</Text>
-              <Text style={styles.accordionSummary}>Manage your login password</Text>
+              <Text style={styles.accordionTitle}>{t('account_security')}</Text>
+              <Text style={styles.accordionSummary}>{t('manage_login_password')}</Text>
             </View>
           </View>
           <View style={styles.chevronBox}>
@@ -1279,20 +1290,20 @@ export const ProfileScreen: React.FC = () => {
         {expandedSections.security && (
           <View style={styles.accordionBody}>
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Username / Emp ID</Text>
+              <Text style={styles.infoLabel}>{t('username_emp_id')}</Text>
               <Text style={styles.infoValueHighlight}>{empCode}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Account Status</Text>
+              <Text style={styles.infoLabel}>{t('account_status')}</Text>
               <View style={styles.statusChipActive}>
                 <View style={styles.statusDotActive} />
-                <Text style={styles.statusChipActiveText}>Password Protected</Text>
+                <Text style={styles.statusChipActiveText}>{t('password_protected')}</Text>
               </View>
             </View>
 
             <Text style={styles.securityNote}>
-              Keep your account secure by choosing a strong password of at least 9 characters. Do not share your login credentials with anyone.
+              {t('security_tip')}
             </Text>
 
             <TouchableOpacity
@@ -1311,8 +1322,8 @@ export const ProfileScreen: React.FC = () => {
                   <AppIcon name="lock" size={16} color="#4F46E5" />
                 </View>
                 <View>
-                  <Text style={styles.changePasswordBtnTitle}>Change Login Password</Text>
-                  <Text style={styles.changePasswordBtnSubtitle}>Directly update your account password</Text>
+                  <Text style={styles.changePasswordBtnTitle}>{t('change_login_password')}</Text>
+                  <Text style={styles.changePasswordBtnSubtitle}>{t('change_password_subtitle')}</Text>
                 </View>
               </View>
               <AppIcon name="chevronRight" size={16} color="#6366F1" />
@@ -1339,9 +1350,9 @@ export const ProfileScreen: React.FC = () => {
                 ]}
               >
                 <View style={styles.photoModalHandle} />
-                <Text style={styles.photoModalTitle}>Profile Photo</Text>
+                <Text style={styles.photoModalTitle}>{t('profile_photo')}</Text>
                 <Text style={styles.photoModalSubtitle}>
-                  Choose a clear front-facing photo for your employee profile
+                  {t('photo_modal_subtitle')}
                 </Text>
 
                 <TouchableOpacity
@@ -1352,7 +1363,7 @@ export const ProfileScreen: React.FC = () => {
                   <View style={[styles.photoOptionIconBox, { backgroundColor: '#F3E8FF' }]}>
                     <AppIcon name="camera" size={20} color="#9333EA" />
                   </View>
-                  <Text style={styles.photoOptionText}>Take New Photo (Camera)</Text>
+                  <Text style={styles.photoOptionText}>{t('take_new_photo')}</Text>
                   <AppIcon name="chevronRight" size={16} color="#94A3B8" />
                 </TouchableOpacity>
 
@@ -1364,7 +1375,7 @@ export const ProfileScreen: React.FC = () => {
                   <View style={[styles.photoOptionIconBox, { backgroundColor: '#E0F2FE' }]}>
                     <AppIcon name="image" size={20} color="#0284C7" />
                   </View>
-                  <Text style={styles.photoOptionText}>Choose from Gallery</Text>
+                  <Text style={styles.photoOptionText}>{t('choose_from_gallery')}</Text>
                   <AppIcon name="chevronRight" size={16} color="#94A3B8" />
                 </TouchableOpacity>
 
@@ -1378,7 +1389,7 @@ export const ProfileScreen: React.FC = () => {
                       <AppIcon name="trash" size={18} color="#EF4444" />
                     </View>
                     <Text style={[styles.photoOptionText, { color: '#EF4444' }]}>
-                      Remove Current Photo
+                      {t('remove_photo')}
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -1388,7 +1399,7 @@ export const ProfileScreen: React.FC = () => {
                   onPress={() => setIsPhotoModalVisible(false)}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.photoCancelButtonText}>Cancel</Text>
+                  <Text style={styles.photoCancelButtonText}>{t('cancel')}</Text>
                 </TouchableOpacity>
               </View>
             </TouchableWithoutFeedback>
@@ -1449,7 +1460,7 @@ export const ProfileScreen: React.FC = () => {
                     <AppIcon name="lock" size={20} color="#4F46E5" />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.photoModalTitle}>Change Password</Text>
+                    <Text style={styles.photoModalTitle}>{t('change_password_title')}</Text>
                     <Text style={styles.photoModalSubtitle}>
                       Enter current password and choose a new password
                     </Text>
@@ -1481,11 +1492,11 @@ export const ProfileScreen: React.FC = () => {
                   contentContainerStyle={{ gap: ms(12), paddingTop: ms(4), paddingBottom: ms(12) }}
                 >
                   <AppTextInput
-                    label="Current Password"
-                    placeholder="Enter existing password"
+                    label={t('current_password_label')}
+                    placeholder={t('current_password_placeholder')}
                     value={oldPassword}
-                    onChangeText={(t) => {
-                      setOldPassword(t);
+                    onChangeText={(txt) => {
+                      setOldPassword(txt);
                       if (passwordError) setPasswordError(null);
                     }}
                     isPassword
@@ -1494,27 +1505,27 @@ export const ProfileScreen: React.FC = () => {
 
                   <View>
                     <AppTextInput
-                      label="New Password"
-                      placeholder="Min 9 chars (e.g. Staff@1234)"
+                      label={t('new_password_label')}
+                      placeholder={t('new_password_placeholder')}
                       value={newPassword}
-                      onChangeText={(t) => {
-                        setNewPassword(t);
+                      onChangeText={(txt) => {
+                        setNewPassword(txt);
                         if (passwordError) setPasswordError(null);
                       }}
                       isPassword
                       iconLeft="lock"
-                      helperText="Must be >= 9 characters"
+                      helperText={t('new_password_helper')}
                     />
                     <PasswordStrengthMeter password={newPassword} minChars={9} />
                   </View>
 
                   <View>
                     <AppTextInput
-                      label="Confirm New Password"
-                      placeholder="Re-enter new password"
+                      label={t('confirm_password_label')}
+                      placeholder={t('confirm_password_placeholder')}
                       value={confirmPassword}
-                      onChangeText={(t) => {
-                        setConfirmPassword(t);
+                      onChangeText={(txt) => {
+                        setConfirmPassword(txt);
                         if (passwordError) setPasswordError(null);
                       }}
                       isPassword
@@ -1536,7 +1547,7 @@ export const ProfileScreen: React.FC = () => {
 
                   <View style={styles.passwordModalActions}>
                     <AppButton
-                      title="Cancel"
+                      title={t('cancel')}
                       variant="secondary"
                       onPress={() => {
                         Keyboard.dismiss();
@@ -1546,7 +1557,7 @@ export const ProfileScreen: React.FC = () => {
                       style={{ flex: 1 }}
                     />
                     <AppButton
-                      title={isChangingPassword ? 'Updating...' : 'Update Password'}
+                      title={isChangingPassword ? t('loading') : 'Update Password'}
                       variant="primary"
                       onPress={handleChangePassword}
                       loading={isChangingPassword}

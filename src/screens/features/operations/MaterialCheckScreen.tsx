@@ -22,6 +22,7 @@ import { API_ENDPOINTS } from '../../../api/config';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme';
 import { styles } from './MaterialCheckScreen.styles';
+import { useTranslation } from '../../../i18n';
 
 interface StockItem {
   id: string;
@@ -38,6 +39,7 @@ export const MaterialCheckScreen: React.FC = () => {
   const { goBack } = useNavigation();
   const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
+  const { isHindi } = useTranslation();
   const brandColor = currentCompany?.brandColor || colors.primary;
 
   const [inventory, setInventory] = useState<StockItem[]>([]);
@@ -73,22 +75,22 @@ export const MaterialCheckScreen: React.FC = () => {
         setInventory([]);
         showToast({
           type: 'error',
-          title: 'Sync Error',
-          message: res.error || 'Unable to fetch chemical items from database.',
+          title: isHindi ? 'सिंक त्रुटि' : 'Sync Error',
+          message: res.error || (isHindi ? 'डेटाबेस से केमिकल आइटम प्राप्त करने में असमर्थ।' : 'Unable to fetch chemical items from database.'),
         });
       }
     } catch {
       setInventory([]);
       showToast({
         type: 'error',
-        title: 'Network Error',
-        message: 'Could not connect to material master service.',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message: isHindi ? 'मटेरियल मास्टर सेवा से कनेक्ट नहीं हो सका।' : 'Could not connect to material master service.',
       });
     } finally {
       setLoadingItems(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [isHindi]);
 
   useEffect(() => {
     fetchLiveMaterials();
@@ -134,8 +136,8 @@ export const MaterialCheckScreen: React.FC = () => {
     if (inventory.length === 0) {
       showToast({
         type: 'error',
-        title: 'No Items',
-        message: 'No chemical/material items found to audit.',
+        title: isHindi ? 'कोई आइटम नहीं' : 'No Items',
+        message: isHindi ? 'ऑडिट के लिए कोई केमिकल/सामग्री आइटम नहीं मिला।' : 'No chemical/material items found to audit.',
       });
       return;
     }
@@ -152,17 +154,21 @@ export const MaterialCheckScreen: React.FC = () => {
 
       showToast({
         type: 'success',
-        title: 'Stock Audit Verified',
-        message: `${inventory.length} chemical items saved to database. ${
-          lowStockCount > 0 ? `${lowStockCount} items flagged for replenishment.` : 'All stock levels optimal.'
-        }`,
+        title: isHindi ? 'स्टॉक ऑडिट सत्यापित' : 'Stock Audit Verified',
+        message: isHindi
+          ? `${inventory.length} केमिकल आइटम डेटाबेस में सहेजे गए। ${
+              lowStockCount > 0 ? `${lowStockCount} आइटम पुनः भरने के लिए चिह्नित किए गए।` : 'सभी स्टॉक स्तर पर्याप्त हैं।'
+            }`
+          : `${inventory.length} chemical items saved to database. ${
+              lowStockCount > 0 ? `${lowStockCount} items flagged for replenishment.` : 'All stock levels optimal.'
+            }`,
       });
       goBack();
     } catch (e: any) {
       showToast({
         type: 'error',
-        title: 'Save Error',
-        message: e?.message || 'Could not save audit to server.',
+        title: isHindi ? 'सहेजने में त्रुटि' : 'Save Error',
+        message: e?.message || (isHindi ? 'ऑडिट सर्वर पर सहेजा नहीं जा सका।' : 'Could not save audit to server.'),
       });
     } finally {
       setSubmitting(false);
@@ -174,7 +180,7 @@ export const MaterialCheckScreen: React.FC = () => {
       scrollable
       header={
         <AppHeader
-          title="Chemicals & Materials"
+          title={isHindi ? 'केमिकल्स और सामग्री' : 'Chemicals & Materials'}
           onBack={goBack}
         />
       }
@@ -185,19 +191,19 @@ export const MaterialCheckScreen: React.FC = () => {
       <View style={styles.summaryCard}>
         <View style={[styles.summaryCol, styles.summaryColBorder]}>
           <Text style={styles.summaryNumber}>{totalItemsCount}</Text>
-          <Text style={styles.summaryLabel}>Total Items</Text>
+          <Text style={styles.summaryLabel}>{isHindi ? 'कुल आइटम' : 'Total Items'}</Text>
         </View>
 
         <View style={[styles.summaryCol, styles.summaryColBorder]}>
           <Text style={[styles.summaryNumber, { color: '#16A34A' }]}>{optimalCount}</Text>
-          <Text style={styles.summaryLabel}>Sufficient</Text>
+          <Text style={styles.summaryLabel}>{isHindi ? 'पर्याप्त' : 'Sufficient'}</Text>
         </View>
 
         <View style={styles.summaryCol}>
           <Text style={[styles.summaryNumber, { color: lowStockCount > 0 ? '#DC2626' : '#16A34A' }]}>
             {lowStockCount}
           </Text>
-          <Text style={styles.summaryLabel}>Low Stock</Text>
+          <Text style={styles.summaryLabel}>{isHindi ? 'कम स्टॉक' : 'Low Stock'}</Text>
         </View>
       </View>
 
@@ -205,7 +211,7 @@ export const MaterialCheckScreen: React.FC = () => {
       <View style={styles.searchBar}>
         <AppIcon name="search" size={16} color="#64748B" />
         <TextInput
-          placeholder="Search chemical or material by name/code..."
+          placeholder={isHindi ? 'नाम/कोड से केमिकल या सामग्री खोजें...' : 'Search chemical or material by name/code...'}
           placeholderTextColor="#94A3B8"
           value={searchQuery}
           onChangeText={setSearchQuery}
@@ -224,14 +230,18 @@ export const MaterialCheckScreen: React.FC = () => {
       {loadingItems && !refreshing ? (
         <View style={styles.emptyContainer}>
           <ActivityIndicator size="small" color={brandColor} />
-          <Text style={styles.emptySubtitle}>Loading chemical stocks from MySQL...</Text>
+          <Text style={styles.emptySubtitle}>
+            {isHindi ? 'MySQL से केमिकल स्टॉक लोड हो रहा है...' : 'Loading chemical stocks from MySQL...'}
+          </Text>
         </View>
       ) : filteredInventory.length === 0 ? (
         <View style={styles.emptyContainer}>
           <AppIcon name="flask" size={32} color="#CBD5E1" />
-          <Text style={styles.emptyTitle}>No Materials Found</Text>
+          <Text style={styles.emptyTitle}>{isHindi ? 'कोई सामग्री नहीं मिली' : 'No Materials Found'}</Text>
           <Text style={styles.emptySubtitle}>
-            {searchQuery ? 'No match for your search query.' : 'No chemical items registered in MySQL database.'}
+            {searchQuery
+              ? (isHindi ? 'आपकी खोज से कोई मिलान नहीं मिला।' : 'No match for your search query.')
+              : (isHindi ? 'MySQL डेटाबेस में कोई केमिकल आइटम पंजीकृत नहीं है।' : 'No chemical items registered in MySQL database.')}
           </Text>
         </View>
       ) : (
@@ -252,7 +262,7 @@ export const MaterialCheckScreen: React.FC = () => {
                       {item.name}
                     </Text>
                     <Text style={styles.itemCodeText}>
-                      Item Code: {item.code || item.id}
+                      {isHindi ? 'आइटम कोड' : 'Item Code'}: {item.code || item.id}
                     </Text>
                   </View>
                 </View>
@@ -265,7 +275,7 @@ export const MaterialCheckScreen: React.FC = () => {
               {/* Stepper & Buffer Stock Row */}
               <View style={styles.stockRow}>
                 <View style={styles.stockCol}>
-                  <Text style={styles.stockLabel}>Required Buffer</Text>
+                  <Text style={styles.stockLabel}>{isHindi ? 'आवश्यक बफर' : 'Required Buffer'}</Text>
                   <View style={styles.stockValueWrap}>
                     <Text style={styles.stockValue}>{item.minRequired}</Text>
                     <Text style={styles.stockUnitSmall}>{item.unit}</Text>
@@ -316,8 +326,10 @@ export const MaterialCheckScreen: React.FC = () => {
                     ]}
                   >
                     {isLow
-                      ? `Low Stock (Refill +${minVal - item.verifiedStock} ${item.unit})`
-                      : 'Stock Level Sufficient'}
+                      ? (isHindi
+                          ? `कम स्टॉक (रिफिल +${minVal - item.verifiedStock} ${item.unit})`
+                          : `Low Stock (Refill +${minVal - item.verifiedStock} ${item.unit})`)
+                      : (isHindi ? 'स्टॉक स्तर पर्याप्त है' : 'Stock Level Sufficient')}
                   </Text>
                 </View>
 
@@ -336,7 +348,11 @@ export const MaterialCheckScreen: React.FC = () => {
       {filteredInventory.length > 0 && (
         <View style={styles.actionContainer}>
           <AppButton
-            title={submitting ? 'Verifying in SQL...' : 'Submit Material Audit'}
+            title={
+              submitting
+                ? (isHindi ? 'SQL में सत्यापित हो रहा है...' : 'Verifying in SQL...')
+                : (isHindi ? 'सामग्री ऑडिट सबमिट करें' : 'Submit Material Audit')
+            }
             variant="primary"
             loading={submitting}
             onPress={handleSubmitAudit}

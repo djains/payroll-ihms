@@ -25,6 +25,7 @@ import { useAuthStore } from '../../../store/authStore';
 import { apiClient } from '../../../api/client';
 import { apiConfig } from '../../../api/config';
 import { colors } from '../../../theme';
+import { useTranslation } from '../../../i18n';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -100,6 +101,7 @@ const CATEGORY_FILTERS = ['ALL', 'Cleaning', 'Deep Cleaning', 'Pest Control', 'S
 
 export const CompanyWorkImagesReviewScreen: React.FC = () => {
   const { goBack } = useNavigation();
+  const { isHindi } = useTranslation();
   const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
   const brandColor = currentCompany?.brandColor || colors.primary;
@@ -134,7 +136,10 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
 
   // Month navigation
   const monthDate = useMemo(() => new Date(selectedYear, selectedMonth, 1), [selectedYear, selectedMonth]);
-  const monthName = useMemo(() => monthDate.toLocaleString('default', { month: 'long', year: 'numeric' }), [monthDate]);
+  const monthName = useMemo(
+    () => monthDate.toLocaleString(isHindi ? 'hi-IN' : 'default', { month: 'long', year: 'numeric' }),
+    [monthDate, isHindi]
+  );
   const daysInMonth = useMemo(() => new Date(selectedYear, selectedMonth + 1, 0).getDate(), [selectedYear, selectedMonth]);
   const firstDayOfWeek = useMemo(() => new Date(selectedYear, selectedMonth, 1).getDay(), [selectedYear, selectedMonth]);
 
@@ -172,13 +177,39 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
 
   const selectedDateLabel = useMemo(() => {
     const d = new Date(selectedYear, selectedMonth, selectedDay);
-    return d.toLocaleDateString('en-IN', {
+    return d.toLocaleDateString(isHindi ? 'hi-IN' : 'en-IN', {
       weekday: 'long',
       day: 'numeric',
       month: 'short',
       year: 'numeric',
     });
-  }, [selectedYear, selectedMonth, selectedDay]);
+  }, [selectedYear, selectedMonth, selectedDay, isHindi]);
+
+  const getCategoryFilterLabel = (cat: string) => {
+    if (!isHindi) return cat === 'ALL' ? 'All Proofs' : cat;
+    const map: Record<string, string> = {
+      ALL: 'सभी प्रमाण',
+      Cleaning: 'सफ़ाई',
+      'Deep Cleaning': 'गहरी सफ़ाई',
+      'Pest Control': 'कीट नियंत्रण',
+      Security: 'सुरक्षा',
+      Waste: 'कचरा प्रबंधन',
+    };
+    return map[cat] || cat;
+  };
+
+  const getCategoryDisplayLabel = (label: string) => {
+    if (!isHindi) return label;
+    const map: Record<string, string> = {
+      'Deep Cleaning': 'गहरी सफ़ाई',
+      'Cleaning Work': 'सफ़ाई कार्य',
+      'Pest Control': 'कीट नियंत्रण',
+      'Security Patrol': 'सुरक्षा गश्त',
+      'Waste Management': 'कचरा प्रबंधन',
+      'Daily Work Proof': 'दैनिक कार्य प्रमाण',
+    };
+    return map[label] || label;
+  };
 
   // Build Image URL with support for attendance_images/ and working_images/
   const buildImageUrl = useCallback((fileName?: string, providedUrl?: string) => {
@@ -318,12 +349,12 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
       }
     } catch (err: any) {
       console.warn('[CompanyWorkImagesReview] Error fetching work photos:', err);
-      setErrorMsg(err?.message || 'Could not load work image logs.');
+      setErrorMsg(err?.message || (isHindi ? 'कार्य छवि लॉग लोड नहीं हो सके।' : 'Could not load work image logs.'));
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [selectedDay, selectedMonth, selectedYear]);
+  }, [selectedDay, selectedMonth, selectedYear, isHindi]);
 
   useEffect(() => {
     fetchWorkImages();
@@ -364,8 +395,8 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
       header={
         <View style={uiStyles.headerWrapper}>
           <AppHeader
-            title="Work Photos Review"
-            subtitle={`${currentCompany?.name || 'All Branches'} • Daily Work Proofs`}
+            title={isHindi ? 'कार्य फोटो समीक्षा' : 'Work Photos Review'}
+            subtitle={`${currentCompany?.name || (isHindi ? 'सभी शाखाएँ' : 'All Branches')} • ${isHindi ? 'दैनिक कार्य प्रमाण' : 'Daily Work Proofs'}`}
             onBack={goBack}
           />
         </View>
@@ -388,7 +419,7 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
 
           <View style={uiStyles.monthTitleContainer}>
             <Text style={uiStyles.monthTitleText}>{monthName}</Text>
-            <Text style={uiStyles.monthSubText}>Tap any date below to inspect work photos</Text>
+            <Text style={uiStyles.monthSubText}>{isHindi ? 'कार्य फोटो देखने के लिए नीचे किसी भी दिनांक पर टैप करें' : 'Tap any date below to inspect work photos'}</Text>
           </View>
 
           <TouchableOpacity
@@ -408,13 +439,13 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
             activeOpacity={0.8}
           >
             <AppIcon name="calendar" size={13} color={brandColor} />
-            <Text style={[uiStyles.todayBtnText, { color: brandColor }]}>Jump to Today</Text>
+            <Text style={[uiStyles.todayBtnText, { color: brandColor }]}>{isHindi ? 'आज पर जाएँ' : 'Jump to Today'}</Text>
           </TouchableOpacity>
         )}
 
         {/* Calendar Day of Week Header */}
         <View style={uiStyles.weekDaysRow}>
-          {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((w, idx) => (
+          {(isHindi ? ['रवि', 'सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि'] : ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']).map((w, idx) => (
             <View key={`weekday-${w}-${idx}`} style={uiStyles.weekDayCol}>
               <Text style={[uiStyles.weekDayText, idx === 0 && { color: '#EF4444' }]}>{w}</Text>
             </View>
@@ -476,8 +507,10 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
             <Text style={uiStyles.summaryDateTitle}>{selectedDateLabel}</Text>
             <Text style={uiStyles.summarySubText}>
               {loading
-                ? 'Fetching work photos...'
-                : `${filteredRecords.length} ${filteredRecords.length === 1 ? 'Work Photo' : 'Work Photos'} Uploaded`}
+                ? (isHindi ? 'कार्य फोटो प्राप्त किए जा रहे हैं...' : 'Fetching work photos...')
+                : (isHindi
+                    ? `${filteredRecords.length} कार्य फोटो अपलोड हुए`
+                    : `${filteredRecords.length} ${filteredRecords.length === 1 ? 'Work Photo' : 'Work Photos'} Uploaded`)}
             </Text>
           </View>
         </View>
@@ -494,7 +527,7 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
               { color: records.length > 0 ? '#6D28D9' : '#64748B' },
             ]}
           >
-            {records.length} Total
+            {records.length} {isHindi ? 'कुल' : 'Total'}
           </Text>
         </View>
       </View>
@@ -526,7 +559,7 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
                       isSel && { color: '#FFFFFF', fontWeight: '700' },
                     ]}
                   >
-                    {cat === 'ALL' ? 'All Proofs' : cat}
+                    {getCategoryFilterLabel(cat)}
                   </Text>
                 </TouchableOpacity>
               );
@@ -544,7 +577,7 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
             </View>
             <TextInput
               style={uiStyles.searchInput}
-              placeholder="Search by employee name, code, or branch..."
+              placeholder={isHindi ? 'कर्मचारी नाम, कोड या शाखा से खोजें...' : 'Search by employee name, code, or branch...'}
               placeholderTextColor="#94A3B8"
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -563,7 +596,9 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
           </View>
           {filteredRecords.length !== records.length && (
             <Text style={uiStyles.searchCountText}>
-              Showing {filteredRecords.length} of {records.length} records matching "{searchQuery}"
+              {isHindi
+                ? `"${searchQuery}" से मेल खाते ${records.length} में से ${filteredRecords.length} रिकॉर्ड दिखाए जा रहे हैं`
+                : `Showing ${filteredRecords.length} of ${records.length} records matching "${searchQuery}"`}
             </Text>
           )}
         </>
@@ -573,25 +608,31 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
       {loading && !refreshing ? (
         <View style={uiStyles.loadingBox}>
           <ActivityIndicator size="large" color={brandColor} />
-          <Text style={uiStyles.loadingText}>Fetching work photos from MySQL...</Text>
+          <Text style={uiStyles.loadingText}>
+            {isHindi ? 'MySQL से कार्य फोटो प्राप्त किए जा रहे हैं...' : 'Fetching work photos from MySQL...'}
+          </Text>
         </View>
       ) : errorMsg ? (
         <AppCard style={uiStyles.errorCard}>
           <AppIcon name="alert" size={24} color="#EF4444" />
-          <Text style={uiStyles.errorTitle}>Could Not Load Records</Text>
+          <Text style={uiStyles.errorTitle}>{isHindi ? 'रिकॉर्ड लोड नहीं हो सके' : 'Could Not Load Records'}</Text>
           <Text style={uiStyles.errorBody}>{errorMsg}</Text>
-          <AppButton title="Try Again" onPress={fetchWorkImages} style={{ marginTop: 12 }} />
+          <AppButton title={isHindi ? 'पुनः प्रयास करें' : 'Try Again'} onPress={fetchWorkImages} style={{ marginTop: 12 }} />
         </AppCard>
       ) : filteredRecords.length === 0 ? (
         <AppCard style={uiStyles.emptyCard}>
           <View style={uiStyles.emptyIconCircle}>
             <AppIcon name="camera" size={32} color="#94A3B8" />
           </View>
-          <Text style={uiStyles.emptyTitle}>No Work Photos Uploaded</Text>
+          <Text style={uiStyles.emptyTitle}>{isHindi ? 'कोई कार्य फोटो अपलोड नहीं हुआ' : 'No Work Photos Uploaded'}</Text>
           <Text style={uiStyles.emptySubtitle}>
             {searchQuery
-              ? `No work images matching "${searchQuery}" for this date.`
-              : `No work or site images were uploaded by employees on ${selectedDateLabel}.`}
+              ? (isHindi
+                  ? `इस दिनांक के लिए "${searchQuery}" से मेल खाती कोई कार्य छवि नहीं है।`
+                  : `No work images matching "${searchQuery}" for this date.`)
+              : (isHindi
+                  ? `${selectedDateLabel} को कर्मचारियों द्वारा कोई कार्य या साइट छवि अपलोड नहीं की गई।`
+                  : `No work or site images were uploaded by employees on ${selectedDateLabel}.`)}
           </Text>
           {(searchQuery || selectedCategoryFilter !== 'ALL') && (
             <TouchableOpacity
@@ -602,7 +643,7 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
               }}
               activeOpacity={0.7}
             >
-              <Text style={uiStyles.clearFilterBtnText}>Reset All Filters</Text>
+              <Text style={uiStyles.clearFilterBtnText}>{isHindi ? 'सभी फ़िल्टर रीसेट करें' : 'Reset All Filters'}</Text>
             </TouchableOpacity>
           )}
         </AppCard>
@@ -612,6 +653,7 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
           const imageSource = apiClient.getImageSource(rawUrl);
           const timeObj = formatWorkTime(item.datecurrent);
           const categoryMeta = resolveCategory(item.category_name, item.image_name);
+          const displayCategoryLabel = getCategoryDisplayLabel(categoryMeta.label);
 
           return (
             <AppCard
@@ -626,17 +668,17 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
                   </Text>
                 </View>
                 <View style={uiStyles.empDetailsWrap}>
-                  <Text style={uiStyles.empNameText}>{item.EMP_NAME || 'Staff Member'}</Text>
+                  <Text style={uiStyles.empNameText}>{item.EMP_NAME || (isHindi ? 'स्टाफ सदस्य' : 'Staff Member')}</Text>
                   <Text style={uiStyles.empCodeBadge}>
-                    Code: {item.emp_code} • Branch: {item.unit_name || 'Assigned Site'}
+                    {isHindi ? 'कोड' : 'Code'}: {item.emp_code} • {isHindi ? 'शाखा' : 'Branch'}: {item.unit_name || (isHindi ? 'नियुक्त साइट' : 'Assigned Site')}
                   </Text>
                   <View style={uiStyles.metaRow}>
                     <View style={[uiStyles.catChip, { backgroundColor: categoryMeta.bg }]}>
                       <Text style={[uiStyles.catChipText, { color: categoryMeta.color }]}>
-                        {categoryMeta.label}
+                        {displayCategoryLabel}
                       </Text>
                     </View>
-                    <Text style={uiStyles.timeText}>🕒 {timeObj.time}</Text>
+                    <Text style={uiStyles.timeText}>🕒 {timeObj.time === 'Logged' && isHindi ? 'दर्ज' : timeObj.time}</Text>
                   </View>
                 </View>
               </View>
@@ -648,10 +690,10 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
                   onPress={() =>
                     setPreviewImage({
                       url: rawUrl,
-                      title: categoryMeta.label,
+                      title: displayCategoryLabel,
                       empName: item.EMP_NAME,
-                      time: timeObj.time,
-                      unit: item.unit_name || 'Assigned Branch',
+                      time: timeObj.time === 'Logged' && isHindi ? 'दर्ज' : timeObj.time,
+                      unit: item.unit_name || (isHindi ? 'नियुक्त शाखा' : 'Assigned Branch'),
                     })
                   }
                   style={uiStyles.photoContainer}
@@ -659,13 +701,13 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
                   <Image source={imageSource} style={uiStyles.workImg} resizeMode="cover" />
                   <View style={uiStyles.zoomBadge}>
                     <AppIcon name="search" size={12} color="#FFFFFF" />
-                    <Text style={uiStyles.zoomText}>View Full Photo</Text>
+                    <Text style={uiStyles.zoomText}>{isHindi ? 'पूर्ण फोटो देखें' : 'View Full Photo'}</Text>
                   </View>
                 </TouchableOpacity>
               ) : (
                 <View style={uiStyles.noPhotoPlaceholder}>
                   <AppIcon name="camera" size={24} color="#94A3B8" />
-                  <Text style={uiStyles.noPhotoText}>No Image File Available</Text>
+                  <Text style={uiStyles.noPhotoText}>{isHindi ? 'कोई छवि फ़ाइल उपलब्ध नहीं है' : 'No Image File Available'}</Text>
                 </View>
               )}
             </AppCard>
@@ -685,7 +727,7 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
             {/* Modal Header */}
             <View style={uiStyles.modalHeader}>
               <View style={{ flex: 1 }}>
-                <Text style={uiStyles.modalTitle}>{previewImage?.title || 'Work Image'}</Text>
+                <Text style={uiStyles.modalTitle}>{previewImage?.title || (isHindi ? 'कार्य छवि' : 'Work Image')}</Text>
                 <Text style={uiStyles.modalSubtitle}>
                   {previewImage?.empName} • {previewImage?.unit} • {previewImage?.time}
                 </Text>
@@ -711,7 +753,7 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
             {/* Modal Footer */}
             <View style={uiStyles.modalFooter}>
               <AppButton
-                title="Close Preview"
+                title={isHindi ? 'पूर्वावलोकन बंद करें' : 'Close Preview'}
                 variant="outline"
                 onPress={() => setPreviewImage(null)}
               />

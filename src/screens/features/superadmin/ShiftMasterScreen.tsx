@@ -17,11 +17,13 @@ import {
 import { useNavigation } from '../../../navigation/navigationContext';
 import { superadminApi, BackendShift } from '../../../api';
 import { colors } from '../../../theme';
+import { useTranslation } from '../../../i18n';
 
 // Module-level in-memory cache
 let cachedShifts: BackendShift[] | null = null;
 
 export const ShiftMasterScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const { goBack } = useNavigation();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 24 : 16);
@@ -67,24 +69,36 @@ export const ShiftMasterScreen: React.FC = () => {
               <Text style={styles.shiftTitle} numberOfLines={1}>
                 {item.shift_name}
               </Text>
-              <Text style={styles.shiftCodeText}>Code: {item.shift_code}</Text>
+              <Text style={styles.shiftCodeText}>
+                {isHindi ? 'कोड' : 'Code'}: {item.shift_code}
+              </Text>
             </View>
           </View>
 
           <View style={styles.hoursBadge}>
             <Text style={styles.hoursBadgeText}>
-              {item.working_hours ? `${item.working_hours} Hours` : 'Standard'}
+              {item.working_hours
+                ? isHindi
+                  ? `${item.working_hours} घंटे`
+                  : `${item.working_hours} Hours`
+                : isHindi
+                  ? 'मानक'
+                  : 'Standard'}
             </Text>
           </View>
         </View>
 
         <View style={styles.timingsGrid}>
           <View style={styles.timeCol}>
-            <Text style={styles.timeLabel}>SHIFT START (IN)</Text>
+            <Text style={styles.timeLabel}>
+              {isHindi ? 'शिफ्ट प्रारंभ (इन)' : 'SHIFT START (IN)'}
+            </Text>
             <Text style={styles.timeValue}>{item.in_time || '09:00 AM'}</Text>
           </View>
           <View style={styles.timeCol}>
-            <Text style={styles.timeLabel}>SHIFT END (OUT)</Text>
+            <Text style={styles.timeLabel}>
+              {isHindi ? 'शिफ्ट समाप्त (आउट)' : 'SHIFT END (OUT)'}
+            </Text>
             <Text style={styles.timeValue}>{item.out_time || '06:00 PM'}</Text>
           </View>
         </View>
@@ -107,9 +121,11 @@ export const ShiftMasterScreen: React.FC = () => {
             <AppIcon name="chevronLeft" size={18} color="#0F172A" />
           </TouchableOpacity>
           <View>
-            <Text style={styles.headerTitle}>Shift Master Policy</Text>
+            <Text style={styles.headerTitle}>
+              {isHindi ? 'शिफ्ट मास्टर नीति' : 'Shift Master Policy'}
+            </Text>
             <Text style={styles.headerSubtitle}>
-              Live MySQL Shift Schedules & Rules
+              {isHindi ? 'लाइव MySQL शिफ्ट शेड्यूल और नियम' : 'Live MySQL Shift Schedules & Rules'}
             </Text>
           </View>
         </View>
@@ -118,7 +134,9 @@ export const ShiftMasterScreen: React.FC = () => {
       {loading ? (
         <View style={styles.emptyWrap}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.emptyText}>Loading shift definitions from MySQL...</Text>
+          <Text style={styles.emptyText}>
+            {isHindi ? 'MySQL से शिफ्ट विवरण लोड हो रहे हैं...' : 'Loading shift definitions from MySQL...'}
+          </Text>
         </View>
       ) : (
         <FlatList
@@ -133,7 +151,9 @@ export const ShiftMasterScreen: React.FC = () => {
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
               <AppIcon name="clock" size={32} color="#94A3B8" />
-              <Text style={styles.emptyText}>No shifts configured in database.</Text>
+              <Text style={styles.emptyText}>
+                {isHindi ? 'डेटाबेस में कोई शिफ्ट कॉन्फ़िगर नहीं है।' : 'No shifts configured in database.'}
+              </Text>
             </View>
           }
         />

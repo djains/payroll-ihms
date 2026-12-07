@@ -33,6 +33,7 @@ import { apiConfig, API_ENDPOINTS } from '../../../api/config';
 import { generateCrystalPayslipHtml } from '../../../utils/payslipHtml';
 import { colors } from '../../../theme';
 import { styles } from './SalarySlipScreen.styles';
+import { useTranslation } from '../../../i18n';
 
 const MONTH_NAMES = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -177,6 +178,7 @@ function normalizeSalaryRecord(r: any): any {
 }
 
 export const SalarySlipScreen: React.FC = () => {
+  const { t, isHindi } = useTranslation();
   const { goBack } = useNavigation();
   const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
@@ -939,8 +941,8 @@ export const SalarySlipScreen: React.FC = () => {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       {/* Global Edge-to-Edge Unified AppHeader */}
       <AppHeader
-        title="Salary & Pay Slip"
-        subtitle={selectedMonth ? `${selectedMonth.label} • Processed` : 'Processed Salary Slips'}
+        title={t('salary_slip')}
+        subtitle={selectedMonth ? `${selectedMonth.label} • ${t('processed')}` : t('processed_salary_slips')}
         onBack={goBack}
       />
 
@@ -954,9 +956,11 @@ export const SalarySlipScreen: React.FC = () => {
           {availableMonths.length > 0 && (
             <View style={styles.monthCarouselSection}>
               <View style={styles.monthCarouselHeader}>
-                <Text style={styles.monthCarouselTitle}>Pay Period</Text>
+                <Text style={styles.monthCarouselTitle}>{isHindi ? 'वेतन अवधि' : 'Pay Period'}</Text>
                 <Text style={styles.monthCarouselHint}>
-                  {availableMonths.length === 1 ? '1 Processed Pay Slip' : 'Select processed month'}
+                  {availableMonths.length === 1
+                    ? (isHindi ? '1 प्रोसेस्ड वेतन पर्ची' : '1 Processed Pay Slip')
+                    : t('select_processed_month')}
                 </Text>
               </View>
 
@@ -992,15 +996,19 @@ export const SalarySlipScreen: React.FC = () => {
           {loading ? (
             <View style={styles.stateBox}>
               <ActivityIndicator size="large" color={brandColor} />
-              <Text style={styles.stateTitle}>Fetching Processed Payslip...</Text>
-              <Text style={styles.stateSubtitle}>Loading verified salary record from payroll_staff_salary_pro</Text>
+              <Text style={styles.stateTitle}>{t('fetching_processed_payslip')}</Text>
+              <Text style={styles.stateSubtitle}>
+                {isHindi ? 'सर्वर से वेतन रिकॉर्ड लोड हो रहा है' : 'Loading verified salary record from payroll_staff_salary_pro'}
+              </Text>
             </View>
           ) : !salaryRecord ? (
             <View style={styles.stateBox}>
               <AppIcon name="file-text" size={40} color="#94A3B8" />
-              <Text style={styles.stateTitle}>No Processed Payslips</Text>
+              <Text style={styles.stateTitle}>{t('no_processed_payslips')}</Text>
               <Text style={styles.stateSubtitle}>
-                HR has not processed any salary slip for employee "{empCode}" yet. Only officially processed payslips are displayed here.
+                {isHindi
+                  ? `कर्मचारी "${empCode}" के लिए अभी तक कोई वेतन पर्ची प्रोसेस नहीं हुई है।`
+                  : `HR has not processed any salary slip for employee "${empCode}" yet. Only officially processed payslips are displayed here.`}
               </Text>
             </View>
           ) : (
@@ -1011,18 +1019,18 @@ export const SalarySlipScreen: React.FC = () => {
                   <View style={[styles.verifiedBadge, { backgroundColor: '#DCFCE7' }]}>
                     <AppIcon name="shield-check" size={13} color="#15803D" />
                     <Text style={[styles.verifiedBadgeText, { color: '#15803D' }]}>
-                      Processed
+                      {t('processed')}
                     </Text>
                   </View>
                   <View style={styles.frequencyPill}>
                     <AppIcon name="calendar" size={12} color="#1D4ED8" />
                     <Text style={styles.frequencyPillText}>
-                      {paidDays}/{totalMonthDays} Paid Days
+                      {paidDays}/{totalMonthDays} {t('paid_days')}
                     </Text>
                   </View>
                 </View>
 
-                <Text style={styles.heroSubtitle}>Processed Net Take-Home</Text>
+                <Text style={styles.heroSubtitle}>{t('processed_net_take_home')}</Text>
                 <Text style={styles.heroAmount} numberOfLines={1} adjustsFontSizeToFit>
                   ₹{netPayableAmount.toLocaleString('en-IN')}
                 </Text>
@@ -1043,7 +1051,7 @@ export const SalarySlipScreen: React.FC = () => {
 
                   <View style={[styles.breakdownCol, styles.breakdownColDeduct]}>
                     <View style={styles.breakdownLabelRow}>
-                      <Text style={[styles.breakdownLabel, { color: '#DC2626' }]} numberOfLines={1}>Total Deductions</Text>
+                      <Text style={[styles.breakdownLabel, { color: '#DC2626' }]} numberOfLines={1}>{t('total_deductions')}</Text>
                       <AppIcon name="shield" size={12} color="#DC2626" />
                     </View>
                     <Text style={[styles.breakdownValue, { color: '#DC2626' }]} numberOfLines={1} adjustsFontSizeToFit>
@@ -1060,7 +1068,7 @@ export const SalarySlipScreen: React.FC = () => {
                     <View style={[styles.sectionIconBox, { backgroundColor: '#EFF6FF' }]}>
                       <AppIcon name="calendar" size={18} color="#2563EB" />
                     </View>
-                    <Text style={styles.sectionTitle}>Attendance & Paid Days</Text>
+                    <Text style={styles.sectionTitle}>{isHindi ? 'उपस्थिति और भुगतान दिवस' : 'Attendance & Paid Days'}</Text>
                   </View>
                   <View style={[styles.sectionBadge, { backgroundColor: '#EFF6FF' }]}>
                     <Text style={[styles.sectionBadgeText, { color: '#1D4ED8' }]}>
@@ -1071,29 +1079,29 @@ export const SalarySlipScreen: React.FC = () => {
 
                 <View style={styles.infoGrid}>
                   <View style={styles.infoCell}>
-                    <Text style={styles.infoLabel}>TOTAL MONTH DAYS</Text>
-                    <Text style={styles.infoValue}>{totalMonthDays} Days</Text>
+                    <Text style={styles.infoLabel}>{isHindi ? 'महीने के कुल दिन' : 'TOTAL MONTH DAYS'}</Text>
+                    <Text style={styles.infoValue}>{totalMonthDays} {isHindi ? 'दिन' : 'Days'}</Text>
                   </View>
                   <View style={styles.infoCell}>
-                    <Text style={styles.infoLabel}>PAID ATTENDANCE</Text>
-                    <Text style={[styles.infoValue, { color: '#15803D' }]}>{paidDays} Days</Text>
+                    <Text style={styles.infoLabel}>{isHindi ? 'भुगतान उपस्थिति' : 'PAID ATTENDANCE'}</Text>
+                    <Text style={[styles.infoValue, { color: '#15803D' }]}>{paidDays} {isHindi ? 'दिन' : 'Days'}</Text>
                   </View>
                   <View style={styles.infoCell}>
-                    <Text style={styles.infoLabel}>ACTUAL WORKED</Text>
-                    <Text style={styles.infoValue}>{dutyDays} Days</Text>
+                    <Text style={styles.infoLabel}>{isHindi ? 'कार्य दिवस' : 'ACTUAL WORKED'}</Text>
+                    <Text style={styles.infoValue}>{dutyDays} {isHindi ? 'दिन' : 'Days'}</Text>
                   </View>
                   <View style={styles.infoCell}>
-                    <Text style={styles.infoLabel}>WEEKLY OFFS (PAID)</Text>
-                    <Text style={styles.infoValue}>{sundaysOff} Days</Text>
+                    <Text style={styles.infoLabel}>{isHindi ? 'साप्ताहिक अवकाश' : 'WEEKLY OFFS (PAID)'}</Text>
+                    <Text style={styles.infoValue}>{sundaysOff} {isHindi ? 'दिन' : 'Days'}</Text>
                   </View>
                   <View style={styles.infoCell}>
-                    <Text style={styles.infoLabel}>ABSENT DAYS</Text>
+                    <Text style={styles.infoLabel}>{isHindi ? 'अनुपस्थित दिन' : 'ABSENT DAYS'}</Text>
                     <Text style={[styles.infoValue, { color: absentDays > 0 ? '#DC2626' : '#64748B' }]}>
-                      {absentDays} Days
+                      {absentDays} {isHindi ? 'दिन' : 'Days'}
                     </Text>
                   </View>
                   <View style={styles.infoCell}>
-                    <Text style={styles.infoLabel}>PER DAY RATE</Text>
+                    <Text style={styles.infoLabel}>{isHindi ? 'प्रति दिन दर' : 'PER DAY RATE'}</Text>
                     <Text style={styles.infoValue}>
                       ₹{perDaySalaryRate.toFixed(2)}
                     </Text>
@@ -1108,15 +1116,17 @@ export const SalarySlipScreen: React.FC = () => {
                     <View style={[styles.sectionIconBox, { backgroundColor: '#FEF3C7' }]}>
                       <AppIcon name="credit-card" size={18} color="#D97706" />
                     </View>
-                    <Text style={styles.sectionTitle}>Salary & Deduction Breakdown</Text>
+                    <Text style={styles.sectionTitle}>{isHindi ? 'वेतन और कटौती विवरण' : 'Salary & Deduction Breakdown'}</Text>
                   </View>
                 </View>
 
                 {/* Base Monthly CTC / Sanctioned Structure */}
                 <View style={styles.summaryRow}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.summaryLabel}>Sanctioned Monthly CTC</Text>
-                    <Text style={styles.summarySubtext}>Full {totalMonthDays}-Day structure rate</Text>
+                    <Text style={styles.summaryLabel}>{isHindi ? 'मासिक सीटीसी (CTC)' : 'Sanctioned Monthly CTC'}</Text>
+                    <Text style={styles.summarySubtext}>
+                      {isHindi ? `${totalMonthDays} दिनों की संरचना दर` : `Full ${totalMonthDays}-Day structure rate`}
+                    </Text>
                   </View>
                   <Text style={styles.summaryValue}>₹{standardMonthlyGross.toLocaleString('en-IN')}</Text>
                 </View>
@@ -1124,9 +1134,9 @@ export const SalarySlipScreen: React.FC = () => {
                 {/* Earned Gross Salary */}
                 <View style={styles.summaryRow}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.summaryLabel}>Earned Gross Total</Text>
+                    <Text style={styles.summaryLabel}>{isHindi ? 'अर्जित कुल आय (Gross)' : 'Earned Gross Total'}</Text>
                     <Text style={styles.summarySubtext}>
-                      Prorated for {paidDays} paid days ({dutyDays} worked + {sundaysOff} W/O)
+                      {isHindi ? `${paidDays} भुगतान दिनों के अनुसार (${dutyDays} कार्य + ${sundaysOff} ऑफ)` : `Prorated for ${paidDays} paid days (${dutyDays} worked + ${sundaysOff} W/O)`}
                     </Text>
                   </View>
                   <Text style={[styles.summaryValue, { color: '#16A34A' }]}>
@@ -1138,9 +1148,9 @@ export const SalarySlipScreen: React.FC = () => {
                 <View style={[styles.summaryRow, { borderBottomWidth: 0, paddingTop: 10 }]}>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.summaryLabel, { color: '#DC2626' }]}>
-                      Total SQL Deductions
+                      {t('total_deductions')}
                     </Text>
-                    <Text style={styles.summarySubtext}>PF + ESIC + PT + LWF + Advance</Text>
+                    <Text style={styles.summarySubtext}>PF + ESIC + PT + LWF + {t('advance')}</Text>
                   </View>
                   <Text style={[styles.summaryValue, { color: '#DC2626' }]}>
                     -₹{totalDeductions.toLocaleString('en-IN')}
@@ -1149,7 +1159,7 @@ export const SalarySlipScreen: React.FC = () => {
 
                 {/* Net Bank Transfer Box */}
                 <View style={styles.summaryNetBox}>
-                  <Text style={styles.summaryNetLabel}>Net Bank Transfer</Text>
+                  <Text style={styles.summaryNetLabel}>{isHindi ? 'बैंक में शुद्ध वेतन' : 'Net Bank Transfer'}</Text>
                   <Text style={styles.summaryNetValue}>₹{netPayableAmount.toLocaleString('en-IN')}</Text>
                 </View>
               </View>
@@ -1161,7 +1171,7 @@ export const SalarySlipScreen: React.FC = () => {
                     <View style={[styles.sectionIconBox, { backgroundColor: '#DCFCE7' }]}>
                       <AppIcon name="credit-card" size={18} color="#16A34A" />
                     </View>
-                    <Text style={styles.sectionTitle}>Earnings Breakdown</Text>
+                    <Text style={styles.sectionTitle}>{t('earnings')}</Text>
                   </View>
                   <View style={[styles.sectionBadge, { backgroundColor: '#DCFCE7' }]}>
                     <Text style={[styles.sectionBadgeText, { color: '#166534' }]}>
@@ -1185,7 +1195,7 @@ export const SalarySlipScreen: React.FC = () => {
                 ))}
 
                 <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>Gross Total</Text>
+                  <Text style={styles.totalLabel}>{t('gross_earnings')}</Text>
                   <Text style={[styles.totalAmount, { color: '#16A34A' }]}>
                     ₹{grossEarnings.toLocaleString('en-IN')}
                   </Text>
@@ -1199,7 +1209,7 @@ export const SalarySlipScreen: React.FC = () => {
                     <View style={[styles.sectionIconBox, { backgroundColor: '#FEE2E2' }]}>
                       <AppIcon name="shield" size={18} color="#DC2626" />
                     </View>
-                    <Text style={styles.sectionTitle}>Statutory Deductions</Text>
+                    <Text style={styles.sectionTitle}>{t('deductions')}</Text>
                   </View>
                   <View style={[styles.sectionBadge, { backgroundColor: '#FEE2E2' }]}>
                     <Text style={[styles.sectionBadgeText, { color: '#991B1B' }]}>
@@ -1221,7 +1231,7 @@ export const SalarySlipScreen: React.FC = () => {
                 ))}
 
                 <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>Total Deductions</Text>
+                  <Text style={styles.totalLabel}>{t('total_deductions')}</Text>
                   <Text style={[styles.totalAmount, { color: '#DC2626' }]}>
                     -₹{totalDeductions.toLocaleString('en-IN')}
                   </Text>
@@ -1235,31 +1245,31 @@ export const SalarySlipScreen: React.FC = () => {
                     <View style={[styles.sectionIconBox, { backgroundColor: '#E0F2FE' }]}>
                       <AppIcon name="person" size={18} color="#0284C7" />
                     </View>
-                    <Text style={styles.sectionTitle}>Employee Information</Text>
+                    <Text style={styles.sectionTitle}>{isHindi ? 'कर्मचारी जानकारी' : 'Employee Information'}</Text>
                   </View>
                 </View>
 
                 <View style={styles.infoGrid}>
                   <View style={styles.infoCell}>
-                    <Text style={styles.infoLabel}>EMPLOYEE NAME</Text>
+                    <Text style={styles.infoLabel}>{isHindi ? 'कर्मचारी का नाम' : 'EMPLOYEE NAME'}</Text>
                     <Text style={styles.infoValue}>
                       {salaryRecord.emp_name || salaryRecord.Emp_Name || employeeProfile?.emp_name || employeeName}
                     </Text>
                   </View>
                   <View style={styles.infoCell}>
-                    <Text style={styles.infoLabel}>EMPLOYEE CODE</Text>
+                    <Text style={styles.infoLabel}>{t('employee_code')}</Text>
                     <Text style={styles.infoValue}>
                       {salaryRecord.emp_code || salaryRecord.Emp_Code || empCode}
                     </Text>
                   </View>
                   <View style={styles.infoCell}>
-                    <Text style={styles.infoLabel}>DESIGNATION / JOB</Text>
+                    <Text style={styles.infoLabel}>{t('designation')}</Text>
                     <Text style={styles.infoValue}>
                       {salaryRecord.job_type || salaryRecord.grade || salaryRecord.designation || employeeProfile?.designation_code || 'REGULAR'}
                     </Text>
                   </View>
                   <View style={styles.infoCell}>
-                    <Text style={styles.infoLabel}>COMPANY / UNIT</Text>
+                    <Text style={styles.infoLabel}>{t('unit_branch')}</Text>
                     <Text style={styles.infoValue}>
                       {salaryRecord.comp_code || 'C01'} • {salaryRecord.unit_code || salaryRecord.Unitcode || unitCode}
                     </Text>
@@ -1270,7 +1280,7 @@ export const SalarySlipScreen: React.FC = () => {
               {/* ── Actions Row (View Slip) ── */}
               <View style={styles.actionsContainer}>
                 <AppButton
-                  title="View PDF Slip"
+                  title={isHindi ? 'PDF पर्ची देखें / डाउनलोड करें' : 'View PDF Slip'}
                   variant="primary"
                   iconLeft="file-text"
                   onPress={handleOpenPdf}

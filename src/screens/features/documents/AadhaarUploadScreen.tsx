@@ -16,8 +16,10 @@ import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
 import { staffApi } from '../../../api';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { useTranslation } from '../../../i18n';
 
 export const AadhaarUploadScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const [aadhaarNumber, setAadhaarNumber] = useState('');
   const [cardPhoto, setCardPhoto] = useState<{ uri: string; name: string; type: string } | null>(null);
   const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState(false);
@@ -31,8 +33,10 @@ export const AadhaarUploadScreen: React.FC = () => {
   const handleScanQR = () => {
     showToast({
       type: 'info',
-      title: 'QR Scanner',
-      message: 'Please enter your 12-digit Aadhaar number and attach your card photo.',
+      title: isHindi ? 'QR स्कैनर' : 'QR Scanner',
+      message: isHindi
+        ? 'कृपया अपना 12 अंकों का आधार नंबर दर्ज करें और कार्ड की फोटो संलग्न करें।'
+        : 'Please enter your 12-digit Aadhaar number and attach your card photo.',
     });
   };
 
@@ -51,8 +55,8 @@ export const AadhaarUploadScreen: React.FC = () => {
             });
             showToast({
               type: 'success',
-              title: 'Photo Captured',
-              message: 'Aadhaar photo attached.',
+              title: isHindi ? 'फोटो कैप्चर हुई' : 'Photo Captured',
+              message: isHindi ? 'आधार फोटो संलग्न हो गई।' : 'Aadhaar photo attached.',
             });
           }
         }
@@ -75,8 +79,8 @@ export const AadhaarUploadScreen: React.FC = () => {
           });
           showToast({
             type: 'success',
-            title: 'Photo Selected',
-            message: 'Aadhaar photo attached.',
+            title: isHindi ? 'फोटो चुनी गई' : 'Photo Selected',
+            message: isHindi ? 'आधार फोटो संलग्न हो गई।' : 'Aadhaar photo attached.',
           });
         }
       });
@@ -88,8 +92,8 @@ export const AadhaarUploadScreen: React.FC = () => {
     if (cleanNum.length !== 12) {
       showToast({
         type: 'warning',
-        title: 'Validation Error',
-        message: 'Aadhaar number must be exactly 12 digits.',
+        title: isHindi ? 'सत्यापन त्रुटि' : 'Validation Error',
+        message: isHindi ? 'आधार नंबर ठीक 12 अंकों का होना चाहिए।' : 'Aadhaar number must be exactly 12 digits.',
       });
       return;
     }
@@ -97,8 +101,8 @@ export const AadhaarUploadScreen: React.FC = () => {
     if (!cardPhoto) {
       showToast({
         type: 'warning',
-        title: 'Photo Required',
-        message: 'Please take or attach a photo of your Aadhaar card.',
+        title: isHindi ? 'फोटो आवश्यक' : 'Photo Required',
+        message: isHindi ? 'कृपया अपने आधार कार्ड की फोटो लें या संलग्न करें।' : 'Please take or attach a photo of your Aadhaar card.',
       });
       return;
     }
@@ -134,22 +138,22 @@ export const AadhaarUploadScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: 'Aadhaar Submitted',
-          message: 'Your Aadhaar document has been submitted for review.',
+          title: isHindi ? 'आधार सबमिट किया गया' : 'Aadhaar Submitted',
+          message: isHindi ? 'आपका आधार दस्तावेज़ समीक्षा के लिए सबमिट कर दिया गया है।' : 'Your Aadhaar document has been submitted for review.',
         });
         goBack();
       } else {
         showToast({
           type: 'error',
-          title: 'Upload Failed',
-          message: res.error || 'Failed to submit document. Please try again.',
+          title: isHindi ? 'अपलोड विफल' : 'Upload Failed',
+          message: res.error || (isHindi ? 'दस्तावेज़ सबमिट करने में विफल। कृपया पुनः प्रयास करें।' : 'Failed to submit document. Please try again.'),
         });
       }
     } catch (e: any) {
       showToast({
         type: 'error',
-        title: 'Upload Error',
-        message: e?.message || 'Network error while submitting Aadhaar.',
+        title: isHindi ? 'अपलोड त्रुटि' : 'Upload Error',
+        message: e?.message || (isHindi ? 'आधार सबमिट करते समय नेटवर्क त्रुटि।' : 'Network error while submitting Aadhaar.'),
       });
     } finally {
       setIsSubmitting(false);
@@ -161,7 +165,7 @@ export const AadhaarUploadScreen: React.FC = () => {
   return (
     <AppScreenContainer scrollable contentContainerStyle={styles.container}>
       <AppHeader
-        title="Aadhaar Card Upload"
+        title={isHindi ? 'आधार कार्ड अपलोड' : 'Aadhaar Card Upload'}
         onBack={goBack}
       />
 
@@ -173,22 +177,32 @@ export const AadhaarUploadScreen: React.FC = () => {
           activeOpacity={0.8}
         >
           <AppIcon name="document" size={36} color={brandColor} />
-          <Text style={styles.qrTitle}>Tap to Scan Aadhaar QR Code</Text>
+          <Text style={styles.qrTitle}>
+            {isHindi ? 'आधार QR कोड स्कैन करने के लिए टैप करें' : 'Tap to Scan Aadhaar QR Code'}
+          </Text>
           <Text style={styles.qrSubtitle}>
-            Auto-extracts UID, Name, Gender, DOB, and Address via QR parser
+            {isHindi
+              ? 'QR पार्सर से UID, नाम, लिंग, जन्मतिथि और पता स्वतः प्राप्त करें'
+              : 'Auto-extracts UID, Name, Gender, DOB, and Address via QR parser'}
           </Text>
         </TouchableOpacity>
 
         {qrExtracted && (
           <View style={styles.extractedBox}>
-            <Text style={styles.extractedTitle}>Aadhaar Data Extracted ✓</Text>
-            <Text style={styles.extractedLine}>• Number: 9876 5432 1098</Text>
-            <Text style={styles.extractedLine}>• Extracted from QR code</Text>
+            <Text style={styles.extractedTitle}>
+              {isHindi ? 'आधार डेटा प्राप्त हुआ ✓' : 'Aadhaar Data Extracted ✓'}
+            </Text>
+            <Text style={styles.extractedLine}>
+              {isHindi ? '• नंबर: 9876 5432 1098' : '• Number: 9876 5432 1098'}
+            </Text>
+            <Text style={styles.extractedLine}>
+              {isHindi ? '• QR कोड से प्राप्त' : '• Extracted from QR code'}
+            </Text>
           </View>
         )}
 
         <AppTextInput
-          label="12-Digit Aadhaar Card Number"
+          label={isHindi ? '12-अंकों का आधार कार्ड नंबर' : '12-Digit Aadhaar Card Number'}
           placeholder="XXXX XXXX XXXX"
           value={aadhaarNumber}
           onChangeText={setAadhaarNumber}
@@ -198,7 +212,7 @@ export const AadhaarUploadScreen: React.FC = () => {
         />
 
         <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginTop: 8 }}>
-          Aadhaar Card Photo
+          {isHindi ? 'आधार कार्ड फोटो' : 'Aadhaar Card Photo'}
         </Text>
 
         {cardPhoto ? (
@@ -211,7 +225,7 @@ export const AadhaarUploadScreen: React.FC = () => {
                 activeOpacity={0.8}
               >
                 <AppIcon name="camera" size={14} color="#FFFFFF" />
-                <Text style={styles.changeImageText}>Change</Text>
+                <Text style={styles.changeImageText}>{isHindi ? 'बदलें' : 'Change'}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => setCardPhoto(null)}
@@ -230,13 +244,19 @@ export const AadhaarUploadScreen: React.FC = () => {
           >
             <View style={styles.photoCard}>
               <AppIcon name="camera" size={24} color={brandColor} />
-              <Text style={styles.photoCardText}>Tap to Capture or Attach Card Photo</Text>
+              <Text style={styles.photoCardText}>
+                {isHindi ? 'कार्ड की फोटो लेने या संलग्न करने के लिए टैप करें' : 'Tap to Capture or Attach Card Photo'}
+              </Text>
             </View>
           </TouchableOpacity>
         )}
 
         <AppButton
-          title={isSubmitting ? 'Submitting...' : 'Submit Aadhaar'}
+          title={
+            isSubmitting
+              ? (isHindi ? 'सबमिट हो रहा है...' : 'Submitting...')
+              : (isHindi ? 'आधार सबमिट करें' : 'Submit Aadhaar')
+          }
           onPress={handleSubmit}
           iconLeft={isSubmitting ? undefined : 'check'}
           disabled={isSubmitting}
@@ -248,23 +268,27 @@ export const AadhaarUploadScreen: React.FC = () => {
       {/* Camera / Gallery Selection Modal */}
       <CustomAlertModal
         visible={isPhotoPickerOpen}
-        title="Upload Aadhaar Photo"
-        message="Choose how you would like to attach your Aadhaar card photo."
+        title={isHindi ? 'आधार फोटो अपलोड करें' : 'Upload Aadhaar Photo'}
+        message={
+          isHindi
+            ? 'चुनें कि आप अपने आधार कार्ड की फोटो कैसे संलग्न करना चाहते हैं।'
+            : 'Choose how you would like to attach your Aadhaar card photo.'
+        }
         type="choose"
         onClose={() => setIsPhotoPickerOpen(false)}
         buttons={[
           {
-            text: 'Camera',
+            text: isHindi ? 'कैमरा' : 'Camera',
             icon: 'camera',
             onPress: openCameraPicker,
           },
           {
-            text: 'Gallery',
+            text: isHindi ? 'गैलरी' : 'Gallery',
             icon: 'document',
             onPress: openGalleryPicker,
           },
           {
-            text: 'Cancel',
+            text: isHindi ? 'रद्द करें' : 'Cancel',
             style: 'cancel',
             onPress: () => setIsPhotoPickerOpen(false),
           },

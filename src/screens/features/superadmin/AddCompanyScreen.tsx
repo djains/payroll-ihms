@@ -14,9 +14,11 @@ import { useNavigation } from '../../../navigation/navigationContext';
 import { superadminApi } from '../../../api';
 import { showToast } from '../../../store/toastStore';
 import { companyStep1Schema } from '../../../utils/validation';
+import { useTranslation } from '../../../i18n';
 
 export const AddCompanyScreen: React.FC = () => {
   const { goBack } = useNavigation();
+  const { isHindi } = useTranslation();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 24 : 16);
 
@@ -85,10 +87,10 @@ export const AddCompanyScreen: React.FC = () => {
   // Step 2 Validation
   const validateStep2 = () => {
     const errs: Record<string, string> = {};
-    if (!address1.trim()) errs.address1 = 'Company address 1 is required';
-    if (!city.trim()) errs.city = 'City name is required';
-    if (!state.trim() || state === 'Select') errs.state = 'State is required';
-    if (!pin.trim() || pin.trim().length !== 6) errs.pin = 'Pin number must be exactly 6 digits';
+    if (!address1.trim()) errs.address1 = isHindi ? 'कंपनी का पता 1 आवश्यक है' : 'Company address 1 is required';
+    if (!city.trim()) errs.city = isHindi ? 'शहर का नाम आवश्यक है' : 'City name is required';
+    if (!state.trim() || state === 'Select') errs.state = isHindi ? 'राज्य आवश्यक है' : 'State is required';
+    if (!pin.trim() || pin.trim().length !== 6) errs.pin = isHindi ? 'पिन कोड ठीक 6 अंकों का होना चाहिए' : 'Pin number must be exactly 6 digits';
 
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
@@ -101,8 +103,8 @@ export const AddCompanyScreen: React.FC = () => {
   // Final Submit Action
   const handleFinalSubmit = async () => {
     const errs: Record<string, string> = {};
-    if (!adminUserId.trim()) errs.adminUserId = 'Admin username is required';
-    if (!adminPassword.trim()) errs.adminPassword = 'Admin password is required';
+    if (!adminUserId.trim()) errs.adminUserId = isHindi ? 'एडमिन यूज़रनेम आवश्यक है' : 'Admin username is required';
+    if (!adminPassword.trim()) errs.adminPassword = isHindi ? 'एडमिन पासवर्ड आवश्यक है' : 'Admin password is required';
 
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
@@ -132,13 +134,15 @@ export const AddCompanyScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: 'Company Created',
-          message: `${companyName} has been registered successfully.`,
+          title: isHindi ? 'कंपनी बनाई गई' : 'Company Created',
+          message: isHindi ? `${companyName} सफलतापूर्वक पंजीकृत हो गई है।` : `${companyName} has been registered successfully.`,
         });
         setAlertConfig({
           visible: true,
-          title: 'Tenant Created',
-          message: `Company "${companyName}" created successfully! Root Admin credentials [${adminUserId}] provisioned with full company permissions.`,
+          title: isHindi ? 'टेनेंट बनाया गया' : 'Tenant Created',
+          message: isHindi
+            ? `कंपनी "${companyName}" सफलतापूर्वक बन गई! रूट एडमिन क्रेडेंशियल [${adminUserId}] पूर्ण कंपनी अनुमतियों के साथ सेट हो गए हैं।`
+            : `Company "${companyName}" created successfully! Root Admin credentials [${adminUserId}] provisioned with full company permissions.`,
           type: 'success',
           onConfirm: () => {
             setAlertConfig((prev) => ({ ...prev, visible: false }));
@@ -149,8 +153,8 @@ export const AddCompanyScreen: React.FC = () => {
         const errorDetail = typeof res.error === 'object' ? JSON.stringify(res.error) : res.error;
         setAlertConfig({
           visible: true,
-          title: 'Creation Failed',
-          message: errorDetail || 'Backend rejected payload. Check fields and try again.',
+          title: isHindi ? 'निर्माण विफल' : 'Creation Failed',
+          message: errorDetail || (isHindi ? 'बैकएंड ने अनुरोध अस्वीकार कर दिया। फ़ील्ड जांचें और पुनः प्रयास करें।' : 'Backend rejected payload. Check fields and try again.'),
           type: 'danger',
           onConfirm: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
         });
@@ -158,8 +162,8 @@ export const AddCompanyScreen: React.FC = () => {
     } catch (e: any) {
       setAlertConfig({
         visible: true,
-        title: 'Network Error',
-        message: e?.message || 'Failed to connect to backend server.',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message: e?.message || (isHindi ? 'बैकएंड सर्वर से कनेक्ट करने में विफल।' : 'Failed to connect to backend server.'),
         type: 'danger',
         onConfirm: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
       });
@@ -174,14 +178,24 @@ export const AddCompanyScreen: React.FC = () => {
       backgroundColor="#F8FAFC"
       header={
         <AppHeader
-          title="Add Company"
-          subtitle={`Step ${currentStep} of 3 • ${
-            currentStep === 1
-              ? 'Entity Information'
-              : currentStep === 2
-              ? 'Address & Location'
-              : 'Root Admin Credentials'
-          }`}
+          title={isHindi ? 'कंपनी जोड़ें' : 'Add Company'}
+          subtitle={
+            isHindi
+              ? `चरण ${currentStep} / 3 • ${
+                  currentStep === 1
+                    ? 'इकाई जानकारी'
+                    : currentStep === 2
+                    ? 'पता और स्थान'
+                    : 'रूट एडमिन क्रेडेंशियल'
+                }`
+              : `Step ${currentStep} of 3 • ${
+                  currentStep === 1
+                    ? 'Entity Information'
+                    : currentStep === 2
+                    ? 'Address & Location'
+                    : 'Root Admin Credentials'
+                }`
+          }
           onBack={() => {
             if (currentStep > 1) {
               setCurrentStep((prev) => (prev - 1) as any);
@@ -226,7 +240,7 @@ export const AddCompanyScreen: React.FC = () => {
                 currentStep === 1 && styles.stepLabelActive,
               ]}
             >
-              Company
+              {isHindi ? 'कंपनी' : 'Company'}
             </Text>
           </View>
 
@@ -260,7 +274,7 @@ export const AddCompanyScreen: React.FC = () => {
                 currentStep === 2 && styles.stepLabelActive,
               ]}
             >
-              Location
+              {isHindi ? 'स्थान' : 'Location'}
             </Text>
           </View>
 
@@ -289,7 +303,7 @@ export const AddCompanyScreen: React.FC = () => {
                 currentStep === 3 && styles.stepLabelActive,
               ]}
             >
-              Root Admin
+              {isHindi ? 'रूट एडमिन' : 'Root Admin'}
             </Text>
           </View>
         </View>
@@ -302,16 +316,16 @@ export const AddCompanyScreen: React.FC = () => {
                 <AppIcon name="building" size={18} color="#0284C7" />
               </View>
               <View style={styles.cardHeaderTextWrap}>
-                <Text style={styles.cardSectionTitle}>Entity Profile</Text>
+                <Text style={styles.cardSectionTitle}>{isHindi ? 'इकाई प्रोफ़ाइल' : 'Entity Profile'}</Text>
                 <Text style={styles.cardSectionSub}>
-                  Enter primary enterprise registration information
+                  {isHindi ? 'प्राथमिक एंटरप्राइज़ पंजीकरण जानकारी दर्ज करें' : 'Enter primary enterprise registration information'}
                 </Text>
               </View>
             </View>
 
             <AppTextInput
-              label="Company Legal Name *"
-              placeholder="e.g. Apex Security & Facility Services Pvt Ltd"
+              label={isHindi ? 'कंपनी का कानूनी नाम *' : 'Company Legal Name *'}
+              placeholder={isHindi ? 'जैसे: एपेक्स सिक्योरिटी एंड फैसिलिटी सर्विसेज प्रा. लि.' : 'e.g. Apex Security & Facility Services Pvt Ltd'}
               value={companyName}
               onChangeText={(v) => {
                 setCompanyName(v);
@@ -322,8 +336,8 @@ export const AddCompanyScreen: React.FC = () => {
             />
 
             <AppTextInput
-              label="File Number *"
-              placeholder="e.g. 101"
+              label={isHindi ? 'फ़ाइल नंबर *' : 'File Number *'}
+              placeholder={isHindi ? 'जैसे: 101' : 'e.g. 101'}
               value={fileNo}
               onChangeText={(v) => {
                 setFileNo(v);
@@ -335,8 +349,8 @@ export const AddCompanyScreen: React.FC = () => {
             />
 
             <AppTextInput
-              label="Company PAN"
-              placeholder="e.g. ABCDE1234F (10 chars)"
+              label={isHindi ? 'कंपनी पैन' : 'Company PAN'}
+              placeholder={isHindi ? 'जैसे: ABCDE1234F (10 अक्षर)' : 'e.g. ABCDE1234F (10 chars)'}
               value={companyPan}
               onChangeText={(v) => {
                 const cleaned = v.toUpperCase().trim().slice(0, 10);
@@ -350,8 +364,8 @@ export const AddCompanyScreen: React.FC = () => {
             />
 
             <AppTextInput
-              label="Official Contact Number"
-              placeholder="e.g. 9820012345 (10 digits)"
+              label={isHindi ? 'आधिकारिक संपर्क नंबर' : 'Official Contact Number'}
+              placeholder={isHindi ? 'जैसे: 9820012345 (10 अंक)' : 'e.g. 9820012345 (10 digits)'}
               value={companyContact}
               onChangeText={(v) => {
                 const digits = v.replace(/\D/g, '').slice(0, 10);
@@ -374,16 +388,16 @@ export const AddCompanyScreen: React.FC = () => {
                 <AppIcon name="map-pin" size={18} color="#0F766E" />
               </View>
               <View style={styles.cardHeaderTextWrap}>
-                <Text style={styles.cardSectionTitle}>Registered Office Address</Text>
+                <Text style={styles.cardSectionTitle}>{isHindi ? 'पंजीकृत कार्यालय पता' : 'Registered Office Address'}</Text>
                 <Text style={styles.cardSectionSub}>
-                  Physical office address and state jurisdiction
+                  {isHindi ? 'भौतिक कार्यालय पता और राज्य क्षेत्राधिकार' : 'Physical office address and state jurisdiction'}
                 </Text>
               </View>
             </View>
 
             <AppTextInput
-              label="Address Line 1 *"
-              placeholder="Building / Floor / Street"
+              label={isHindi ? 'पता पंक्ति 1 *' : 'Address Line 1 *'}
+              placeholder={isHindi ? 'भवन / मंज़िल / सड़क' : 'Building / Floor / Street'}
               value={address1}
               onChangeText={(v) => {
                 setAddress1(v);
@@ -394,16 +408,16 @@ export const AddCompanyScreen: React.FC = () => {
             />
 
             <AppTextInput
-              label="Address Line 2 (Optional)"
-              placeholder="Area / Landmark"
+              label={isHindi ? 'पता पंक्ति 2 (वैकल्पिक)' : 'Address Line 2 (Optional)'}
+              placeholder={isHindi ? 'क्षेत्र / लैंडमार्क' : 'Area / Landmark'}
               value={address2}
               onChangeText={setAddress2}
               iconLeft="map-pin"
             />
 
             <AppTextInput
-              label="City *"
-              placeholder="e.g. Mumbai"
+              label={isHindi ? 'शहर *' : 'City *'}
+              placeholder={isHindi ? 'जैसे: मुंबई' : 'e.g. Mumbai'}
               value={city}
               onChangeText={(v) => {
                 setCity(v);
@@ -414,8 +428,8 @@ export const AddCompanyScreen: React.FC = () => {
             />
 
             <AppTextInput
-              label="State *"
-              placeholder="e.g. Maharashtra"
+              label={isHindi ? 'राज्य *' : 'State *'}
+              placeholder={isHindi ? 'जैसे: महाराष्ट्र' : 'e.g. Maharashtra'}
               value={state}
               onChangeText={(v) => {
                 setState(v);
@@ -426,8 +440,8 @@ export const AddCompanyScreen: React.FC = () => {
             />
 
             <AppTextInput
-              label="Pin Code (6 Digits) *"
-              placeholder="e.g. 400001"
+              label={isHindi ? 'पिन कोड (6 अंक) *' : 'Pin Code (6 Digits) *'}
+              placeholder={isHindi ? 'जैसे: 400001' : 'e.g. 400001'}
               value={pin}
               onChangeText={(v) => {
                 setPin(v);
@@ -449,16 +463,16 @@ export const AddCompanyScreen: React.FC = () => {
                 <AppIcon name="lock" size={18} color="#7C3AED" />
               </View>
               <View style={styles.cardHeaderTextWrap}>
-                <Text style={styles.cardSectionTitle}>Root Admin Credentials</Text>
+                <Text style={styles.cardSectionTitle}>{isHindi ? 'रूट एडमिन क्रेडेंशियल' : 'Root Admin Credentials'}</Text>
                 <Text style={styles.cardSectionSub}>
-                  Set up initial login credentials for the Tenant Operations Head
+                  {isHindi ? 'टेनेंट संचालन प्रमुख के लिए प्रारंभिक लॉगिन क्रेडेंशियल सेट करें' : 'Set up initial login credentials for the Tenant Operations Head'}
                 </Text>
               </View>
             </View>
 
             <AppTextInput
-              label="Root Admin Username *"
-              placeholder="e.g. admin_apex"
+              label={isHindi ? 'रूट एडमिन यूज़रनेम *' : 'Root Admin Username *'}
+              placeholder={isHindi ? 'जैसे: admin_apex' : 'e.g. admin_apex'}
               value={adminUserId}
               onChangeText={(v) => {
                 setAdminUserId(v);
@@ -470,8 +484,8 @@ export const AddCompanyScreen: React.FC = () => {
             />
 
             <AppTextInput
-              label="Password *"
-              placeholder="Enter secure password"
+              label={isHindi ? 'पासवर्ड *' : 'Password *'}
+              placeholder={isHindi ? 'सुरक्षित पासवर्ड दर्ज करें' : 'Enter secure password'}
               value={adminPassword}
               onChangeText={(v) => {
                 setAdminPassword(v);
@@ -492,7 +506,7 @@ export const AddCompanyScreen: React.FC = () => {
               activeOpacity={0.8}
               onPress={() => setCurrentStep((prev) => (prev - 1) as any)}
             >
-              <Text style={styles.prevButtonText}>Back</Text>
+              <Text style={styles.prevButtonText}>{isHindi ? 'पीछे' : 'Back'}</Text>
             </TouchableOpacity>
           )}
 
@@ -508,7 +522,7 @@ export const AddCompanyScreen: React.FC = () => {
                 }
               }}
             >
-              <Text style={styles.nextButtonText}>Next Step →</Text>
+              <Text style={styles.nextButtonText}>{isHindi ? 'अगला चरण →' : 'Next Step →'}</Text>
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
@@ -518,7 +532,7 @@ export const AddCompanyScreen: React.FC = () => {
               disabled={submitting}
             >
               <Text style={styles.nextButtonText}>
-                {submitting ? 'Registering...' : 'Create Company'}
+                {submitting ? (isHindi ? 'पंजीकरण हो रहा है...' : 'Registering...') : (isHindi ? 'कंपनी बनाएँ' : 'Create Company')}
               </Text>
             </TouchableOpacity>
           )}
@@ -533,7 +547,7 @@ export const AddCompanyScreen: React.FC = () => {
         message={alertConfig.message}
         buttons={[
           {
-            text: 'OK',
+            text: isHindi ? 'ठीक है' : 'OK',
             style: 'default',
             onPress: () => {
               if (alertConfig.onConfirm) alertConfig.onConfirm();

@@ -5,6 +5,8 @@ import { useToast, ToastType, ToastConfig } from '../../store/toastStore';
 import { styles } from './AppToast.styles';
 import { AppIcon } from './AppIcon';
 import { ms } from '../../theme';
+import { useLanguageStore } from '../../store/languageStore';
+import { autoTranslateUiText } from '../../i18n/autoTranslate';
 
 const getToastConfig = (type: ToastType) => {
   switch (type) {
@@ -34,6 +36,7 @@ const getToastConfig = (type: ToastType) => {
 
 export const AppToast: React.FC = () => {
   const { activeToast, hideToast } = useToast();
+  const language = useLanguageStore((s) => s.language);
   const insets = useSafeAreaInsets();
   const translateY = useRef(new Animated.Value(-60)).current;
   const opacity = useRef(new Animated.Value(0)).current;
@@ -83,7 +86,8 @@ export const AppToast: React.FC = () => {
   }
 
   const { pillBg, iconName } = getToastConfig(displayedToast.type);
-  const displayText = displayedToast.message || displayedToast.title || '';
+  const rawText = displayedToast.message || displayedToast.title || '';
+  const displayText = autoTranslateUiText(rawText, language);
 
   return (
     <Animated.View

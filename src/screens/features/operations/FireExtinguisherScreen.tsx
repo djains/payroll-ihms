@@ -6,17 +6,19 @@ import { useNavigation } from '../../../navigation/navigationContext';
 import { useTenantStore } from '../../../store/tenantStore';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
+import { useTranslation } from '../../../i18n';
 
 interface ExtinguisherType {
   id: string;
   label: string;
+  labelHi: string;
 }
 
 const EXTINGUISHER_TYPES: ExtinguisherType[] = [
-  { id: 'ABC_DRY_POWDER', label: 'ABC Dry Powder' },
-  { id: 'CO2_CARBON_DIOXIDE', label: 'CO2 (Carbon Dioxide)' },
-  { id: 'WATER_TYPE', label: 'Water Type' },
-  { id: 'FOAM_TYPE', label: 'Mechanical Foam' },
+  { id: 'ABC_DRY_POWDER', label: 'ABC Dry Powder', labelHi: 'ABC ड्राई पाउडर' },
+  { id: 'CO2_CARBON_DIOXIDE', label: 'CO2 (Carbon Dioxide)', labelHi: 'CO2 (कार्बन डाइऑक्साइड)' },
+  { id: 'WATER_TYPE', label: 'Water Type', labelHi: 'वॉटर टाइप (पानी)' },
+  { id: 'FOAM_TYPE', label: 'Mechanical Foam', labelHi: 'मैकेनिकल फोम' },
 ];
 
 export const FireExtinguisherScreen: React.FC = () => {
@@ -28,21 +30,24 @@ export const FireExtinguisherScreen: React.FC = () => {
 
   const { currentCompany } = useTenantStore();
   const { goBack } = useNavigation();
+  const { isHindi } = useTranslation();
 
   const handleCapturePhoto = () => {
     setHasPhoto(true);
     showToast({
       type: 'info',
-      title: 'Gauge Photo Stamped',
-      message: 'Pressure gauge & tag validity photo attached.',
+      title: isHindi ? 'गेज फोटो स्टैम्प की गई' : 'Gauge Photo Stamped',
+      message: isHindi ? 'प्रेशर गेज और टैग वैधता फोटो संलग्न की गई।' : 'Pressure gauge & tag validity photo attached.',
     });
   };
 
   const handleSubmitAudit = () => {
     showToast({
       type: 'success',
-      title: 'Extinguisher Logged',
-      message: `${cylinderNumber} inspection report submitted.`,
+      title: isHindi ? 'अग्निशामक दर्ज किया गया' : 'Extinguisher Logged',
+      message: isHindi
+        ? `${cylinderNumber} निरीक्षण रिपोर्ट सबमिट की गई।`
+        : `${cylinderNumber} inspection report submitted.`,
     });
     goBack();
   };
@@ -52,13 +57,15 @@ export const FireExtinguisherScreen: React.FC = () => {
   return (
     <AppScreenContainer scrollable contentContainerStyle={styles.container}>
       <AppHeader
-        title="Fire Extinguisher Audit"
-        subtitle="Pressure Gauge & Tag Inspection (SO)"
+        title={isHindi ? 'अग्निशामक ऑडिट' : 'Fire Extinguisher Audit'}
+        subtitle={isHindi ? 'प्रेशर गेज एवं टैग निरीक्षण (SO)' : 'Pressure Gauge & Tag Inspection (SO)'}
         onBack={goBack}
       />
 
       <View style={styles.card}>
-        <Text style={{ ...styles.typeText, marginBottom: 8 }}>Extinguisher Type</Text>
+        <Text style={{ ...styles.typeText, marginBottom: 8 }}>
+          {isHindi ? 'अग्निशामक प्रकार' : 'Extinguisher Type'}
+        </Text>
         <View style={styles.typeRow}>
           {EXTINGUISHER_TYPES.map((t) => {
             const isSelected = selectedType === t.id;
@@ -70,7 +77,7 @@ export const FireExtinguisherScreen: React.FC = () => {
                 activeOpacity={0.7}
               >
                 <Text style={[styles.typeText, isSelected && styles.typeTextActive]}>
-                  {t.label}
+                  {isHindi ? t.labelHi : t.label}
                 </Text>
               </TouchableOpacity>
             );
@@ -78,21 +85,21 @@ export const FireExtinguisherScreen: React.FC = () => {
         </View>
 
         <AppTextInput
-          label="Cylinder Serial / Tag Number"
+          label={isHindi ? 'सिलेंडर सीरियल / टैग नंबर' : 'Cylinder Serial / Tag Number'}
           value={cylinderNumber}
           onChangeText={setCylinderNumber}
           iconLeft="shield"
         />
 
         <AppTextInput
-          label="Pressure Gauge Reading"
+          label={isHindi ? 'प्रेशर गेज रीडिंग' : 'Pressure Gauge Reading'}
           value={pressureGaugeStatus}
           onChangeText={setPressureGaugeStatus}
           iconLeft="audit"
         />
 
         <AppTextInput
-          label="Valid Until Expiry Date"
+          label={isHindi ? 'समाप्ति तिथि तक वैध' : 'Valid Until Expiry Date'}
           value={expiryDate}
           onChangeText={setExpiryDate}
           iconLeft="calendar"
@@ -106,12 +113,14 @@ export const FireExtinguisherScreen: React.FC = () => {
         >
           <AppIcon name="camera" size={24} color={hasPhoto ? colors.success : brandColor} />
           <Text style={[styles.photoBoxText, hasPhoto && { color: colors.success, fontWeight: '700' }]}>
-            {hasPhoto ? 'Photo Evidence Stamped ✓' : 'Tap to photograph pressure gauge & tag'}
+            {hasPhoto
+              ? (isHindi ? 'फोटो प्रमाण स्टैम्प किया गया ✓' : 'Photo Evidence Stamped ✓')
+              : (isHindi ? 'प्रेशर गेज और टैग की फोटो लेने के लिए टैप करें' : 'Tap to photograph pressure gauge & tag')}
           </Text>
         </TouchableOpacity>
 
         <AppButton
-          title="Submit Extinguisher Inspection"
+          title={isHindi ? 'अग्निशामक निरीक्षण सबमिट करें' : 'Submit Extinguisher Inspection'}
           onPress={handleSubmitAudit}
           iconLeft="check"
           style={styles.submitBtn}

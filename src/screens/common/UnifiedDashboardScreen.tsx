@@ -18,7 +18,9 @@ import {
   AppIcon,
   CustomAlertModal,
   CustomAlertButton,
+  LanguageToggle,
 } from '../../components/common';
+import { useTranslation } from '../../i18n';
 import { useAuthStore } from '../../store/authStore';
 import { useTenantStore } from '../../store/tenantStore';
 import { useSuperAdminStore } from '../../store/superAdminStore';
@@ -124,6 +126,7 @@ async function timedApi<T>(_name: string, fn: () => Promise<T>): Promise<T> {
 export const UnifiedDashboardScreen: React.FC = () => {
   const { currentUser, logout, hasMenuAccess } = useAuthStore();
   const { currentCompany } = useTenantStore();
+  const { t, isHindi } = useTranslation();
   const workMode = useShiftTrackingStore((s) => s.workMode);
   const { navigate } = useNavigation();
   const { currentRoute } = useNavigationState();
@@ -2256,6 +2259,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
           </TouchableOpacity>
 
           <View style={styles.headerRightGroup}>
+            <LanguageToggle compact />
             {/* Global Notification Bell Icon (Left of Logout) */}
             <TouchableOpacity
               style={styles.bellButton}
@@ -2309,7 +2313,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
               <View style={styles.compactDetailLabelRow}>
                 <AppIcon name="location" size={11} color="#0D9488" />
                 <Text style={styles.compactDetailLabel}>
-                  {isCompanyAdmin ? 'HEAD OFFICE' : 'UNIT'}
+                  {isCompanyAdmin ? (isHindi ? 'मुख्य कार्यालय' : 'HEAD OFFICE') : (isHindi ? 'यूनिट' : 'UNIT')}
                 </Text>
               </View>
               <Text style={styles.compactDetailVal} numberOfLines={1} ellipsizeMode="tail">
@@ -2325,7 +2329,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
             <View style={styles.compactDetailItem}>
               <View style={styles.compactDetailLabelRow}>
                 <AppIcon name="map-pin" size={11} color="#6366F1" />
-                <Text style={styles.compactDetailLabel}>CITY & REGION</Text>
+                <Text style={styles.compactDetailLabel}>{isHindi ? 'शहर और क्षेत्र' : 'CITY & REGION'}</Text>
               </View>
               <Text style={styles.compactDetailVal} numberOfLines={1} ellipsizeMode="tail">
                 {isCompanyAdmin
@@ -2339,7 +2343,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
         {/* Company Admin Enterprise Overview Tiles (Total Units & Total Workers) */}
         {isCompanyAdmin && (
           <>
-            <Text style={styles.sectionHeaderTitle}>ENTERPRISE OVERVIEW</Text>
+            <Text style={styles.sectionHeaderTitle}>{isHindi ? 'कंपनी सारांश' : 'ENTERPRISE OVERVIEW'}</Text>
             <View style={styles.kpiGrid}>
               {/* Total Units */}
               <TouchableOpacity
@@ -2351,13 +2355,15 @@ export const UnifiedDashboardScreen: React.FC = () => {
                 }}
               >
                 <View style={styles.kpiTop}>
-                  <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>Total Units</Text>
+                  <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>
+                    {isHindi ? 'कुल यूनिट्स' : 'Total Units'}
+                  </Text>
                   <View style={[styles.kpiIconDot, { backgroundColor: '#CCFBF1' }]}>
                     <AppIcon name="location" size={14} color="#0F766E" />
                   </View>
                 </View>
                 <Text style={styles.kpiValue}>{adminUnitsCount}</Text>
-                <Text style={styles.kpiSubtext}>Active Sites</Text>
+                <Text style={styles.kpiSubtext}>{isHindi ? 'सक्रिय साइट्स' : 'Active Sites'}</Text>
               </TouchableOpacity>
 
               {/* Total Workers (Clickable to view Workers Directory) */}
@@ -2367,13 +2373,15 @@ export const UnifiedDashboardScreen: React.FC = () => {
                 onPress={() => navigate('WorkersList')}
               >
                 <View style={styles.kpiTop}>
-                  <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>Total Workers</Text>
+                  <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>
+                    {isHindi ? 'कुल कर्मचारी' : 'Total Workers'}
+                  </Text>
                   <View style={[styles.kpiIconDot, { backgroundColor: '#EDE9FE' }]}>
                     <AppIcon name="users" size={14} color="#7C3AED" />
                   </View>
                 </View>
                 <Text style={styles.kpiValue}>{adminWorkersCount}</Text>
-                <Text style={styles.kpiSubtext}>Deployed Staff (Tap)</Text>
+                <Text style={styles.kpiSubtext}>{isHindi ? 'तैनात स्टाफ (देखें)' : 'Deployed Staff (Tap)'}</Text>
               </TouchableOpacity>
             </View>
           </>
@@ -2383,7 +2391,9 @@ export const UnifiedDashboardScreen: React.FC = () => {
         {loading && !refreshing && (
           <View style={styles.syncBanner}>
             <ActivityIndicator size="small" color={brandColor} />
-            <Text style={styles.syncBannerText}>Updating live records...</Text>
+            <Text style={styles.syncBannerText}>
+              {isHindi ? 'लाइव रिकॉर्ड अपडेट हो रहे हैं...' : 'Updating live records...'}
+            </Text>
           </View>
         )}
 
@@ -2405,7 +2415,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                       style={styles.punchCardTitle}
                       numberOfLines={1}
                     >
-                      Shift Attendance
+                      {isHindi ? 'शिफ्ट उपस्थिति' : 'Shift Attendance'}
                     </Text>
                   </View>
                   <Text
@@ -2441,7 +2451,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    {breakStatus.isOnBreak ? 'ON BREAK' : punchInfo.statusLabel}
+                    {breakStatus.isOnBreak ? (isHindi ? 'ब्रेक पर' : 'ON BREAK') : punchInfo.statusLabel}
                   </Text>
                 </View>
 
@@ -2473,7 +2483,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                       adjustsFontSizeToFit
                       minimumFontScale={0.85}
                     >
-                      Break #{breakStatus.currentBreakNo || 1} in Progress
+                      {isHindi ? `ब्रेक #${breakStatus.currentBreakNo || 1} जारी है` : `Break #${breakStatus.currentBreakNo || 1} in Progress`}
                     </Text>
                     <Text
                       style={styles.breakBannerSub}
@@ -2481,7 +2491,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                       adjustsFontSizeToFit
                       minimumFontScale={0.8}
                     >
-                      Started at {breakStatus.currentBreakStart ? formatTime12h(breakStatus.currentBreakStart) : 'Recently'} • {breakElapsedTimer}
+                      {isHindi ? 'शुरू' : 'Started at'} {breakStatus.currentBreakStart ? formatTime12h(breakStatus.currentBreakStart) : (isHindi ? 'अभी' : 'Recently')} • {breakElapsedTimer}
                     </Text>
                   </View>
                 </View>
@@ -2493,7 +2503,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    ACTIVE
+                    {isHindi ? 'सक्रिय' : 'ACTIVE'}
                   </Text>
                 </View>
               </View>
@@ -2510,7 +2520,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    IN TIME
+                    {t('in_time')}
                   </Text>
                 </View>
                 <View style={styles.timeValueWrap}>
@@ -2551,7 +2561,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    OUT TIME
+                    {t('out_time')}
                   </Text>
                 </View>
                 <View style={styles.timeValueWrap}>
@@ -2594,7 +2604,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                         adjustsFontSizeToFit
                         minimumFontScale={0.85}
                       >
-                        TOTAL BREAKS
+                        {isHindi ? 'कुल ब्रेक' : 'TOTAL BREAKS'}
                       </Text>
                     </View>
                     <View style={styles.timeValueWrap}>
@@ -2633,7 +2643,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                         adjustsFontSizeToFit
                         minimumFontScale={0.85}
                       >
-                        TOTAL WORKED
+                        {isHindi ? 'कुल कार्य समय' : 'TOTAL WORKED'}
                       </Text>
                     </View>
                     <View style={styles.timeValueWrap}>
@@ -2674,7 +2684,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                       adjustsFontSizeToFit
                       minimumFontScale={0.85}
                     >
-                      Total Break Count: {completedBreaks.length}
+                      {isHindi ? `कुल ब्रेक संख्या: ${completedBreaks.length}` : `Total Break Count: ${completedBreaks.length}`}
                     </Text>
                   </View>
                   {totalBreakDurationMinutes > 0 && (
@@ -2761,7 +2771,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                         adjustsFontSizeToFit
                         minimumFontScale={0.8}
                       >
-                        {breakStatus.isOnBreak ? 'End Break' : 'Start Break'}
+                        {breakStatus.isOnBreak ? t('break_end') : t('break_start')}
                       </Text>
                     </>
                   )}
@@ -2776,11 +2786,13 @@ export const UnifiedDashboardScreen: React.FC = () => {
                       setAlertConfig({
                         visible: true,
                         type: 'warning',
-                        title: 'Active Break in Progress',
-                        message: 'You are currently on break. Please end your break before punching out.',
+                        title: isHindi ? 'ब्रेक जारी है' : 'Active Break in Progress',
+                        message: isHindi
+                          ? 'आप अभी ब्रेक पर हैं। पंच आउट करने से पहले कृपया अपना ब्रेक समाप्त करें।'
+                          : 'You are currently on break. Please end your break before punching out.',
                         buttons: [
                           {
-                            text: 'End Break Now',
+                            text: isHindi ? 'अभी ब्रेक समाप्त करें' : 'End Break Now',
                             style: 'default',
                             onPress: () => {
                               setAlertConfig((prev) => ({ ...prev, visible: false }));
@@ -2808,7 +2820,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.8}
                   >
-                    Shift OUT
+                    {isHindi ? 'शिफ्ट आउट (OUT)' : 'Shift OUT'}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -2828,7 +2840,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    View / Re-punch
+                    {isHindi ? 'देखें / पुनः पंच करें' : 'View / Re-punch'}
                   </Text>
                 </View>
                 <View style={styles.heroPunchArrowCircle}>
@@ -2851,7 +2863,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    Mark Shift IN
+                    {isHindi ? 'शिफ्ट इन (IN) दर्ज करें' : 'Mark Shift IN'}
                   </Text>
                 </View>
                 <View style={styles.heroPunchArrowCircle}>
@@ -2863,10 +2875,42 @@ export const UnifiedDashboardScreen: React.FC = () => {
         )}
 
         {/* DYNAMIC FEATURE CARDS GRID */}
-        <Text style={styles.sectionHeaderTitle}>QUICK FEATURES & SERVICES</Text>
+        <Text style={styles.sectionHeaderTitle}>
+          {isHindi ? 'त्वरित सुविधाएँ और सेवाएँ' : 'QUICK FEATURES & SERVICES'}
+        </Text>
 
         <View style={styles.cardsGrid}>
           {visibleCards.map((card) => {
+            const HI_CARD_TITLES: Record<string, string> = {
+              MonthlyCalendar: t('attendance_calendar'),
+              SalarySlip: t('salary_slip'),
+              LeaveApply: t('apply_leave'),
+              DocumentStatus: t('kyc_documents'),
+              WorkProofPhotos: t('work_proof_photos'),
+              SiteAudit: t('site_audit'),
+              MusterRoll: 'गार्ड मस्टर रोल',
+              GroomingChecklist: 'ग्रूमिंग चेकलिस्ट',
+              ServiceQualityRating: 'सेवा गुणवत्ता रेटिंग',
+              MaterialCheck: t('material_check'),
+              PettyCash: t('petty_cash'),
+              TravelExpense: t('travel_expense'),
+              SpotRecruitment: 'स्पॉट भर्ती',
+              EmergencyDirectory: t('emergency_directory'),
+              ProfileTab: t('my_profile'),
+              SiteUnits: 'साइट और यूनिट्स',
+              CreateRole: 'भूमिका बनाएँ',
+              RolePermissions: t('role_permissions'),
+              AddStaff: 'स्टाफ जोड़ें',
+              WorkersList: t('workers_list'),
+              LeavePolicy: t('leave_policy'),
+              LeaveApproval: t('leave_approvals'),
+              AdminSalarySlip: t('admin_salary_slip'),
+              DocumentVerify: 'दस्तावेज़ सत्यापन',
+              CompanyAttendanceReview: 'उपस्थिति समीक्षा',
+              CompanyWorkImagesReview: 'कार्य फ़ोटो समीक्षा',
+              GeofencePunch: t('mark_attendance'),
+            };
+            const displayTitle = isHindi ? (HI_CARD_TITLES[card.targetScreen] || card.title) : card.title;
             const subtitle = card.getSubtitle({
               attendanceRatio,
               lastMonthName,
@@ -2896,7 +2940,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                   adjustsFontSizeToFit
                   minimumFontScale={0.8}
                 >
-                  {card.title}
+                  {displayTitle}
                 </Text>
                 <Text
                   style={[styles.cardBadgeValue, { color: card.badgeColor }]}

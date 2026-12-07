@@ -25,6 +25,7 @@ import { apiClient } from '../../../api/client';
 import { ANDROID_API_KEY } from '../../../api/config';
 import { colors } from '../../../theme/colors';
 import { ms } from '../../../theme/responsive';
+import { useTranslation } from '../../../i18n';
 
 // Fallback radius if not specified by unit master
 const DEFAULT_GEOFENCE_RADIUS = 50; // metres
@@ -46,6 +47,7 @@ function haversineMeters(
 }
 
 export const GeofencePunchScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const { currentUser } = useAuthStore();
   const { goBack } = useNavigation();
   const insets = useSafeAreaInsets();
@@ -476,7 +478,7 @@ export const GeofencePunchScreen: React.FC = () => {
       type,
       buttons: buttons || [
         {
-          text: 'OK',
+          text: isHindi ? 'ठीक है' : 'OK',
           onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
         },
       ],
@@ -680,11 +682,17 @@ export const GeofencePunchScreen: React.FC = () => {
 
       if (!fineGranted && !coarseGranted) {
         setGpsLoading(false);
-        setGpsError('GPS permission not given. Please allow Location permission.');
+        setGpsError(
+          isHindi
+            ? 'GPS अनुमति नहीं दी गई है। कृपया लोकेशन अनुमति दें।'
+            : 'GPS permission not given. Please allow Location permission.'
+        );
         showToast({
           type: 'error',
-          title: 'GPS Permission Not Given',
-          message: 'Location permission is off. Please allow GPS permission.',
+          title: isHindi ? 'GPS अनुमति नहीं दी गई' : 'GPS Permission Not Given',
+          message: isHindi
+            ? 'लोकेशन अनुमति बंद है। कृपया GPS अनुमति दें।'
+            : 'Location permission is off. Please allow GPS permission.',
           duration: 3500,
         });
       } else {
@@ -725,13 +733,19 @@ export const GeofencePunchScreen: React.FC = () => {
       } else if (data.type === 'GPS_ERROR') {
         const isDenied = data.code === 1;
         const msg = isDenied
-          ? 'GPS permission not given. Please allow Location permission.'
-          : 'GPS is off or unavailable. Please turn ON device Location.';
+          ? (isHindi
+            ? 'GPS अनुमति नहीं दी गई है। कृपया लोकेशन अनुमति दें।'
+            : 'GPS permission not given. Please allow Location permission.')
+          : (isHindi
+            ? 'GPS बंद या अनुपलब्ध है। कृपया डिवाइस की लोकेशन चालू करें।'
+            : 'GPS is off or unavailable. Please turn ON device Location.');
         setGpsLoading(false);
         setGpsError(msg);
         showToast({
           type: 'error',
-          title: isDenied ? 'GPS Permission Denied' : 'GPS is Off',
+          title: isDenied
+            ? (isHindi ? 'GPS अनुमति अस्वीकृत' : 'GPS Permission Denied')
+            : (isHindi ? 'GPS बंद है' : 'GPS is Off'),
           message: msg,
           duration: 3500,
         });
@@ -759,8 +773,10 @@ export const GeofencePunchScreen: React.FC = () => {
       if (camGranted !== PermissionsAndroid.RESULTS.GRANTED) {
         showToast({
           type: 'error',
-          title: 'Camera Permission Not Given',
-          message: 'Camera permission is off. Please allow Camera permission to take selfie.',
+          title: isHindi ? 'कैमरा अनुमति नहीं दी गई' : 'Camera Permission Not Given',
+          message: isHindi
+            ? 'कैमरा अनुमति बंद है। सेल्फी लेने के लिए कृपया कैमरा अनुमति दें।'
+            : 'Camera permission is off. Please allow Camera permission to take selfie.',
           duration: 3500,
         });
         return;
@@ -788,17 +804,17 @@ export const GeofencePunchScreen: React.FC = () => {
 
       if (response.errorCode) {
         showAlert(
-          'Camera Notice',
-          response.errorMessage || 'Camera could not be launched. Please try again.',
+          isHindi ? 'कैमरा सूचना' : 'Camera Notice',
+          response.errorMessage || (isHindi ? 'कैमरा शुरू नहीं हो सका। कृपया पुनः प्रयास करें।' : 'Camera could not be launched. Please try again.'),
           'warning',
           [
             {
-              text: 'Cancel',
+              text: isHindi ? 'रद्द करें' : 'Cancel',
               style: 'cancel',
               onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
             },
             {
-              text: 'Retry',
+              text: isHindi ? 'पुनः प्रयास करें' : 'Retry',
               onPress: () => {
                 setAlertConfig((prev) => ({ ...prev, visible: false }));
                 openCamera();
@@ -815,13 +831,17 @@ export const GeofencePunchScreen: React.FC = () => {
         setCapturedImageBase64(asset.base64 || null);
         setCapturedImageName(asset.fileName || `punch_${Date.now()}.jpg`);
         setCapturedImageType(asset.type || 'image/jpeg');
-        showToast({ type: 'success', title: 'Selfie Verified', message: 'Face captured successfully.' });
+        showToast({
+          type: 'success',
+          title: isHindi ? 'सेल्फी सत्यापित' : 'Selfie Verified',
+          message: isHindi ? 'चेहरा सफलतापूर्वक कैप्चर हो गया।' : 'Face captured successfully.',
+        });
       }
     } catch (camErr: any) {
       setCameraLoading(false);
       showAlert(
-        'Camera Error',
-        camErr?.message || 'Unable to open camera hardware. Please check app permissions.',
+        isHindi ? 'कैमरा त्रुटि' : 'Camera Error',
+        camErr?.message || (isHindi ? 'कैमरा हार्डवेयर खुल नहीं सका। कृपया ऐप अनुमतियाँ जांचें।' : 'Unable to open camera hardware. Please check app permissions.'),
         'danger'
       );
     }
@@ -832,8 +852,10 @@ export const GeofencePunchScreen: React.FC = () => {
     // 0. Shift IN/OUT state check: Disable IN if already punched IN, disable OUT if IN not yet marked
     if (type === 'IN' && shiftPunchState.hasPunchedIn) {
       showAlert(
-        'Punch IN Already Recorded',
-        `You have already punched IN for today's shift at ${shiftPunchState.inTimeStr || 'earlier today'}.\n\nPlease mark Punch OUT when your shift ends.`,
+        isHindi ? 'पंच IN पहले ही दर्ज हो चुका है' : 'Punch IN Already Recorded',
+        isHindi
+          ? `आप आज की शिफ्ट के लिए ${shiftPunchState.inTimeStr || 'पहले'} पर पंच IN कर चुके हैं।\n\nशिफ्ट समाप्त होने पर कृपया पंच OUT दर्ज करें।`
+          : `You have already punched IN for today's shift at ${shiftPunchState.inTimeStr || 'earlier today'}.\n\nPlease mark Punch OUT when your shift ends.`,
         'warning'
       );
       return;
@@ -841,8 +863,10 @@ export const GeofencePunchScreen: React.FC = () => {
 
     if (type === 'OUT' && !shiftPunchState.hasPunchedIn) {
       showAlert(
-        'Punch IN Required First',
-        'You have not marked Punch IN for today yet. Please record Punch IN before punching out.',
+        isHindi ? 'पहले पंच IN आवश्यक है' : 'Punch IN Required First',
+        isHindi
+          ? 'आपने अभी तक आज का पंच IN दर्ज नहीं किया है। कृपया पंच OUT करने से पहले पंच IN दर्ज करें।'
+          : 'You have not marked Punch IN for today yet. Please record Punch IN before punching out.',
         'warning'
       );
       return;
@@ -853,8 +877,10 @@ export const GeofencePunchScreen: React.FC = () => {
     // 1. Check GPS lock
     if (currentLat === null || currentLon === null || (!isGeofenceBypassed && distanceMeters === null)) {
       showAlert(
-        'GPS Signal Acquiring',
-        'Please wait a moment for device GPS satellite lock before punching.',
+        isHindi ? 'GPS सिग्नल प्राप्त हो रहा है' : 'GPS Signal Acquiring',
+        isHindi
+          ? 'पंच करने से पहले कृपया डिवाइस GPS सैटेलाइट लॉक के लिए कुछ क्षण प्रतीक्षा करें।'
+          : 'Please wait a moment for device GPS satellite lock before punching.',
         'warning'
       );
       return;
@@ -864,17 +890,19 @@ export const GeofencePunchScreen: React.FC = () => {
     const activeRadius = geofenceRadius || DEFAULT_GEOFENCE_RADIUS;
     if (!isGeofenceBypassed && distanceMeters !== null && distanceMeters > activeRadius) {
       showAlert(
-        'Outside Geofence Perimeter',
-        `You are currently ${distanceMeters}m away from ${unitName}.\n\nCompany policy requires you to be within ${activeRadius}m to record attendance.`,
+        isHindi ? 'जियोफेंस सीमा से बाहर' : 'Outside Geofence Perimeter',
+        isHindi
+          ? `आप वर्तमान में ${unitName} से ${distanceMeters}m दूर हैं।\n\nकंपनी नीति के अनुसार उपस्थिति दर्ज करने के लिए आपका ${activeRadius}m के भीतर होना आवश्यक है।`
+          : `You are currently ${distanceMeters}m away from ${unitName}.\n\nCompany policy requires you to be within ${activeRadius}m to record attendance.`,
         'danger',
         [
           {
-            text: 'OK',
+            text: isHindi ? 'ठीक है' : 'OK',
             style: 'cancel',
             onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
           },
           {
-            text: 'Refresh GPS',
+            text: isHindi ? 'GPS रीफ्रेश करें' : 'Refresh GPS',
             onPress: () => {
               setAlertConfig((prev) => ({ ...prev, visible: false }));
               refreshGpsLocation();
@@ -888,12 +916,14 @@ export const GeofencePunchScreen: React.FC = () => {
     // 3. Selfie check
     if (!capturedImageUri) {
       showAlert(
-        'Selfie Required',
-        'Please take your front-camera selfie before submitting attendance.',
+        isHindi ? 'सेल्फी आवश्यक है' : 'Selfie Required',
+        isHindi
+          ? 'उपस्थिति दर्ज करने से पहले कृपया फ्रंट कैमरे से अपनी सेल्फी लें।'
+          : 'Please take your front-camera selfie before submitting attendance.',
         'warning',
         [
           {
-            text: 'Take Selfie',
+            text: isHindi ? 'सेल्फी लें' : 'Take Selfie',
             onPress: () => {
               setAlertConfig((prev) => ({ ...prev, visible: false }));
               openCamera();
@@ -973,7 +1003,9 @@ export const GeofencePunchScreen: React.FC = () => {
       console.log(`[PUNCH] 📥 Result: Success=${Boolean(res?.success)}`);
 
       if (res.success || (res.data as any)?.status === 'ok') {
-        const msg = (res.data as any)?.message || `Shift Punch ${type} recorded successfully!`;
+        const msg =
+          (res.data as any)?.message ||
+          (isHindi ? `शिफ्ट पंच ${type} सफलतापूर्वक दर्ज हो गया!` : `Shift Punch ${type} recorded successfully!`);
         if (type === 'IN') {
           setShiftPunchState((prev) => ({
             ...prev,
@@ -995,12 +1027,12 @@ export const GeofencePunchScreen: React.FC = () => {
           useShiftTrackingStore.getState().setShiftActive(false);
         }
         showAlert(
-          `Punch ${type} Recorded`,
+          isHindi ? `पंच ${type} दर्ज हुआ` : `Punch ${type} Recorded`,
           msg,
           'success',
           [
             {
-              text: 'OK',
+              text: isHindi ? 'ठीक है' : 'OK',
               onPress: () => {
                 setAlertConfig((prev) => ({ ...prev, visible: false }));
                 goBack();
@@ -1012,12 +1044,16 @@ export const GeofencePunchScreen: React.FC = () => {
         const errMsg =
           typeof res.error === 'string'
             ? res.error
-            : (res.error as any)?.detail || (res.data as any)?.detail || 'Punch submission failed.';
-        showAlert('Punch Failed', errMsg, 'danger');
+            : (res.error as any)?.detail || (res.data as any)?.detail || (isHindi ? 'पंच सबमिट करना विफल रहा।' : 'Punch submission failed.');
+        showAlert(isHindi ? 'पंच विफल' : 'Punch Failed', errMsg, 'danger');
       }
     } catch (err: any) {
       console.error('[PUNCH] Network error:', err);
-      showAlert('Network Error', err?.message || 'Could not reach server. Check connection.', 'danger');
+      showAlert(
+        isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        err?.message || (isHindi ? 'सर्वर से संपर्क नहीं हो सका। कृपया कनेक्शन जांचें।' : 'Could not reach server. Check connection.'),
+        'danger'
+      );
     } finally {
       setPunchLoading(false);
     }
@@ -1214,7 +1250,7 @@ export const GeofencePunchScreen: React.FC = () => {
       scrollable
       header={
         <AppHeader
-          title="Attendance Punch"
+          title={isHindi ? 'उपस्थिति पंच' : 'Attendance Punch'}
           onBack={goBack}
         />
       }
@@ -1245,7 +1281,7 @@ export const GeofencePunchScreen: React.FC = () => {
                 </View>
               </View>
               <Text style={styles.siteAddressSubText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-                {locationCity || 'Site'} • {displayShiftType} ({displayInTime})
+                {locationCity || (isHindi ? 'साइट' : 'Site')} • {displayShiftType} ({displayInTime})
               </Text>
             </View>
           </View>
@@ -1253,7 +1289,7 @@ export const GeofencePunchScreen: React.FC = () => {
           {/* Dropdown Chevron Indicator with "Details" text */}
           <View style={styles.dropdownToggleWrap}>
             <Text style={styles.dropdownToggleLabel}>
-              {isSiteDetailsExpanded ? 'Less' : 'Details'}
+              {isSiteDetailsExpanded ? (isHindi ? 'कम' : 'Less') : (isHindi ? 'विवरण' : 'Details')}
             </Text>
             <AppIcon
               name={isSiteDetailsExpanded ? 'chevronUp' : 'chevronDown'}
@@ -1271,21 +1307,21 @@ export const GeofencePunchScreen: React.FC = () => {
             {/* Row 1: Shift Type + In Time + Working Hours */}
             <View style={styles.siteMetaGrid}>
               <View style={styles.siteMetaChip}>
-                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>SHIFT</Text>
+                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>{isHindi ? 'शिफ्ट' : 'SHIFT'}</Text>
                 <Text style={styles.siteMetaChipValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                   {displayShiftType}
                 </Text>
               </View>
 
               <View style={styles.siteMetaChip}>
-                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>TIMING</Text>
+                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>{isHindi ? 'समय' : 'TIMING'}</Text>
                 <Text style={styles.siteMetaChipValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                   {displayInTime}
                 </Text>
               </View>
 
               <View style={styles.siteMetaChip}>
-                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>DUTY HOURS</Text>
+                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>{isHindi ? 'ड्यूटी घंटे' : 'DUTY HOURS'}</Text>
                 <Text style={styles.siteMetaChipValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                   {displayHours}
                 </Text>
@@ -1295,21 +1331,21 @@ export const GeofencePunchScreen: React.FC = () => {
             {/* Row 2: Department + Client Code + City / State */}
             <View style={[styles.siteMetaGrid, { marginTop: ms(6) }]}>
               <View style={styles.siteMetaChip}>
-                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>DEPARTMENT</Text>
+                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>{isHindi ? 'विभाग' : 'DEPARTMENT'}</Text>
                 <Text style={styles.siteMetaChipValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                   {deptCode || '—'}
                 </Text>
               </View>
 
               <View style={styles.siteMetaChip}>
-                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>CLIENT CODE</Text>
+                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>{isHindi ? 'क्लाइंट कोड' : 'CLIENT CODE'}</Text>
                 <Text style={styles.siteMetaChipValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                   {clientCode || '—'}
                 </Text>
               </View>
 
               <View style={styles.siteMetaChip}>
-                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>CITY / REGION</Text>
+                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>{isHindi ? 'शहर / क्षेत्र' : 'CITY / REGION'}</Text>
                 <Text style={styles.siteMetaChipValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                   {[locationCity, clientWiseState].filter(Boolean).join(', ') || '—'}
                 </Text>
@@ -1320,7 +1356,7 @@ export const GeofencePunchScreen: React.FC = () => {
             <View style={styles.locationAreaBox}>
               <AppIcon name="map-pin" size={12} color="#0D9488" />
               <Text style={styles.locationAreaText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-                Location: {locationArea || '—'}
+                {isHindi ? 'स्थान' : 'Location'}: {locationArea || '—'}
               </Text>
             </View>
           </View>
@@ -1330,14 +1366,14 @@ export const GeofencePunchScreen: React.FC = () => {
       {/* ── Work Mode Selector (On-Site / WFH / Offsite) – Top Level below Details Card ── */}
       <View style={{ marginHorizontal: ms(16), marginBottom: ms(12) }}>
         <Text style={{ fontSize: ms(12), fontWeight: '700', color: '#334155', letterSpacing: 0.2, marginBottom: ms(6) }}>
-          WORK LOCATION MODE
+          {isHindi ? 'कार्य स्थान मोड' : 'WORK LOCATION MODE'}
         </Text>
         <View style={{ flexDirection: 'row', gap: ms(8) }}>
           {(
             [
-              { key: 'ONSITE', label: '🏢 On-Site', activeBg: '#ECFDF5', activeBorder: '#059669', activeText: '#065F46' },
-              { key: 'WFH', label: '🏠 WFH', activeBg: '#EFF6FF', activeBorder: '#2563EB', activeText: '#1E40AF' },
-              { key: 'OFFSITE', label: '🚗 Offsite', activeBg: '#FFFBEB', activeBorder: '#D97706', activeText: '#92400E' },
+              { key: 'ONSITE', label: isHindi ? '🏢 ऑन-साइट' : '🏢 On-Site', activeBg: '#ECFDF5', activeBorder: '#059669', activeText: '#065F46' },
+              { key: 'WFH', label: isHindi ? '🏠 घर से काम (WFH)' : '🏠 WFH', activeBg: '#EFF6FF', activeBorder: '#2563EB', activeText: '#1E40AF' },
+              { key: 'OFFSITE', label: isHindi ? '🚗 ऑफसाइट' : '🚗 Offsite', activeBg: '#FFFBEB', activeBorder: '#D97706', activeText: '#92400E' },
             ] as const
           ).map((item) => {
             const isActive = selectedMode === item.key;
@@ -1384,7 +1420,9 @@ export const GeofencePunchScreen: React.FC = () => {
         <View style={styles.cardHeaderRow}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(6), flex: 1, minWidth: 0 }}>
             <AppIcon name="map-pin" size={16} color="#0F172A" />
-            <Text style={styles.cardTitle} numberOfLines={1}>Live Location Radar</Text>
+            <Text style={styles.cardTitle} numberOfLines={1}>
+              {isHindi ? 'लाइव लोकेशन रडार' : 'Live Location Radar'}
+            </Text>
           </View>
           <TouchableOpacity
             style={styles.expandBadge}
@@ -1392,7 +1430,7 @@ export const GeofencePunchScreen: React.FC = () => {
             onPress={() => setIsMapModalVisible(true)}
           >
             <AppIcon name="maximize" size={12} color="#0F766E" />
-            <Text style={styles.expandBadgeText}>Full Screen</Text>
+            <Text style={styles.expandBadgeText}>{isHindi ? 'फुल स्क्रीन' : 'Full Screen'}</Text>
           </TouchableOpacity>
         </View>
 
@@ -1417,7 +1455,9 @@ export const GeofencePunchScreen: React.FC = () => {
 
           <View style={styles.mapTapToExpandBar}>
             <AppIcon name="maximize" size={11} color="#FFFFFF" />
-            <Text style={styles.mapTapToExpandText}>Tap map to open full interactive view</Text>
+            <Text style={styles.mapTapToExpandText}>
+              {isHindi ? 'पूर्ण इंटरैक्टिव मैप देखने के लिए टैप करें' : 'Tap map to open full interactive view'}
+            </Text>
           </View>
         </TouchableOpacity>
 
@@ -1428,35 +1468,41 @@ export const GeofencePunchScreen: React.FC = () => {
               <View style={[styles.gpsPill, styles.gpsPillLoading]}>
                 <ActivityIndicator size="small" color="#3B82F6" />
                 <Text style={[styles.gpsPillText, { color: '#1D4ED8' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                  Acquiring Live GPS Satellite Lock...
+                  {isHindi ? 'लाइव GPS सैटेलाइट लॉक प्राप्त हो रहा है...' : 'Acquiring Live GPS Satellite Lock...'}
                 </Text>
               </View>
             ) : gpsError ? (
               <View style={[styles.gpsPill, styles.gpsPillError]}>
                 <View style={[styles.gpsPulseDot, styles.gpsPulseDotError]} />
                 <Text style={[styles.gpsPillText, { color: '#DC2626' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                  GPS Signal Weak / Disabled
+                  {isHindi ? 'GPS सिग्नल कमजोर / बंद है' : 'GPS Signal Weak / Disabled'}
                 </Text>
               </View>
             ) : isModeBypassed ? (
               <View style={[styles.gpsPill, styles.gpsPillSuccess]}>
                 <View style={[styles.gpsPulseDot, styles.gpsPulseDotSuccess]} />
                 <Text style={[styles.gpsPillText, { color: '#059669' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                  {selectedMode === 'WFH' ? '🏠 Work From Home (GPS Ready)' : '🚗 Offsite / Field Visit (GPS Ready)'}
+                  {selectedMode === 'WFH'
+                    ? (isHindi ? '🏠 घर से काम (GPS तैयार)' : '🏠 Work From Home (GPS Ready)')
+                    : (isHindi ? '🚗 ऑफसाइट / फील्ड विज़िट (GPS तैयार)' : '🚗 Offsite / Field Visit (GPS Ready)')}
                 </Text>
               </View>
             ) : insideGeofence ? (
               <View style={[styles.gpsPill, styles.gpsPillSuccess]}>
                 <View style={[styles.gpsPulseDot, styles.gpsPulseDotSuccess]} />
                 <Text style={[styles.gpsPillText, { color: '#059669' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                  ✓ Inside Station Perimeter ({distanceMeters}m away)
+                  {isHindi
+                    ? `✓ स्टेशन सीमा के भीतर (${distanceMeters}m दूर)`
+                    : `✓ Inside Station Perimeter (${distanceMeters}m away)`}
                 </Text>
               </View>
             ) : (
               <View style={[styles.gpsPill, styles.gpsPillError]}>
                 <View style={[styles.gpsPulseDot, styles.gpsPulseDotError]} />
                 <Text style={[styles.gpsPillText, { color: '#DC2626' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                  ✗ Outside Perimeter ({distanceMeters}m away)
+                  {isHindi
+                    ? `✗ सीमा से बाहर (${distanceMeters}m दूर)`
+                    : `✗ Outside Perimeter (${distanceMeters}m away)`}
                 </Text>
               </View>
             )}
@@ -1467,17 +1513,19 @@ export const GeofencePunchScreen: React.FC = () => {
               onPress={refreshGpsLocation}
             >
               <AppIcon name="refresh" size={12} color={colors.primary} />
-              <Text style={styles.gpsRefreshBtnText}>Refresh</Text>
+              <Text style={styles.gpsRefreshBtnText}>{isHindi ? 'रीफ्रेश' : 'Refresh'}</Text>
             </TouchableOpacity>
           </View>
 
           {currentLat !== null && currentLon !== null ? (
             <Text style={styles.gpsCoordsText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-              Phone GPS: {currentLat.toFixed(5)}°N, {currentLon.toFixed(5)}°E {gpsAccuracy ? `(±${gpsAccuracy}m)` : ''}
+              {isHindi ? 'फ़ोन GPS' : 'Phone GPS'}: {currentLat.toFixed(5)}°N, {currentLon.toFixed(5)}°E {gpsAccuracy ? `(±${gpsAccuracy}m)` : ''}
             </Text>
           ) : (
             <Text style={styles.gpsCoordsText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-              Ensure device Location (GPS) is turned ON in Android quick settings.
+              {isHindi
+                ? 'सुनिश्चित करें कि Android क्विक सेटिंग्स में डिवाइस लोकेशन (GPS) चालू है।'
+                : 'Ensure device Location (GPS) is turned ON in Android quick settings.'}
             </Text>
           )}
         </View>
@@ -1488,12 +1536,14 @@ export const GeofencePunchScreen: React.FC = () => {
         <View style={styles.cardHeaderRow}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(6), flex: 1, minWidth: 0 }}>
             <AppIcon name="camera" size={16} color="#0F172A" />
-            <Text style={styles.cardTitle} numberOfLines={1}>Identity & Face Verification</Text>
+            <Text style={styles.cardTitle} numberOfLines={1}>
+              {isHindi ? 'पहचान और चेहरा सत्यापन' : 'Identity & Face Verification'}
+            </Text>
           </View>
           {capturedImageUri && (
             <View style={styles.verifiedMiniTag}>
               <AppIcon name="check-circle" size={13} color="#059669" />
-              <Text style={styles.verifiedMiniTagText}>Selfie Ready</Text>
+              <Text style={styles.verifiedMiniTagText}>{isHindi ? 'सेल्फी तैयार' : 'Selfie Ready'}</Text>
             </View>
           )}
         </View>
@@ -1505,19 +1555,19 @@ export const GeofencePunchScreen: React.FC = () => {
 
               <View style={styles.verifiedBadge}>
                 <AppIcon name="check" size={12} color="#FFFFFF" />
-                <Text style={styles.verifiedBadgeText}>Selfie Captured</Text>
+                <Text style={styles.verifiedBadgeText}>{isHindi ? 'सेल्फी कैप्चर हुई' : 'Selfie Captured'}</Text>
               </View>
 
               {/* Watermark Details */}
               <View style={styles.watermarkOverlay}>
                 <Text style={styles.watermarkText}>
-                  TIMESTAMP: {new Date().toLocaleDateString('en-GB')} {currentTime}
+                  {isHindi ? 'समय' : 'TIMESTAMP'}: {new Date().toLocaleDateString('en-GB')} {currentTime}
                 </Text>
                 <Text style={styles.watermarkText}>
-                  GPS: {currentLat ? `${currentLat.toFixed(5)}N, ${currentLon?.toFixed(5)}E` : 'Pending Lock'}
+                  GPS: {currentLat ? `${currentLat.toFixed(5)}N, ${currentLon?.toFixed(5)}E` : (isHindi ? 'लॉक की प्रतीक्षा' : 'Pending Lock')}
                 </Text>
                 <Text style={styles.watermarkText}>
-                  UNIT: {unitName}
+                  {isHindi ? 'यूनिट' : 'UNIT'}: {unitName}
                 </Text>
               </View>
             </View>
@@ -1528,7 +1578,7 @@ export const GeofencePunchScreen: React.FC = () => {
               onPress={openCamera}
             >
               <AppIcon name="camera" size={16} color={colors.textPrimary} />
-              <Text style={styles.retakeBtnText}>Retake Photo</Text>
+              <Text style={styles.retakeBtnText}>{isHindi ? 'फोटो फिर से लें' : 'Retake Photo'}</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -1540,9 +1590,13 @@ export const GeofencePunchScreen: React.FC = () => {
               <View style={styles.viewfinderCornerBR} />
 
               <AppIcon name="camera" size={38} color="#0D9488" />
-              <Text style={styles.cameraInstructionTitle}>Front Camera Face Selfie</Text>
+              <Text style={styles.cameraInstructionTitle}>
+                {isHindi ? 'फ्रंट कैमरा फेस सेल्फी' : 'Front Camera Face Selfie'}
+              </Text>
               <Text style={styles.cameraInstructionSub}>
-                Center your face clearly inside the frame to authenticate shift entry
+                {isHindi
+                  ? 'शिफ्ट एंट्री प्रमाणित करने के लिए अपने चेहरे को फ्रेम के बीच में रखें'
+                  : 'Center your face clearly inside the frame to authenticate shift entry'}
               </Text>
             </View>
 
@@ -1557,7 +1611,9 @@ export const GeofencePunchScreen: React.FC = () => {
               ) : (
                 <>
                   <AppIcon name="camera" size={18} color="#FFFFFF" />
-                  <Text style={styles.openCameraHeroBtnText}>Open Camera & Capture</Text>
+                  <Text style={styles.openCameraHeroBtnText}>
+                    {isHindi ? 'कैमरा खोलें और कैप्चर करें' : 'Open Camera & Capture'}
+                  </Text>
                 </>
               )}
             </TouchableOpacity>
@@ -1596,8 +1652,12 @@ export const GeofencePunchScreen: React.FC = () => {
             }}
           >
             {shiftPunchState.hasPunchedOut
-              ? `Shift Finished • IN: ${shiftPunchState.inTimeStr || '--:--'} • OUT: ${shiftPunchState.outTimeStr || '--:--'}`
-              : `Shift In Progress • In Time: ${shiftPunchState.inTimeStr || 'Today'}`}
+              ? (isHindi
+                ? `शिफ्ट पूर्ण • IN: ${shiftPunchState.inTimeStr || '--:--'} • OUT: ${shiftPunchState.outTimeStr || '--:--'}`
+                : `Shift Finished • IN: ${shiftPunchState.inTimeStr || '--:--'} • OUT: ${shiftPunchState.outTimeStr || '--:--'}`)
+              : (isHindi
+                ? `शिफ्ट जारी है • IN समय: ${shiftPunchState.inTimeStr || 'आज'}`
+                : `Shift In Progress • In Time: ${shiftPunchState.inTimeStr || 'Today'}`)}
           </Text>
         </View>
       )}
@@ -1638,7 +1698,9 @@ export const GeofencePunchScreen: React.FC = () => {
                   adjustsFontSizeToFit
                   minimumFontScale={0.75}
                 >
-                  {shiftPunchState.hasPunchedIn ? 'PUNCHED IN' : 'PUNCH IN'}
+                  {shiftPunchState.hasPunchedIn
+                    ? (isHindi ? 'पंच IN हो गया' : 'PUNCHED IN')
+                    : (isHindi ? 'पंच IN' : 'PUNCH IN')}
                 </Text>
                 <Text
                   style={styles.punchCardSubtitle}
@@ -1647,8 +1709,8 @@ export const GeofencePunchScreen: React.FC = () => {
                   minimumFontScale={0.75}
                 >
                   {shiftPunchState.hasPunchedIn
-                    ? (shiftPunchState.inTimeStr ? `IN: ${shiftPunchState.inTimeStr}` : 'Shift Active')
-                    : 'Shift Start'}
+                    ? (shiftPunchState.inTimeStr ? `IN: ${shiftPunchState.inTimeStr}` : (isHindi ? 'शिफ्ट सक्रिय' : 'Shift Active'))
+                    : (isHindi ? 'शिफ्ट प्रारंभ' : 'Shift Start')}
                 </Text>
               </View>
             </View>
@@ -1689,7 +1751,9 @@ export const GeofencePunchScreen: React.FC = () => {
                   adjustsFontSizeToFit
                   minimumFontScale={0.75}
                 >
-                  {shiftPunchState.hasPunchedOut ? 'RE-PUNCH OUT' : 'PUNCH OUT'}
+                  {shiftPunchState.hasPunchedOut
+                    ? (isHindi ? 'फिर से पंच OUT' : 'RE-PUNCH OUT')
+                    : (isHindi ? 'पंच OUT' : 'PUNCH OUT')}
                 </Text>
                 <Text
                   style={styles.punchCardSubtitle}
@@ -1698,10 +1762,12 @@ export const GeofencePunchScreen: React.FC = () => {
                   minimumFontScale={0.75}
                 >
                   {shiftPunchState.hasPunchedOut
-                    ? (shiftPunchState.outTimeStr ? `OUT: ${shiftPunchState.outTimeStr} (Update)` : 'Tap to update OUT')
+                    ? (shiftPunchState.outTimeStr
+                      ? `OUT: ${shiftPunchState.outTimeStr} (${isHindi ? 'अपडेट करें' : 'Update'})`
+                      : (isHindi ? 'OUT अपडेट करने के लिए टैप करें' : 'Tap to update OUT'))
                     : !shiftPunchState.hasPunchedIn
-                    ? 'Requires IN First'
-                    : 'Shift End'}
+                    ? (isHindi ? 'पहले IN आवश्यक' : 'Requires IN First')
+                    : (isHindi ? 'शिफ्ट समाप्त' : 'Shift End')}
                 </Text>
               </View>
             </View>
@@ -1711,7 +1777,7 @@ export const GeofencePunchScreen: React.FC = () => {
 
       {/* ── Verification Checklist Card ── */}
       <View style={styles.checklistCard}>
-        <Text style={styles.cardTitle}>Verification Status</Text>
+        <Text style={styles.cardTitle}>{isHindi ? 'सत्यापन स्थिति' : 'Verification Status'}</Text>
 
         <View style={styles.checkItemRow}>
           <AppIcon
@@ -1721,8 +1787,10 @@ export const GeofencePunchScreen: React.FC = () => {
           />
           <Text style={styles.checkItemText}>
             {currentLat !== null
-              ? `Real-Time GPS Locked (${currentLat.toFixed(4)}, ${currentLon?.toFixed(4)})`
-              : 'Acquiring GPS Satellite Lock...'}
+              ? (isHindi
+                ? `रीयल-टाइम GPS लॉक (${currentLat.toFixed(4)}, ${currentLon?.toFixed(4)})`
+                : `Real-Time GPS Locked (${currentLat.toFixed(4)}, ${currentLon?.toFixed(4)})`)
+              : (isHindi ? 'GPS सैटेलाइट लॉक प्राप्त हो रहा है...' : 'Acquiring GPS Satellite Lock...')}
           </Text>
         </View>
 
@@ -1735,13 +1803,17 @@ export const GeofencePunchScreen: React.FC = () => {
           <Text style={styles.checkItemText}>
             {isModeBypassed
               ? selectedMode === 'WFH'
-                ? 'Work From Home (WFH)'
-                : 'Offsite / Field Visit'
+                ? (isHindi ? 'घर से काम (WFH)' : 'Work From Home (WFH)')
+                : (isHindi ? 'ऑफसाइट / फील्ड विज़िट' : 'Offsite / Field Visit')
               : distanceMeters !== null
               ? insideGeofence
-                ? `Within ${geofenceRadius}m Geofence (${distanceMeters}m from site)`
-                : `Outside ${geofenceRadius}m Geofence (${distanceMeters}m away)`
-              : 'Calculating distance to assigned unit...'}
+                ? (isHindi
+                  ? `${geofenceRadius}m जियोफेंस के भीतर (साइट से ${distanceMeters}m)`
+                  : `Within ${geofenceRadius}m Geofence (${distanceMeters}m from site)`)
+                : (isHindi
+                  ? `${geofenceRadius}m जियोफेंस से बाहर (${distanceMeters}m दूर)`
+                  : `Outside ${geofenceRadius}m Geofence (${distanceMeters}m away)`)
+              : (isHindi ? 'आवंटित यूनिट की दूरी की गणना हो रही है...' : 'Calculating distance to assigned unit...')}
           </Text>
         </View>
 
@@ -1752,7 +1824,9 @@ export const GeofencePunchScreen: React.FC = () => {
             color={capturedImageUri ? '#059669' : '#DC2626'}
           />
           <Text style={styles.checkItemText}>
-            {capturedImageUri ? 'Front Camera Selfie Captured' : 'Take Face Selfie via Camera'}
+            {capturedImageUri
+              ? (isHindi ? 'फ्रंट कैमरा सेल्फी कैप्चर हो गई' : 'Front Camera Selfie Captured')
+              : (isHindi ? 'कैमरे से फेस सेल्फी लें' : 'Take Face Selfie via Camera')}
           </Text>
         </View>
       </View>
@@ -1767,8 +1841,12 @@ export const GeofencePunchScreen: React.FC = () => {
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalHeader, { paddingTop: topInset, height: ms(54) + topInset }]}>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.modalHeaderTitle} numberOfLines={1}>🗺️ Live Location Radar</Text>
-              <Text style={styles.unitSubtitle} numberOfLines={1}>Pinch to zoom • Drag to explore</Text>
+              <Text style={styles.modalHeaderTitle} numberOfLines={1}>
+                {isHindi ? '🗺️ लाइव लोकेशन रडार' : '🗺️ Live Location Radar'}
+              </Text>
+              <Text style={styles.unitSubtitle} numberOfLines={1}>
+                {isHindi ? 'ज़ूम करने के लिए पिंच करें • देखने के लिए ड्रैग करें' : 'Pinch to zoom • Drag to explore'}
+              </Text>
             </View>
             <TouchableOpacity
               style={styles.modalCloseBtn}
@@ -1800,14 +1878,14 @@ export const GeofencePunchScreen: React.FC = () => {
               <Text style={styles.modalBottomDistance} numberOfLines={1}>
                 {isModeBypassed
                   ? selectedMode === 'WFH'
-                    ? '🏠 Work From Home Mode'
-                    : '🚗 Offsite / Field Visit Mode'
-                  : `${insideGeofence ? '✓ Inside Geofence' : '✗ Outside Geofence'} (${distanceMeters ?? '...'}m)`}
+                    ? (isHindi ? '🏠 घर से काम मोड' : '🏠 Work From Home Mode')
+                    : (isHindi ? '🚗 ऑफसाइट / फील्ड विज़िट मोड' : '🚗 Offsite / Field Visit Mode')
+                  : `${insideGeofence ? (isHindi ? '✓ जियोफेंस के भीतर' : '✓ Inside Geofence') : (isHindi ? '✗ जियोफेंस से बाहर' : '✗ Outside Geofence')} (${distanceMeters ?? '...'}m)`}
               </Text>
               <Text style={styles.modalBottomCoords} numberOfLines={1}>
                 {isModeBypassed
                   ? `GPS: ${currentLat?.toFixed(5) ?? '--'}, ${currentLon?.toFixed(5) ?? '--'}`
-                  : `Site: ${unitName} • GPS: ${currentLat?.toFixed(5) ?? '--'}, ${currentLon?.toFixed(5) ?? '--'}`}
+                  : `${isHindi ? 'साइट' : 'Site'}: ${unitName} • GPS: ${currentLat?.toFixed(5) ?? '--'}, ${currentLon?.toFixed(5) ?? '--'}`}
               </Text>
             </View>
             <TouchableOpacity
@@ -1816,7 +1894,7 @@ export const GeofencePunchScreen: React.FC = () => {
               onPress={refreshGpsLocation}
             >
               <AppIcon name="refresh" size={14} color={colors.primary} />
-              <Text style={styles.gpsRefreshBtnText}>Recenter</Text>
+              <Text style={styles.gpsRefreshBtnText}>{isHindi ? 'पुनः केंद्रित करें' : 'Recenter'}</Text>
             </TouchableOpacity>
           </View>
         </View>

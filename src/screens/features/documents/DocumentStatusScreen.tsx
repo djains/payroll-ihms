@@ -27,102 +27,140 @@ import { staffApi } from '../../../api';
 import { apiClient } from '../../../api/client';
 import { apiConfig } from '../../../api/config';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { useTranslation } from '../../../i18n';
 
 interface DocumentCategory {
   key: string;
   title: string;
+  titleHi: string;
   shortTitle: string;
+  shortTitleHi: string;
   icon: string;
   color: string;
   bgColor: string;
   inputPlaceholder?: string;
+  inputPlaceholderHi?: string;
   inputLabel?: string;
+  inputLabelHi?: string;
   inputMaxLength?: number;
   description: string;
+  descriptionHi: string;
 }
 
 const DOCUMENT_CATEGORIES: DocumentCategory[] = [
   {
     key: 'adhar_card_upload',
     title: 'Aadhaar Card',
+    titleHi: 'आधार कार्ड',
     shortTitle: 'Aadhaar Card',
+    shortTitleHi: 'आधार कार्ड',
     icon: 'id-card',
     color: '#0284C7',
     bgColor: '#E0F2FE',
     inputLabel: '12-Digit Aadhaar Number',
+    inputLabelHi: '12-अंकों का आधार नंबर',
     inputPlaceholder: 'XXXX XXXX XXXX',
+    inputPlaceholderHi: 'XXXX XXXX XXXX',
     inputMaxLength: 14,
     description: 'Upload front & back clear photo with QR code.',
+    descriptionHi: 'QR कोड के साथ आगे और पीछे की स्पष्ट फोटो अपलोड करें।',
   },
   {
     key: 'Pan_card_upload',
     title: 'PAN Card',
+    titleHi: 'पैन कार्ड',
     shortTitle: 'PAN Card',
+    shortTitleHi: 'पैन कार्ड',
     icon: 'pan-card',
     color: '#D97706',
     bgColor: '#FEF3C7',
     inputLabel: '10-Digit Alphanumeric PAN',
+    inputLabelHi: '10-अंकीय अल्फ़ान्यूमेरिक पैन',
     inputPlaceholder: 'e.g. ABCDE1234F',
+    inputPlaceholderHi: 'जैसे ABCDE1234F',
     inputMaxLength: 10,
     description: 'Income Tax PAN card photo with visible name & number.',
+    descriptionHi: 'नाम और नंबर के साथ आयकर पैन कार्ड की स्पष्ट फोटो।',
   },
   {
     key: 'police_verification_form',
     title: 'Police Clearance Certificate',
+    titleHi: 'पुलिस क्लीयरेंस प्रमाणपत्र',
     shortTitle: 'Police Clearance',
+    shortTitleHi: 'पुलिस क्लीयरेंस',
     icon: 'police-shield',
     color: '#7C3AED',
     bgColor: '#EDE9FE',
     inputLabel: 'Police Certificate / Token Number',
+    inputLabelHi: 'पुलिस प्रमाणपत्र / टोकन नंबर',
     inputPlaceholder: 'e.g. POL-MH-2026-9812',
+    inputPlaceholderHi: 'जैसे POL-MH-2026-9812',
     inputMaxLength: 30,
     description: 'Local police verification clearance document.',
+    descriptionHi: 'स्थानीय पुलिस सत्यापन क्लीयरेंस दस्तावेज़।',
   },
   {
     key: 'bank_passbook',
     title: 'Bank Passbook / Cheque',
+    titleHi: 'बैंक पासबुक / चेक',
     shortTitle: 'Bank Passbook',
+    shortTitleHi: 'बैंक पासबुक',
     icon: 'bank-passbook',
     color: '#16A34A',
     bgColor: '#DCFCE7',
     inputLabel: 'Bank Account Number / IFSC',
+    inputLabelHi: 'बैंक खाता संख्या / IFSC',
     inputPlaceholder: 'e.g. Account Number & IFSC',
+    inputPlaceholderHi: 'जैसे खाता संख्या और IFSC',
     inputMaxLength: 35,
     description: 'Bank passbook first page or cancelled cheque.',
+    descriptionHi: 'बैंक पासबुक का पहला पृष्ठ या कैंसिल चेक।',
   },
   {
     key: 'passprt_size_photo',
     title: 'Passport Size Photo',
+    titleHi: 'पासपोर्ट साइज़ फोटो',
     shortTitle: 'Passport Photo',
+    shortTitleHi: 'पासपोर्ट फोटो',
     icon: 'passport-photo',
     color: '#4F46E5',
     bgColor: '#EEF2FF',
     description: 'Recent colored photo with clear front-facing pose.',
+    descriptionHi: 'स्पष्ट सामने की ओर देखती हुई हाल की रंगीन फोटो।',
   },
   {
     key: 'original_address_proof',
     title: 'Present Address Proof',
+    titleHi: 'वर्तमान पता प्रमाण',
     shortTitle: 'Address Proof',
+    shortTitleHi: 'पता प्रमाण',
     icon: 'home',
     color: '#0EA5E9',
     bgColor: '#E0F2FE',
     inputLabel: 'Document Proof Name',
+    inputLabelHi: 'दस्तावेज़ प्रमाण का नाम',
     inputPlaceholder: 'e.g. Electricity Bill, Rent Agreement',
+    inputPlaceholderHi: 'जैसे बिजली बिल, किराया समझौता',
     inputMaxLength: 50,
     description: 'Proof of present residence or permanent address.',
+    descriptionHi: 'वर्तमान निवास या स्थायी पते का प्रमाण।',
   },
   {
     key: 'joining_form',
     title: 'Employee Joining Kit',
+    titleHi: 'कर्मचारी जॉइनिंग किट',
     shortTitle: 'Joining Kit',
+    shortTitleHi: 'जॉइनिंग किट',
     icon: 'joining-form',
     color: '#0D9488',
     bgColor: '#CCFBF1',
     description: 'Signed enterprise employee onboarding agreement.',
+    descriptionHi: 'हस्ताक्षरित कर्मचारी ऑनबोर्डिंग अनुबंध।',
   },
 ];
 
 export const DocumentStatusScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const [activeTab, setActiveTab] = useState<'upload' | 'status'>('upload');
   const [selectedCategory, setSelectedCategory] = useState<DocumentCategory>(DOCUMENT_CATEGORIES[0]);
   const [identifierInput, setIdentifierInput] = useState('');
@@ -257,8 +295,10 @@ export const DocumentStatusScreen: React.FC = () => {
             });
             showToast({
               type: 'success',
-              title: 'Photo Attached',
-              message: `New photo chosen for ${selectedCategory.shortTitle}.`,
+              title: isHindi ? 'फोटो संलग्न' : 'Photo Attached',
+              message: isHindi
+                ? `${selectedCategory.shortTitleHi} के लिए नई फोटो चुनी गई।`
+                : `New photo chosen for ${selectedCategory.shortTitle}.`,
             });
           }
         }
@@ -282,8 +322,10 @@ export const DocumentStatusScreen: React.FC = () => {
           });
           showToast({
             type: 'success',
-            title: 'Photo Selected',
-            message: `New photo chosen for ${selectedCategory.shortTitle}.`,
+            title: isHindi ? 'फोटो चुनी गई' : 'Photo Selected',
+            message: isHindi
+              ? `${selectedCategory.shortTitleHi} के लिए नई फोटो चुनी गई।`
+              : `New photo chosen for ${selectedCategory.shortTitle}.`,
           });
         }
       });
@@ -295,8 +337,8 @@ export const DocumentStatusScreen: React.FC = () => {
     if (!pickedPhoto && !existingImageSource) {
       showToast({
         type: 'warning',
-        title: 'Photo Required',
-        message: 'Please take or attach a photo of the document.',
+        title: isHindi ? 'फोटो आवश्यक' : 'Photo Required',
+        message: isHindi ? 'कृपया दस्तावेज़ की फोटो लें या संलग्न करें।' : 'Please take or attach a photo of the document.',
       });
       return;
     }
@@ -304,8 +346,10 @@ export const DocumentStatusScreen: React.FC = () => {
     if (selectedCategory.inputLabel && !identifierInput.trim()) {
       showToast({
         type: 'warning',
-        title: 'Missing Details',
-        message: `Please enter the ${selectedCategory.inputLabel}.`,
+        title: isHindi ? 'विवरण अधूरा है' : 'Missing Details',
+        message: isHindi
+          ? `कृपया ${selectedCategory.inputLabelHi || selectedCategory.inputLabel} दर्ज करें।`
+          : `Please enter the ${selectedCategory.inputLabel}.`,
       });
       return;
     }
@@ -343,8 +387,12 @@ export const DocumentStatusScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: hasExistingRecord ? 'Document Updated' : 'Document Submitted',
-          message: `${selectedCategory.title} ${hasExistingRecord ? 'updated' : 'submitted'} successfully.`,
+          title: hasExistingRecord
+            ? (isHindi ? 'दस्तावेज़ अपडेट हुआ' : 'Document Updated')
+            : (isHindi ? 'दस्तावेज़ सबमिट हुआ' : 'Document Submitted'),
+          message: isHindi
+            ? `${selectedCategory.titleHi} सफलतापूर्वक ${hasExistingRecord ? 'अपडेट' : 'सबमिट'} हो गया।`
+            : `${selectedCategory.title} ${hasExistingRecord ? 'updated' : 'submitted'} successfully.`,
         });
         setPickedPhoto(null);
         await fetchStatus();
@@ -352,15 +400,15 @@ export const DocumentStatusScreen: React.FC = () => {
       } else {
         showToast({
           type: 'error',
-          title: 'Upload Failed',
-          message: res.error || 'Failed to submit document. Please try again.',
+          title: isHindi ? 'अपलोड विफल' : 'Upload Failed',
+          message: res.error || (isHindi ? 'दस्तावेज़ सबमिट करने में विफल। कृपया पुनः प्रयास करें।' : 'Failed to submit document. Please try again.'),
         });
       }
     } catch (e: any) {
       showToast({
         type: 'error',
-        title: 'Upload Error',
-        message: e?.message || 'Network error while submitting document.',
+        title: isHindi ? 'अपलोड त्रुटि' : 'Upload Error',
+        message: e?.message || (isHindi ? 'दस्तावेज़ सबमिट करते समय नेटवर्क त्रुटि।' : 'Network error while submitting document.'),
       });
     } finally {
       setIsSubmitting(false);
@@ -379,7 +427,7 @@ export const DocumentStatusScreen: React.FC = () => {
           >
             <AppIcon name="arrow-left" size={20} color="#0F172A" />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Documents & KYC</Text>
+          <Text style={styles.headerTitle}>{isHindi ? 'दस्तावेज़ और KYC' : 'Documents & KYC'}</Text>
         </View>
 
         {/* Clean right placeholder to keep spacing neat */}
@@ -394,7 +442,9 @@ export const DocumentStatusScreen: React.FC = () => {
           activeOpacity={0.8}
         >
           <Text style={[styles.tabText, activeTab === 'upload' && styles.tabTextActive]}>
-            {hasExistingRecord ? 'Update Document' : 'Upload Document'}
+            {hasExistingRecord
+              ? (isHindi ? 'दस्तावेज़ अपडेट करें' : 'Update Document')
+              : (isHindi ? 'दस्तावेज़ अपलोड करें' : 'Upload Document')}
           </Text>
         </TouchableOpacity>
 
@@ -404,7 +454,7 @@ export const DocumentStatusScreen: React.FC = () => {
           activeOpacity={0.8}
         >
           <Text style={[styles.tabText, activeTab === 'status' && styles.tabTextActive]}>
-            My Records ({approvedCount}/{totalCount})
+            {isHindi ? `मेरे रिकॉर्ड (${approvedCount}/${totalCount})` : `My Records (${approvedCount}/${totalCount})`}
           </Text>
         </TouchableOpacity>
       </View>
@@ -419,8 +469,8 @@ export const DocumentStatusScreen: React.FC = () => {
           <>
             {/* Horizontal Scrollable Document Carousel */}
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionLabel}>Select Document</Text>
-              <Text style={styles.sectionHint}>Swipe to view all</Text>
+              <Text style={styles.sectionLabel}>{isHindi ? 'दस्तावेज़ चुनें' : 'Select Document'}</Text>
+              <Text style={styles.sectionHint}>{isHindi ? 'सभी देखने के लिए स्वाइप करें' : 'Swipe to view all'}</Text>
             </View>
 
             <ScrollView
@@ -479,7 +529,7 @@ export const DocumentStatusScreen: React.FC = () => {
                       ]}
                       numberOfLines={2}
                     >
-                      {cat.shortTitle}
+                      {isHindi ? cat.shortTitleHi : cat.shortTitle}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -494,8 +544,12 @@ export const DocumentStatusScreen: React.FC = () => {
                     <AppIcon name={selectedCategory.icon as any} size={22} color={selectedCategory.color} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.formCardTitle}>{selectedCategory.title}</Text>
-                    <Text style={styles.formCardDesc}>{selectedCategory.description}</Text>
+                    <Text style={styles.formCardTitle}>
+                      {isHindi ? selectedCategory.titleHi : selectedCategory.title}
+                    </Text>
+                    <Text style={styles.formCardDesc}>
+                      {isHindi ? selectedCategory.descriptionHi : selectedCategory.description}
+                    </Text>
                   </View>
                 </View>
 
@@ -518,14 +572,16 @@ export const DocumentStatusScreen: React.FC = () => {
                       />
                       <Text style={styles.currentStatusText}>
                         {activeRecord.reject === 2
-                          ? 'Approved by HR'
+                          ? (isHindi ? 'HR द्वारा स्वीकृत' : 'Approved by HR')
                           : activeRecord.reject === 1
-                          ? 'Rejected by HR'
-                          : 'Submitted & Under Review'}
+                          ? (isHindi ? 'HR द्वारा अस्वीकृत' : 'Rejected by HR')
+                          : (isHindi ? 'सबमिट किया गया और समीक्षाधीन' : 'Submitted & Under Review')}
                       </Text>
                     </View>
                     {activeRecord.field1 ? (
-                      <Text style={styles.currentIdentifierText}>Saved: {activeRecord.field1}</Text>
+                      <Text style={styles.currentIdentifierText}>
+                        {isHindi ? `सहेजा गया: ${activeRecord.field1}` : `Saved: ${activeRecord.field1}`}
+                      </Text>
                     ) : null}
                   </View>
                 )}
@@ -533,8 +589,12 @@ export const DocumentStatusScreen: React.FC = () => {
                 {/* Identifier Input (Pre-filled from SQL if already submitted) */}
                 {selectedCategory.inputLabel ? (
                   <AppTextInput
-                    label={selectedCategory.inputLabel}
-                    placeholder={selectedCategory.inputPlaceholder || ''}
+                    label={isHindi ? (selectedCategory.inputLabelHi || selectedCategory.inputLabel) : selectedCategory.inputLabel}
+                    placeholder={
+                      isHindi
+                        ? (selectedCategory.inputPlaceholderHi || selectedCategory.inputPlaceholder || '')
+                        : (selectedCategory.inputPlaceholder || '')
+                    }
                     value={identifierInput}
                     onChangeText={setIdentifierInput}
                     maxLength={selectedCategory.inputMaxLength}
@@ -560,7 +620,9 @@ export const DocumentStatusScreen: React.FC = () => {
                       >
                         <AppIcon name="camera" size={15} color="#0F172A" />
                         <Text style={styles.changePhotoText}>
-                          {pickedPhoto ? 'Change Selected' : 'Upload New Photo'}
+                          {pickedPhoto
+                            ? (isHindi ? 'चयनित बदलें' : 'Change Selected')
+                            : (isHindi ? 'नई फोटो अपलोड करें' : 'Upload New Photo')}
                         </Text>
                       </TouchableOpacity>
 
@@ -571,12 +633,14 @@ export const DocumentStatusScreen: React.FC = () => {
                           activeOpacity={0.75}
                         >
                           <AppIcon name="trash" size={15} color="#EF4444" />
-                          <Text style={styles.removePhotoText}>Cancel</Text>
+                          <Text style={styles.removePhotoText}>{isHindi ? 'रद्द करें' : 'Cancel'}</Text>
                         </TouchableOpacity>
                       ) : (
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                           <AppIcon name="check" size={12} color="#16A34A" />
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#16A34A' }}>Photo on File</Text>
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#16A34A' }}>
+                            {isHindi ? 'फ़ाइल में फोटो मौजूद' : 'Photo on File'}
+                          </Text>
                         </View>
                       )}
                     </View>
@@ -590,18 +654,22 @@ export const DocumentStatusScreen: React.FC = () => {
                     <View style={styles.dropzoneIconCircle}>
                       <AppIcon name="camera" size={24} color={selectedCategory.color} />
                     </View>
-                    <Text style={styles.dropzoneTitle}>Tap to photograph or select file</Text>
-                    <Text style={styles.dropzoneSubtitle}>Supports Camera Photo, JPG, PNG & PDF</Text>
+                    <Text style={styles.dropzoneTitle}>
+                      {isHindi ? 'फोटो लेने या फ़ाइल चुनने के लिए टैप करें' : 'Tap to photograph or select file'}
+                    </Text>
+                    <Text style={styles.dropzoneSubtitle}>
+                      {isHindi ? 'कैमरा फोटो, JPG, PNG और PDF समर्थित' : 'Supports Camera Photo, JPG, PNG & PDF'}
+                    </Text>
                   </TouchableOpacity>
                 )}
 
                 <AppButton
                   title={
                     isSubmitting
-                      ? 'Saving Updates...'
+                      ? (isHindi ? 'अपडेट सहेजे जा रहे हैं...' : 'Saving Updates...')
                       : hasExistingRecord
-                      ? `Update ${selectedCategory.shortTitle}`
-                      : `Submit ${selectedCategory.shortTitle}`
+                      ? (isHindi ? `${selectedCategory.shortTitleHi} अपडेट करें` : `Update ${selectedCategory.shortTitle}`)
+                      : (isHindi ? `${selectedCategory.shortTitleHi} सबमिट करें` : `Submit ${selectedCategory.shortTitle}`)
                   }
                   onPress={handleSubmit}
                   iconLeft={isSubmitting ? undefined : 'check'}
@@ -623,11 +691,13 @@ export const DocumentStatusScreen: React.FC = () => {
                     <AppIcon name="shield" size={13} color={percent === 100 ? '#16A34A' : brandColor} />
                   </View>
                   <Text style={styles.complianceTitle} numberOfLines={1}>
-                    Dossier Compliance
+                    {isHindi ? 'डोजियर अनुपालन' : 'Dossier Compliance'}
                   </Text>
                 </View>
                 <Text style={styles.complianceSubtitle} numberOfLines={1}>
-                  {approvedCount} of {totalCount} mandatory documents approved
+                  {isHindi
+                    ? `${totalCount} में से ${approvedCount} अनिवार्य दस्तावेज़ स्वीकृत`
+                    : `${approvedCount} of ${totalCount} mandatory documents approved`}
                 </Text>
                 {/* Visual Progress Bar */}
                 <View style={styles.progressBarTrack}>
@@ -645,7 +715,9 @@ export const DocumentStatusScreen: React.FC = () => {
               <View style={[styles.complianceBadge, { backgroundColor: percent === 100 ? '#16A34A' : brandColor }]}>
                 <Text style={styles.compliancePercent}>{percent}%</Text>
                 <Text style={styles.complianceLabel}>
-                  {percent === 100 ? 'COMPLIANT' : 'VERIFIED'}
+                  {percent === 100
+                    ? (isHindi ? 'अनुपालित' : 'COMPLIANT')
+                    : (isHindi ? 'सत्यापित' : 'VERIFIED')}
                 </Text>
               </View>
             </View>
@@ -653,7 +725,9 @@ export const DocumentStatusScreen: React.FC = () => {
             {loading && !refreshing && (
               <View style={{ paddingVertical: 20, alignItems: 'center' }}>
                 <ActivityIndicator size="small" color={brandColor} />
-                <Text style={{ marginTop: 8, fontSize: 12, color: '#64748B' }}>Loading records...</Text>
+                <Text style={{ marginTop: 8, fontSize: 12, color: '#64748B' }}>
+                  {isHindi ? 'रिकॉर्ड लोड हो रहे हैं...' : 'Loading records...'}
+                </Text>
               </View>
             )}
 
@@ -679,12 +753,12 @@ export const DocumentStatusScreen: React.FC = () => {
                 : 'pending';
 
               const statusLabel = isApproved
-                ? 'Approved / Verified'
+                ? (isHindi ? 'स्वीकृत / सत्यापित' : 'Approved / Verified')
                 : isRejected
-                ? 'Rejected'
+                ? (isHindi ? 'अस्वीकृत' : 'Rejected')
                 : isUploaded
-                ? 'Pending Review'
-                : 'Not Uploaded';
+                ? (isHindi ? 'समीक्षा लंबित' : 'Pending Review')
+                : (isHindi ? 'अपलोड नहीं हुआ' : 'Not Uploaded');
 
               const accentColor = isApproved
                 ? '#16A34A'
@@ -695,22 +769,22 @@ export const DocumentStatusScreen: React.FC = () => {
                 : '#94A3B8';
 
               const remarksText = isApproved
-                ? rec?.comments || rec?.kyc_status || 'Document verified & approved on enterprise portal.'
+                ? rec?.comments || rec?.kyc_status || (isHindi ? 'दस्तावेज़ एंटरप्राइज़ पोर्टल पर सत्यापित और स्वीकृत है।' : 'Document verified & approved on enterprise portal.')
                 : isRejected
-                ? rec?.comments || 'Rejected. Please re-upload clear photo.'
+                ? rec?.comments || (isHindi ? 'अस्वीकृत। कृपया स्पष्ट फोटो पुनः अपलोड करें।' : 'Rejected. Please re-upload clear photo.')
                 : isUploaded
-                ? rec?.comments || 'Uploaded. Administrative review in progress.'
-                : 'Document not yet submitted.';
+                ? rec?.comments || (isHindi ? 'अपलोड हो गया। प्रशासनिक समीक्षा प्रगति पर है।' : 'Uploaded. Administrative review in progress.')
+                : (isHindi ? 'दस्तावेज़ अभी तक सबमिट नहीं किया गया है।' : 'Document not yet submitted.');
 
-              let docIdentifier = 'Pending upload';
+              let docIdentifier = isHindi ? 'अपलोड लंबित' : 'Pending upload';
               if (rec?.field1) {
                 docIdentifier = rec.field1;
               } else if (rec?.document_type) {
-                docIdentifier = `${rec.document_type} (Verified)`;
+                docIdentifier = isHindi ? `${rec.document_type} (सत्यापित)` : `${rec.document_type} (Verified)`;
               } else if (rec?.file_name) {
-                docIdentifier = `File: ${rec.file_name}`;
+                docIdentifier = isHindi ? `फ़ाइल: ${rec.file_name}` : `File: ${rec.file_name}`;
               } else if (rec?.file_url || rec?.image_path) {
-                docIdentifier = 'Document Photo on Record';
+                docIdentifier = isHindi ? 'दस्तावेज़ फोटो रिकॉर्ड में' : 'Document Photo on Record';
               }
 
               const docPath = rec?.file_url || rec?.image_path;
@@ -725,7 +799,7 @@ export const DocumentStatusScreen: React.FC = () => {
                         <AppIcon name={doc.icon as any} size={20} color={doc.color} />
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.docCardTitle}>{doc.title}</Text>
+                        <Text style={styles.docCardTitle}>{isHindi ? doc.titleHi : doc.title}</Text>
                         <Text style={styles.docCardIdentifier}>{docIdentifier}</Text>
                       </View>
                     </View>
@@ -739,7 +813,7 @@ export const DocumentStatusScreen: React.FC = () => {
                       onPress={() =>
                         setPreviewDoc({
                           url: docPath,
-                          title: doc.title,
+                          title: isHindi ? doc.titleHi : doc.title,
                           subtitle: docIdentifier,
                         })
                       }
@@ -749,7 +823,7 @@ export const DocumentStatusScreen: React.FC = () => {
                         <Image source={docImgSource} style={styles.docThumbImg} resizeMode="cover" />
                         <View style={styles.docZoomPill}>
                           <AppIcon name="search" size={10} color="#FFFFFF" />
-                          <Text style={styles.docZoomText}>View Full Photo</Text>
+                          <Text style={styles.docZoomText}>{isHindi ? 'पूरी फोटो देखें' : 'View Full Photo'}</Text>
                         </View>
                       </View>
                     </TouchableOpacity>
@@ -757,7 +831,9 @@ export const DocumentStatusScreen: React.FC = () => {
                     <View style={[styles.docThumbContainer, { padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
                       <AppIcon name="document" size={24} color="#EF4444" />
                       <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>PDF Document Attached</Text>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>
+                          {isHindi ? 'PDF दस्तावेज़ संलग्न' : 'PDF Document Attached'}
+                        </Text>
                         <Text style={{ fontSize: 10, color: '#64748B' }}>{docIdentifier}</Text>
                       </View>
                     </View>
@@ -765,13 +841,18 @@ export const DocumentStatusScreen: React.FC = () => {
 
                   {rec?.uploaded_at || rec?.cur_date ? (
                     <Text style={styles.dateText}>
-                      Date: {rec.uploaded_at ? new Date(rec.uploaded_at).toLocaleDateString('en-IN') : rec.cur_date}
+                      {isHindi ? 'तिथि: ' : 'Date: '}
+                      {rec.uploaded_at ? new Date(rec.uploaded_at).toLocaleDateString('en-IN') : rec.cur_date}
                     </Text>
                   ) : null}
 
                   <View style={[styles.remarksBox, { borderLeftColor: accentColor }]}>
                     <Text style={[styles.remarksLabel, { color: accentColor }]}>
-                      {isApproved ? 'HR Verification' : isRejected ? 'Rejection Reason' : 'Status'}
+                      {isApproved
+                        ? (isHindi ? 'HR सत्यापन' : 'HR Verification')
+                        : isRejected
+                        ? (isHindi ? 'अस्वीकृति कारण' : 'Rejection Reason')
+                        : (isHindi ? 'स्थिति' : 'Status')}
                     </Text>
                     <Text style={styles.remarksText}>{remarksText}</Text>
                   </View>
@@ -783,14 +864,16 @@ export const DocumentStatusScreen: React.FC = () => {
                         onPress={() =>
                           setPreviewDoc({
                             url: docPath,
-                            title: doc.title,
+                            title: isHindi ? doc.titleHi : doc.title,
                             subtitle: docIdentifier,
                           })
                         }
                         activeOpacity={0.75}
                       >
                         <AppIcon name="search" size={12} color="#475569" />
-                        <Text style={[styles.quickUploadText, { color: '#475569' }]}>View Photo</Text>
+                        <Text style={[styles.quickUploadText, { color: '#475569' }]}>
+                          {isHindi ? 'फोटो देखें' : 'View Photo'}
+                        </Text>
                       </TouchableOpacity>
                     ) : null}
 
@@ -841,12 +924,12 @@ export const DocumentStatusScreen: React.FC = () => {
                         ]}
                       >
                         {isRejected
-                          ? 'Re-Upload Now'
+                          ? (isHindi ? 'अभी पुनः अपलोड करें' : 'Re-Upload Now')
                           : isApproved
-                          ? 'Update / Re-Upload'
+                          ? (isHindi ? 'अपडेट / पुनः अपलोड' : 'Update / Re-Upload')
                           : isPending
-                          ? 'Change Photo'
-                          : 'Upload Now'}
+                          ? (isHindi ? 'फोटो बदलें' : 'Change Photo')
+                          : (isHindi ? 'अभी अपलोड करें' : 'Upload Now')}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -892,7 +975,7 @@ export const DocumentStatusScreen: React.FC = () => {
 
             <View style={styles.zoomModalFooter}>
               <AppButton
-                title="Close Preview"
+                title={isHindi ? 'प्रीव्यू बंद करें' : 'Close Preview'}
                 variant="outline"
                 onPress={() => setPreviewDoc(null)}
               />
@@ -904,23 +987,31 @@ export const DocumentStatusScreen: React.FC = () => {
       {/* ── Custom Camera / Gallery Modal ── */}
       <CustomAlertModal
         visible={isPhotoPickerOpen}
-        title={`Upload ${selectedCategory.shortTitle}`}
-        message="Take a photo with your camera or select an existing document from your gallery."
+        title={
+          isHindi
+            ? `${selectedCategory.shortTitleHi} अपलोड करें`
+            : `Upload ${selectedCategory.shortTitle}`
+        }
+        message={
+          isHindi
+            ? 'अपने कैमरे से फोटो लें या गैलरी से कोई मौजूदा दस्तावेज़ चुनें।'
+            : 'Take a photo with your camera or select an existing document from your gallery.'
+        }
         type="choose"
         onClose={() => setIsPhotoPickerOpen(false)}
         buttons={[
           {
-            text: 'Camera',
+            text: isHindi ? 'कैमरा' : 'Camera',
             icon: 'camera',
             onPress: openCameraPicker,
           },
           {
-            text: 'Gallery',
+            text: isHindi ? 'गैलरी' : 'Gallery',
             icon: 'document',
             onPress: openGalleryPicker,
           },
           {
-            text: 'Cancel',
+            text: isHindi ? 'रद्द करें' : 'Cancel',
             style: 'cancel',
             onPress: () => setIsPhotoPickerOpen(false),
           },

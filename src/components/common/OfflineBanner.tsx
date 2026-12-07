@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Animated, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import { ms } from '../../theme/responsive';
+import { useTranslation } from '../../i18n';
 
 /**
  * Global Real-time Network Connectivity & Offline Mode Banner
@@ -13,6 +14,7 @@ import { ms } from '../../theme/responsive';
  * - Smoothly transitions to green 'Back Online' banner on recovery and auto-dismisses
  */
 export const OfflineBanner: React.FC = () => {
+  const { isHindi } = useTranslation();
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [showRestored, setShowRestored] = useState<boolean>(false);
   const wasOfflineRef = useRef<boolean>(false);
@@ -109,8 +111,8 @@ export const OfflineBanner: React.FC = () => {
         <Text style={styles.iconText}>{isRestored ? '✓' : '⚡'}</Text>
         <Text style={styles.bannerText}>
           {isRestored
-            ? 'Back Online • Internet Connected'
-            : 'No Internet Connection • Working in Offline Mode'}
+            ? (isHindi ? 'ऑनलाइन • इंटरनेट कनेक्ट हो गया है' : 'Back Online • Internet Connected')
+            : (isHindi ? 'इंटरनेट कनेक्शन नहीं है • ऑफ़लाइन मोड में काम कर रहा है' : 'No Internet Connection • Working in Offline Mode')}
         </Text>
       </View>
     </Animated.View>
