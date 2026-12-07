@@ -18,7 +18,7 @@ import { styles } from './GeofencePunchScreen.styles';
 import { AppScreenContainer, AppHeader, AppIcon, CustomAlertModal, CustomAlertButton } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
 import { useAuthStore } from '../../../store/authStore';
-import { useShiftTrackingStore, WorkMode } from '../../../store/shiftTrackingStore';
+import { useShiftTrackingStore, WorkMode, getPersistedWorkModeForToday } from '../../../store/shiftTrackingStore';
 import { showToast } from '../../../store/toastStore';
 import { staffApi } from '../../../api/staff.api';
 import { apiClient } from '../../../api/client';
@@ -626,6 +626,16 @@ export const GeofencePunchScreen: React.FC = () => {
             console.log(`[PUNCH STATUS] 🔗 Source: GET /api/attendance/android-logs/?emp_code=${empCode}`);
             console.log(`[PUNCH STATUS] ✅ Today Punch: IN=${inFormatted || '--:--'} | OUT=${outFormatted || '--:--'} | Duty: ${rawOut ? 'COMPLETED' : 'ACTIVE'}`);
 
+            const rawAddr = String(todayPunch.address || todayPunch.ADDRESS || '').trim().toUpperCase();
+            const persistedMode = await getPersistedWorkModeForToday(empCode);
+            const resolvedMode: WorkMode = rawAddr.startsWith('[WFH]')
+              ? 'WFH'
+              : rawAddr.startsWith('[OFFSITE]')
+              ? 'OFFSITE'
+              : persistedMode || useShiftTrackingStore.getState().workMode || 'ONSITE';
+            setSelectedMode(resolvedMode);
+            useShiftTrackingStore.getState().setWorkMode(resolvedMode, empCode);
+
             setShiftPunchState({
               hasPunchedIn: Boolean(rawIn),
               hasPunchedOut: Boolean(rawOut),
@@ -970,7 +980,7 @@ export const GeofencePunchScreen: React.FC = () => {
             hasPunchedIn: true,
             inTimeStr: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           }));
-          useShiftTrackingStore.getState().setWorkMode(selectedMode);
+          useShiftTrackingStore.getState().setWorkMode(selectedMode, empCode);
           useShiftTrackingStore.getState().setPunchInCoords(
             currentLat && currentLon ? { lat: currentLat, lon: currentLon } : null
           );

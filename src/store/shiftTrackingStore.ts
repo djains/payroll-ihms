@@ -1,6 +1,32 @@
 import { create } from './createStore';
+import * as Keychain from 'react-native-keychain';
 import { apiClient, staffApi } from '../api';
 import { ANDROID_API_KEY, API_ENDPOINTS } from '../api/config';
+
+const WORK_MODE_KEYCHAIN = 'ihms_daily_work_mode';
+const getTodayKey = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+export async function getPersistedWorkModeForToday(empCode?: string): Promise<WorkMode | null> {
+  try {
+    const creds = await Keychain.getGenericPassword({ service: WORK_MODE_KEYCHAIN });
+    if (creds && creds.password) {
+      const parsed = JSON.parse(creds.password);
+      const todayKey = getTodayKey();
+      const cleanEmp = String(empCode || '').trim().toUpperCase();
+      if (
+        parsed?.date === todayKey &&
+        (!cleanEmp || !parsed?.empCode || parsed.empCode === cleanEmp) &&
+        (parsed?.workMode === 'ONSITE' || parsed?.workMode === 'WFH' || parsed?.workMode === 'OFFSITE')
+      ) {
+        return parsed.workMode;
+      }
+    }
+  } catch {}
+  return null;
+}
 
 export type WorkMode = 'ONSITE' | 'WFH' | 'OFFSITE';
 
@@ -14,7 +40,7 @@ interface ShiftTrackingState {
   workMode: WorkMode;
   punchInCoords: Coords | null;
   setShiftActive: (active: boolean) => void;
-  setWorkMode: (mode: WorkMode) => void;
+  setWorkMode: (mode: WorkMode, empCode?: string) => void;
   setPunchInCoords: (coords: Coords | null) => void;
   syncTodayShiftStatus: (empCode: string) => Promise<void>;
 }
@@ -28,8 +54,17 @@ export const useShiftTrackingStore = create<ShiftTrackingState>((set) => ({
     set({ isShiftActive: active });
   },
 
-  setWorkMode: (mode: WorkMode) => {
+  setWorkMode: (mode: WorkMode, empCode?: string) => {
     set({ workMode: mode });
+    Keychain.setGenericPassword(
+      'workMode',
+      JSON.stringify({
+        date: getTodayKey(),
+        empCode: String(empCode || '').trim().toUpperCase(),
+        workMode: mode,
+      }),
+      { service: WORK_MODE_KEYCHAIN }
+    ).catch(() => {});
   },
 
   setPunchInCoords: (coords: Coords | null) => {
@@ -116,11 +151,12 @@ export const useShiftTrackingStore = create<ShiftTrackingState>((set) => ({
               punchToUse.Camera_outtime ||
               punchToUse.attendances_outtime;
             const rawAddr = String(punchToUse.address || punchToUse.ADDRESS || '').trim().toUpperCase();
+            const persistedMode = await getPersistedWorkModeForToday(empCode);
             const inferredMode: WorkMode = rawAddr.startsWith('[WFH]')
               ? 'WFH'
               : rawAddr.startsWith('[OFFSITE]')
               ? 'OFFSITE'
-              : 'ONSITE';
+              : persistedMode || 'ONSITE';
             const pLat = parseFloat(punchToUse.emp_latitude || punchToUse.EMP_LATITUDE || '0');
             const pLon = parseFloat(punchToUse.emp_longtitude || punchToUse.EMP_LONGTUTDE || '0');
             const restoredCoords = !isNaN(pLat) && !isNaN(pLon) && pLat !== 0 && pLon !== 0
