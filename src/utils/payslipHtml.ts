@@ -282,10 +282,6 @@ export function generateCrystalPayslipHtml(
       )
       .join('');
   } else {
-    if (rateBasic <= 0 && rateVda <= 0 && ctcVal > 0) {
-      rateBasic = Math.round(ctcVal * 0.5 * 100) / 100;
-      rateHra = rateHra > 0 ? rateHra : Math.round(ctcVal * 0.2 * 100) / 100;
-    }
     totalRateNum = rateBasic + rateVda;
 
     const earnedBasicVda = numOf(data.emp_basic_vda ?? data.basic_vda ?? data.de_head1, 0);
@@ -343,7 +339,7 @@ export function generateCrystalPayslipHtml(
                 </div>`;
   }
 
-  // 4. Deductions: strictly real SQL fields (NEVER fabricate absent deduction)
+  // 4. Deductions: match backend staff_statutory.net_salary() / legacy pay_pro_master (no proration cut double-count)
   const pfVal = numOf(data.PF ?? data.pf_employee ?? data.dpf_employee, 0);
   const pfEmployerVal = numOf(data.pf_employer ?? data.dpf_employer, 0);
   const esicVal = numOf(data.ESIC ?? data.esic_employee ?? data.desic_employee, 0);
@@ -351,28 +347,22 @@ export function generateCrystalPayslipHtml(
   const ptVal = numOf(data.pt ?? data.professional_tax ?? data.dptax, 0);
   const lwfVal = numOf(data.lwf ?? data.lwf_salary ?? data.dlwf, 0);
   const otherDeductionVal = hasStaffProData
-    ? numOf(data.tot_dd_head ?? data.tot_deductions, 0)
+    ? 0
     : numOf(data.absent_attendance_total ?? data.fine ?? data.deduction, 0);
   const advanceVal = numOf(data.advance ?? data.EMP_ADVANCE_PAYMENT ?? data.advance_payment, 0);
 
-  const attendanceProrationCut =
-    totalRateNum > totalEarningsNum
-      ? Math.round((totalRateNum - totalEarningsNum) * 100) / 100
-      : 0;
-
-  const totalDeductionsVal =
-    Math.round(
-      (pfVal +
-        (pfEmployerVal > 0 ? pfEmployerVal : 0) +
-        esicVal +
-        (esicEmployerVal > 0 ? esicEmployerVal : 0) +
-        ptVal +
-        lwfVal +
-        otherDeductionVal +
-        advanceVal +
-        attendanceProrationCut) *
-        100
-    ) / 100;
+  const totalDeductionsVal = hasStaffProData
+    ? Math.round(
+        (pfVal +
+          (pfEmployerVal > 0 ? pfEmployerVal : 0) +
+          esicVal +
+          (esicEmployerVal > 0 ? esicEmployerVal : 0) +
+          ptVal +
+          lwfVal +
+          advanceVal) *
+          100
+      ) / 100
+    : Math.round((pfVal + esicVal + ptVal + lwfVal + otherDeductionVal + advanceVal) * 100) / 100;
 
   // 5. Net Salary strictly from backend SQL (net_salary / Payment), never overwritten
   let netSalaryVal = 0;
@@ -765,14 +755,6 @@ export function generateCrystalPayslipHtml(
                   <span class="inner-lbl">ADVANCE :</span>
                   <span class="inner-val">${advanceVal.toFixed(2)}</span>
                 </div>
-                ${
-                  attendanceProrationCut > 0
-                    ? `<div class="inner-row">
-                  <span class="inner-lbl">ATTENDANCE CUT :</span>
-                  <span class="inner-val">${attendanceProrationCut.toFixed(2)}</span>
-                </div>`
-                    : ''
-                }
               </td>
 
               <!-- NET SALARY -->

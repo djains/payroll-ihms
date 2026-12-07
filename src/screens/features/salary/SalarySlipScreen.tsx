@@ -291,56 +291,12 @@ export const SalarySlipScreen: React.FC = () => {
           }
         } catch {}
 
-        // Ensure persistent slips are hydrated from secure storage
+        // Ensure persistent slips are hydrated from secure storage (offline/last-resort fallback)
         if (!useSalarySlipStore.getState().isHydrated) {
           await useSalarySlipStore.getState().hydrateSlips();
         }
 
-        // 0. Primary priority: Check published / dispatched slips from HR Dispatch Store
-        const published = useSalarySlipStore.getState().getPublishedSlipsForEmp(empCode);
-        if (published && published.length > 0) {
-          const publishedMonths: MonthOption[] = published.map((p) => {
-            const mNum = p.month;
-            const yNum = p.year;
-            return {
-              id: `${yNum}_${String(mNum).padStart(2, '0')}`,
-              label: `${MONTH_NAMES[mNum] || `Month ${mNum}`} ${yNum}`,
-              monthNum: mNum,
-              year: yNum,
-              status: 'Approved & Dispatched',
-            };
-          });
-
-          setAllRecords(published);
-          setAvailableMonths(publishedMonths);
-          const activeSlip = published[published.length - 1];
-          if (activeSlip.labels && typeof activeSlip.labels === 'object') {
-            setProLabels(activeSlip.labels);
-          }
-          if (activeSlip.company_meta) {
-            setCompanyMeta(activeSlip.company_meta);
-          }
-          const resolvedNet =
-            activeSlip.net_salary !== undefined && activeSlip.net_salary !== null
-              ? String(activeSlip.net_salary)
-              : activeSlip.tot_earnings !== undefined
-              ? String(activeSlip.tot_earnings)
-              : '0.00';
-
-          setSelectedMonth(publishedMonths[publishedMonths.length - 1]);
-          setSalaryRecord(normalizeSalaryRecord({
-            ...(staffDetailsRow ? { ctc_amount: staffDetailsRow.ctc_amount, month_total: staffDetailsRow.month_total } : {}),
-            ...activeSlip,
-            net_salary: resolvedNet,
-            isApprovedPro: true,
-            status: 'APPROVED & DISPATCHED BY HR',
-          }));
-          setLoading(false);
-          setRefreshing(false);
-          return;
-        }
-
-        // 1. Secondary priority: Query approved processed records from real HR table (payroll_staff_salary_pro via pro_list)
+        // 1. Primary priority: Query approved processed records from real SQL table (payroll_staff_salary_pro via pro_list)
         try {
           const resolvedUnit = (currentUser as any)?.scope?.unit_code || fetchedProfile?.unit_code || '';
           const proRes = await staffApi.getApprovedSalaryList({
@@ -397,7 +353,7 @@ export const SalarySlipScreen: React.FC = () => {
                     label,
                     monthNum: mNum,
                     year: yNum,
-                    status: 'Approved',
+                    status: 'Processed',
                   };
                 });
 
@@ -424,7 +380,7 @@ export const SalarySlipScreen: React.FC = () => {
                     ...activeRecord,
                     net_salary: resolvedNet,
                     isApprovedPro: true,
-                    status: 'APPROVED BY HR',
+                    status: 'PROCESSED BY HR',
                   }));
                   return active;
                 });
@@ -453,7 +409,7 @@ export const SalarySlipScreen: React.FC = () => {
                   label: m.label || `${MONTH_NAMES[mNum] || `Month ${mNum}`} ${yNum}`,
                   monthNum: mNum,
                   year: yNum,
-                  status: 'Approved',
+                  status: 'Processed',
                 };
               });
 
@@ -467,7 +423,7 @@ export const SalarySlipScreen: React.FC = () => {
                 setSalaryRecord(normalizeSalaryRecord({
                   ...dRes.data,
                   isApprovedPro: true,
-                  status: 'APPROVED BY HR',
+                  status: 'PROCESSED BY HR',
                 }));
                 setLoading(false);
                 setRefreshing(false);
@@ -477,6 +433,50 @@ export const SalarySlipScreen: React.FC = () => {
           }
         } catch (e) {
           console.warn('[SalarySlipScreen] mobile-salary-slip/months fallback:', e);
+        }
+
+        // 3. Last-resort fallback: locally dispatched slips (only when backend has no processed records)
+        const published = useSalarySlipStore.getState().getPublishedSlipsForEmp(empCode);
+        if (published && published.length > 0) {
+          const publishedMonths: MonthOption[] = published.map((p) => {
+            const mNum = p.month;
+            const yNum = p.year;
+            return {
+              id: `${yNum}_${String(mNum).padStart(2, '0')}`,
+              label: `${MONTH_NAMES[mNum] || `Month ${mNum}`} ${yNum}`,
+              monthNum: mNum,
+              year: yNum,
+              status: 'Processed & Dispatched',
+            };
+          });
+
+          setAllRecords(published);
+          setAvailableMonths(publishedMonths);
+          const activeSlip = published[published.length - 1];
+          if (activeSlip.labels && typeof activeSlip.labels === 'object') {
+            setProLabels(activeSlip.labels);
+          }
+          if (activeSlip.company_meta) {
+            setCompanyMeta(activeSlip.company_meta);
+          }
+          const resolvedNet =
+            activeSlip.net_salary !== undefined && activeSlip.net_salary !== null
+              ? String(activeSlip.net_salary)
+              : activeSlip.tot_earnings !== undefined
+              ? String(activeSlip.tot_earnings)
+              : '0.00';
+
+          setSelectedMonth(publishedMonths[publishedMonths.length - 1]);
+          setSalaryRecord(normalizeSalaryRecord({
+            ...(staffDetailsRow ? { ctc_amount: staffDetailsRow.ctc_amount, month_total: staffDetailsRow.month_total } : {}),
+            ...activeSlip,
+            net_salary: resolvedNet,
+            isApprovedPro: true,
+            status: 'PROCESSED & DISPATCHED BY HR',
+          }));
+          setLoading(false);
+          setRefreshing(false);
+          return;
         }
 
         // If no records in database for this employee
@@ -572,8 +572,8 @@ export const SalarySlipScreen: React.FC = () => {
   const d3 = parseFloat(salaryRecord?.professional_tax ?? salaryRecord?.dptax ?? salaryRecord?.pt ?? '0') || 0;
   const d4 = parseFloat(salaryRecord?.lwf ?? salaryRecord?.dlwf ?? '0') || 0;
   const dOther = hasStaffPro
-    ? parseFloat(salaryRecord?.tot_dd_head ?? salaryRecord?.tot_deductions ?? '0') || 0
-    : 0;
+    ? 0
+    : parseFloat(salaryRecord?.absent_attendance_total ?? salaryRecord?.fine ?? salaryRecord?.deduction ?? '0') || 0;
   const dAdv = parseFloat(salaryRecord?.advance_payment ?? salaryRecord?.advance ?? '0') || 0;
 
   // Attendance Metrics - Strictly Real SQL
@@ -610,13 +610,11 @@ export const SalarySlipScreen: React.FC = () => {
   // Proration / Absent deduction (Sanctioned Monthly CTC - Earned Gross)
   const attendanceProrationCut = Math.max(0, Math.round((standardMonthlyGross - earnedGross) * 100) / 100);
 
-  // Total Deductions on the screen (Sanctioned CTC - Net Salary, or Proration cut + Statutory deductions)
-  const statutoryDeductionsTotal =
-    Math.round((d1 + d1Er + d2 + d2Er + d3 + d4 + dOther + dAdv) * 100) / 100;
-  const totalDeductions =
-    standardMonthlyGross > earnedGross
-      ? Math.round((attendanceProrationCut + statutoryDeductionsTotal) * 100) / 100
-      : statutoryDeductionsTotal;
+  // Total Deductions matching backend staff_statutory.net_salary() / pay_pro_master (no proration cut double-count)
+  const statutoryDeductionsTotal = hasStaffPro
+    ? Math.round((d1 + d1Er + d2 + d2Er + d3 + d4 + dAdv) * 100) / 100
+    : Math.round((d1 + d2 + d3 + d4 + dOther + dAdv) * 100) / 100;
+  const totalDeductions = statutoryDeductionsTotal;
 
   // Net Salary strictly from backend SQL (net_salary / Payment)
   const netPayableAmount =
@@ -902,7 +900,7 @@ export const SalarySlipScreen: React.FC = () => {
   // Action: Open Official Payslip Document — shows HTML payslip in modal via inline WebView HTML (fast, reliable on Android)
   const handleOpenPdf = () => {
     if (!salaryRecord) {
-      showToast({ type: 'error', title: 'Slip Not Ready', message: 'No approved salary record found.' });
+      showToast({ type: 'error', title: 'Slip Not Ready', message: 'No processed salary record found.' });
       return;
     }
     const htmlContent = generatePayslipHtml();
@@ -916,7 +914,7 @@ export const SalarySlipScreen: React.FC = () => {
       showToast({
         type: 'error',
         title: 'Slip Not Ready',
-        message: 'No approved salary record found for this period.',
+        message: 'No processed salary record found for this period.',
       });
       return;
     }
@@ -942,7 +940,7 @@ export const SalarySlipScreen: React.FC = () => {
       {/* Global Edge-to-Edge Unified AppHeader */}
       <AppHeader
         title="Salary & Pay Slip"
-        subtitle={selectedMonth ? `${selectedMonth.label} • Approved` : 'Approved Salary Slips'}
+        subtitle={selectedMonth ? `${selectedMonth.label} • Processed` : 'Processed Salary Slips'}
         onBack={goBack}
       />
 
@@ -958,7 +956,7 @@ export const SalarySlipScreen: React.FC = () => {
               <View style={styles.monthCarouselHeader}>
                 <Text style={styles.monthCarouselTitle}>Pay Period</Text>
                 <Text style={styles.monthCarouselHint}>
-                  {availableMonths.length === 1 ? '1 Approved Pay Slip' : 'Select approved month'}
+                  {availableMonths.length === 1 ? '1 Processed Pay Slip' : 'Select processed month'}
                 </Text>
               </View>
 
@@ -994,15 +992,15 @@ export const SalarySlipScreen: React.FC = () => {
           {loading ? (
             <View style={styles.stateBox}>
               <ActivityIndicator size="large" color={brandColor} />
-              <Text style={styles.stateTitle}>Fetching Approved Payslip...</Text>
+              <Text style={styles.stateTitle}>Fetching Processed Payslip...</Text>
               <Text style={styles.stateSubtitle}>Loading verified salary record from payroll_staff_salary_pro</Text>
             </View>
           ) : !salaryRecord ? (
             <View style={styles.stateBox}>
               <AppIcon name="file-text" size={40} color="#94A3B8" />
-              <Text style={styles.stateTitle}>No Approved Payslips</Text>
+              <Text style={styles.stateTitle}>No Processed Payslips</Text>
               <Text style={styles.stateSubtitle}>
-                HR has not approved or released any salary slip for employee "{empCode}" yet. Only officially approved payslips are displayed here.
+                HR has not processed any salary slip for employee "{empCode}" yet. Only officially processed payslips are displayed here.
               </Text>
             </View>
           ) : (
@@ -1013,7 +1011,7 @@ export const SalarySlipScreen: React.FC = () => {
                   <View style={[styles.verifiedBadge, { backgroundColor: '#DCFCE7' }]}>
                     <AppIcon name="shield-check" size={13} color="#15803D" />
                     <Text style={[styles.verifiedBadgeText, { color: '#15803D' }]}>
-                      Approved
+                      Processed
                     </Text>
                   </View>
                   <View style={styles.frequencyPill}>
@@ -1024,7 +1022,7 @@ export const SalarySlipScreen: React.FC = () => {
                   </View>
                 </View>
 
-                <Text style={styles.heroSubtitle}>Approved Net Take-Home</Text>
+                <Text style={styles.heroSubtitle}>Processed Net Take-Home</Text>
                 <Text style={styles.heroAmount} numberOfLines={1} adjustsFontSizeToFit>
                   ₹{netPayableAmount.toLocaleString('en-IN')}
                 </Text>

@@ -838,8 +838,10 @@ export const GeofencePunchScreen: React.FC = () => {
       return;
     }
 
+    const isGeofenceBypassed = selectedMode !== 'ONSITE';
+
     // 1. Check GPS lock
-    if (currentLat === null || currentLon === null || distanceMeters === null) {
+    if (currentLat === null || currentLon === null || (!isGeofenceBypassed && distanceMeters === null)) {
       showAlert(
         'GPS Signal Acquiring',
         'Please wait a moment for device GPS satellite lock before punching.',
@@ -850,8 +852,7 @@ export const GeofencePunchScreen: React.FC = () => {
 
     // 2. Geofence check (Bypassed for WFH and Offsite / Field Visit)
     const activeRadius = geofenceRadius || DEFAULT_GEOFENCE_RADIUS;
-    const isGeofenceBypassed = selectedMode !== 'ONSITE';
-    if (!isGeofenceBypassed && distanceMeters > activeRadius) {
+    if (!isGeofenceBypassed && distanceMeters !== null && distanceMeters > activeRadius) {
       showAlert(
         'Outside Geofence Perimeter',
         `You are currently ${distanceMeters}m away from ${unitName}.\n\nCompany policy requires you to be within ${activeRadius}m to record attendance.`,
@@ -950,7 +951,7 @@ export const GeofencePunchScreen: React.FC = () => {
         unit_unitlongtitude: String(unitLon),
         unit_emplatitude: String(currentLat),
         unit_emplongtitude: String(currentLon),
-        unit_distance: String(distanceMeters),
+        unit_distance: String(distanceMeters ?? 0),
         unit_empaddress: String(finalAddress).slice(0, 250),
         work_mode: selectedMode,
         comp_code: currentUser?.companyId || 'C01',

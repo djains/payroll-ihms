@@ -11,6 +11,38 @@ class ApiClient {
   private csrfToken: string | null = null;
   private sessionCookie: string | null = null;
   private onUnauthorizedCallback: (() => void) | null = null;
+  private recentApiLogs: Map<string, number> = new Map();
+
+  private summarizeResponse(data: any): any {
+    if (data === null || data === undefined) return data;
+    if (typeof data === 'string') {
+      return data.length > 140 ? `${data.slice(0, 140)}... (${data.length} chars)` : data;
+    }
+    if (Array.isArray(data)) {
+      return { count: data.length, first: data[0] ?? null };
+    }
+    if (typeof data === 'object') {
+      if (Array.isArray(data.results)) {
+        return {
+          count: data.count ?? data.results.length,
+          resultsCount: data.results.length,
+          first: data.results[0] ?? null,
+        };
+      }
+      const out: Record<string, any> = {};
+      for (const [k, v] of Object.entries(data)) {
+        if (Array.isArray(v)) {
+          out[k] = `Array(${v.length})`;
+        } else if (typeof v === 'string' && v.length > 140) {
+          out[k] = `${v.slice(0, 140)}...`;
+        } else {
+          out[k] = v;
+        }
+      }
+      return out;
+    }
+    return data;
+  }
 
   public setOnUnauthorized(callback: () => void) {
     this.onUnauthorizedCallback = callback;
@@ -139,7 +171,14 @@ class ApiClient {
 
     const url = apiConfig.getEndpoint(path);
     const method = (options.method || 'GET').toUpperCase();
-    console.log(`[API CALL] ${method} ${path}`);
+    const startMs = Date.now();
+    const logKey = `${method} ${path}`;
+    const lastLoggedAt = this.recentApiLogs.get(logKey) || 0;
+    const shouldLog = startMs - lastLoggedAt > 5000;
+    if (shouldLog) {
+      this.recentApiLogs.set(logKey, startMs);
+      console.log(`[API CALL] -> ${method} ${path}`);
+    }
 
     try {
       const response = await fetch(url, {
@@ -167,7 +206,13 @@ class ApiClient {
         data = await response.text();
       }
 
-      console.log(`[API RESPONSE] ${method} ${path} (${response.status}):`, data);
+      const durationMs = Date.now() - startMs;
+      if (shouldLog || !response.ok) {
+        console.log(
+          `[API RESPONSE] <- ${method} ${path} | Status: ${response.status} | Time: ${durationMs}ms`,
+          this.summarizeResponse(data)
+        );
+      }
 
       if (!response.ok) {
         // ONLY auto-logout on 401 Unauthorized (authentic session expired / unauthenticated).
@@ -252,8 +297,9 @@ class ApiClient {
         statusCode: response.status,
       };
     } catch (err: any) {
+      const durationMs = Date.now() - startMs;
       const errorMsg = err?.message || 'Network connection error. Is backend running?';
-      console.log(`[API ERROR] ${method} ${path}:`, errorMsg);
+      console.log(`[API ERROR] <- ${method} ${path} | Time: ${durationMs}ms | Error:`, errorMsg);
       return {
         success: false,
         error: errorMsg,

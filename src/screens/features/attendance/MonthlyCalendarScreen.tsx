@@ -192,10 +192,16 @@ export const MonthlyCalendarScreen: React.FC = () => {
     policyName: string;
     workingHours: number;
     shortHours: number;
+    lateIn?: number | null;
+    earlyIn?: number | null;
+    weekOffLabel?: string;
   }>({
     policyName: 'Standard 8-Hour Shift',
     workingHours: 8.0,
     shortHours: 4.0,
+    lateIn: null,
+    earlyIn: null,
+    weekOffLabel: 'Sun',
   });
 
   const empCode = currentUser?.empCode || currentUser?.username || '';
@@ -239,6 +245,35 @@ export const MonthlyCalendarScreen: React.FC = () => {
     let workingThreshold = 8.0;
     let shortThreshold = 4.0;
     let polName = 'Standard 8-Hour Shift';
+    let lateInThreshold: number | null = null;
+    let earlyInThreshold: number | null = null;
+    let weekOffDays: number[] = [0]; // Default Sunday
+    let weekOffLabel = 'Sun';
+    let defaultShiftInHour: number | null = null;
+    const shiftInHourByDay: Record<number, number> = {};
+
+    const DAY_NAME_TO_INDEX: Record<string, number> = {
+      sunday: 0, sun: 0,
+      monday: 1, mon: 1,
+      tuesday: 2, tue: 2, tues: 2,
+      wednesday: 3, wed: 3,
+      thursday: 4, thu: 4, thur: 4, thurs: 4,
+      friday: 5, fri: 5,
+      saturday: 6, sat: 6,
+    };
+    const DAY_INDEX_TO_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const parseShiftInHour = (shiftFrom?: string): number | null => {
+      if (!shiftFrom) return null;
+      const match = shiftFrom.trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
+      if (!match) return null;
+      let hh = parseInt(match[1], 10);
+      const mm = parseInt(match[2], 10);
+      const meridiem = match[3]?.toUpperCase();
+      if (meridiem === 'PM' && hh < 12) hh += 12;
+      if (meridiem === 'AM' && hh === 12) hh = 0;
+      if (Number.isNaN(hh) || Number.isNaN(mm)) return null;
+      return hh + mm / 60;
+    };
 
     // 0. Fetch authentic Date of Joining (DOJ) for accurate attendance calculation
     let activeJoiningDate = currentUser?.joiningDate || joiningDateStr || '';
@@ -261,18 +296,73 @@ export const MonthlyCalendarScreen: React.FC = () => {
       }
     }
 
-    // 1. Fetch live policy thresholds from SQL (attendance_policy)
+    // 1. Fetch live policy thresholds & employee assigned shift in parallel
     try {
-      const pRes = await staffApi.getPolicyThresholds(empCode);
+      const [pRes, shiftRes] = await Promise.all([
+        staffApi.getPolicyThresholds(empCode),
+        empCode
+          ? staffApi.getEmployeeShift(empCode, selectedMonth + 1, selectedYear).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
+      if (shiftRes?.success && shiftRes.data) {
+        const sData = shiftRes.data;
+        if (Array.isArray(sData.days)) {
+          for (const item of sData.days) {
+            const parsed = parseShiftInHour(item.shift_from);
+            if (parsed !== null && typeof item.day === 'number') {
+              shiftInHourByDay[item.day] = parsed;
+            }
+          }
+        }
+        defaultShiftInHour =
+          parseShiftInHour(sData.today?.shift_from) ??
+          parseShiftInHour(sData.shifts?.[0]?.shift_from) ??
+          null;
+      }
+
       if (pRes.success && pRes.data) {
         const pData = pRes.data as any;
         workingThreshold = Number(pData.working_hours) || 8.0;
         shortThreshold = Number(pData.short_hours) || 4.0;
         polName = pData.policy_name || polName;
+
+        const rawLate = pData.late_in;
+        if (rawLate !== undefined && rawLate !== null && String(rawLate).trim() !== '') {
+          const parsedLate = Number(rawLate);
+          if (Number.isFinite(parsedLate)) lateInThreshold = parsedLate;
+        }
+        const rawEarly = pData.early_in;
+        if (rawEarly !== undefined && rawEarly !== null && String(rawEarly).trim() !== '') {
+          const parsedEarly = Number(rawEarly);
+          if (Number.isFinite(parsedEarly)) earlyInThreshold = parsedEarly;
+        }
+
+        const rawWeakOff = String(pData.weak_off || '').trim();
+        if (rawWeakOff) {
+          const parsedDays = rawWeakOff
+            .split(/[,/;]+/)
+            .map((tok) => tok.trim().toLowerCase())
+            .filter(Boolean)
+            .map((tok) => {
+              if (tok in DAY_NAME_TO_INDEX) return DAY_NAME_TO_INDEX[tok];
+              const num = Number(tok);
+              return Number.isInteger(num) && num >= 0 && num <= 6 ? num : -1;
+            })
+            .filter((n) => n >= 0 && n <= 6);
+          if (parsedDays.length > 0) {
+            weekOffDays = Array.from(new Set(parsedDays));
+            weekOffLabel = weekOffDays.map((idx) => DAY_INDEX_TO_SHORT[idx]).join('/');
+          }
+        }
+
         setPolicyInfo({
           policyName: polName,
           workingHours: workingThreshold,
           shortHours: shortThreshold,
+          lateIn: lateInThreshold,
+          earlyIn: earlyInThreshold,
+          weekOffLabel,
         });
       }
     } catch (pe) {
@@ -479,7 +569,8 @@ export const MonthlyCalendarScreen: React.FC = () => {
 
     for (let i = 1; i <= daysInMonth; i++) {
       const d = new Date(selectedYear, selectedMonth, i);
-      const isSunday = d.getDay() === 0;
+      const isWeeklyOff = weekOffDays.includes(d.getDay());
+      const dayShiftInHour = shiftInHourByDay[i] ?? defaultShiftInHour;
       const isToday =
         selectedYear === TODAY_YEAR &&
         selectedMonth === TODAY_MONTH &&
@@ -542,12 +633,43 @@ export const MonthlyCalendarScreen: React.FC = () => {
             totalHours = gazettedName
               ? `${Math.max(0, diffHours).toFixed(1)} hrs (Duty on Holiday • Extra PH Credit)`
               : `${Math.max(0, diffHours).toFixed(1)} hrs`;
-            if (diffHours >= workingThreshold) {
-              status = 'PRESENT';
-            } else if (diffHours >= shortThreshold) {
-              status = 'HALF_DAY';
+            // Match backend policy_calculation.py decide() exact HH.mm arithmetic & branches
+            if (lateInThreshold !== null && earlyInThreshold !== null && dayShiftInHour !== null) {
+              const toHhMm = (dt: Date) => Number(`${String(dt.getHours()).padStart(2, '0')}.${String(dt.getMinutes()).padStart(2, '0')}`);
+              const tIn = toHhMm(dtIn);
+              let tOut = toHhMm(dtOut);
+              if (tOut < tIn) tOut += 24;
+              const shiftVal = Math.floor(dayShiftInHour) + 0.60;
+              const late = tIn - (shiftVal - 1);
+              const early = (shiftVal - 1) - tIn;
+              const worked = tOut - tIn;
+
+              let decided: 'PRESENT' | 'HALF_DAY' | 'ABSENT' | null = null;
+              if (worked >= workingThreshold) {
+                if (late > lateInThreshold || early > earlyInThreshold) decided = 'PRESENT';
+              } else if (worked >= shortThreshold) {
+                if (late > lateInThreshold || early > earlyInThreshold) decided = 'HALF_DAY';
+              } else if (late > lateInThreshold || (early > lateInThreshold && worked < workingThreshold)) {
+                decided = 'ABSENT';
+              }
+
+              if (decided !== null) {
+                status = decided;
+              } else if (diffHours >= workingThreshold) {
+                status = 'PRESENT';
+              } else if (diffHours >= shortThreshold) {
+                status = 'HALF_DAY';
+              } else {
+                status = 'ABSENT';
+              }
             } else {
-              status = 'ABSENT';
+              if (diffHours >= workingThreshold) {
+                status = 'PRESENT';
+              } else if (diffHours >= shortThreshold) {
+                status = 'HALF_DAY';
+              } else {
+                status = 'ABSENT';
+              }
             }
           } else {
             status = 'PRESENT';
@@ -558,7 +680,8 @@ export const MonthlyCalendarScreen: React.FC = () => {
             status = 'PRESENT';
             totalHours = 'In Progress';
           } else {
-            status = 'HALF_DAY';
+            // Match backend policy_calculation.py: skip / do not award Half Day when Punch-Out is missing on past days
+            status = 'ABSENT';
             totalHours = 'Missing OUT';
           }
         }
@@ -583,7 +706,7 @@ export const MonthlyCalendarScreen: React.FC = () => {
           inTime = 'Approved Muster';
           outTime = 'Approved Muster';
           totalHours = 'Muster Record';
-        } else if (isSunday) {
+        } else if (isWeeklyOff) {
           status = 'WEEKLY_OFF';
           inTime = 'Weekly Off';
           outTime = 'Weekly Off';
@@ -629,7 +752,7 @@ export const MonthlyCalendarScreen: React.FC = () => {
           inTime = 'Paid Holiday';
           outTime = 'Paid Holiday';
           totalHours = 'Paid Shift Credit';
-        } else if (isSunday) {
+        } else if (isWeeklyOff) {
           status = 'WEEKLY_OFF';
           inTime = 'Weekly Off';
           outTime = 'Weekly Off';
@@ -653,7 +776,7 @@ export const MonthlyCalendarScreen: React.FC = () => {
         }
       } else {
         // Future day - STRICT RULE: Never count future days as Present/Paid Leave before the date arrives!
-        if (isSunday) {
+        if (isWeeklyOff) {
           status = 'WEEKLY_OFF';
           inTime = 'Weekly Off';
           outTime = 'Weekly Off';
@@ -916,7 +1039,7 @@ export const MonthlyCalendarScreen: React.FC = () => {
       {/* Policy Rule Banner */}
       <View style={styles.policyBanner}>
         <Text style={styles.policyBannerText} numberOfLines={1} adjustsFontSizeToFit>
-          📋 Policy: {policyInfo.policyName} • Full Day: ≥{policyInfo.workingHours}h • Half Day: ≥{policyInfo.shortHours}h
+          📋 Policy: {policyInfo.policyName} • Full: ≥{policyInfo.workingHours}h • Half: ≥{policyInfo.shortHours}h • Off: {policyInfo.weekOffLabel || 'Sun'}
         </Text>
       </View>
 

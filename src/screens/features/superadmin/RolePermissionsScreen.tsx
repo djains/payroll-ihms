@@ -15,7 +15,7 @@ import {
   AppIcon,
 } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
-import { superadminApi } from '../../../api';
+import { superadminApi, apiClient } from '../../../api';
 import { showToast } from '../../../store/toastStore';
 
 interface RoleItem {
@@ -51,6 +51,7 @@ const MODULE_FEATURES: FeatureModuleConfig[] = [
   { id: 'recruitment', name: 'Spot Recruitment / Hiring', icon: 'person', menuIds: [75], menuName: 'Employee Recruitment', category: 'Field Operations' },
   // doc_verify gates the Document Verify card on Menu 145 ('Document Verify') + grants Menu 70 for backend review PATCH
   { id: 'doc_verify', name: 'Document Verify (KYC Review & Approve)', icon: 'shield', menuIds: [145, 70], syncMenuIds: [145], menuName: 'Document Verify', category: 'Payroll & HR' },
+  { id: 'holiday_master', name: 'Holiday Master (Gazetted Holidays)', icon: 'calendar', menuIds: [], menuName: 'Holiday Master', category: 'Core Operations' },
 ];
 
 export const RolePermissionsScreen: React.FC = () => {
@@ -125,37 +126,63 @@ export const RolePermissionsScreen: React.FC = () => {
   };
 
   useEffect(() => {
-    // Dynamically resolve Shift Calendar, Shift Creation, & Document Verify IDs if available
-    superadminApi.getMenuTree().then((mRes) => {
-      if (mRes.success && mRes.data) {
+    // Dynamically resolve Shift Calendar, Shift Creation, Document Verify & Holiday Master IDs
+    // Query both /api/menu/ (tree) and /api/auth/menus/?page_size=all (MenuItemCrudViewSet)
+    Promise.all([
+      superadminApi.getMenuTree().catch(() => null),
+      apiClient.get<any>('/api/auth/menus/?page_size=all').catch(() => null),
+    ]).then(([mRes, allMenusRes]) => {
+      const shiftIds: number[] = [];
+      let docVerifyId: number | null = null;
+      let exactHolidayId: number | null = null;
+      const fallbackHolidayIds: number[] = [];
+      const walk = (nodes: any[]) => {
+        nodes.forEach((n) => {
+          const nm = String(n.name || n.menu || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          const desc = String(n.description || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          const clickEvt = String(n.click_evt || '').trim().toLowerCase();
+          const idVal = Number(n.id);
+          if (idVal && nm) {
+            menuNameToIdRef.current[nm] = idVal;
+          }
+          if (nm === 'shift calendar' || nm === 'shift creation') {
+            if (idVal && !shiftIds.includes(idVal)) shiftIds.push(idVal);
+          }
+          if (nm === 'document verify') {
+            if (idVal) docVerifyId = idVal;
+          }
+          if (nm === 'holiday master' || desc === 'holiday master') {
+            if (idVal) exactHolidayId = idVal;
+          } else if (nm.includes('holiday') || desc.includes('holiday') || clickEvt.includes('holiday')) {
+            if (idVal && !fallbackHolidayIds.includes(idVal)) fallbackHolidayIds.push(idVal);
+          }
+          if (Array.isArray(n.children)) walk(n.children);
+        });
+      };
+
+      if (mRes?.success && mRes.data) {
         const items: any[] = Array.isArray(mRes.data) ? mRes.data : mRes.data.results || [];
-        const shiftIds: number[] = [];
-        let docVerifyId: number | null = null;
-        const walk = (nodes: any[]) => {
-          nodes.forEach((n) => {
-            const nm = String(n.name || n.menu || '').trim().toLowerCase();
-            const idVal = Number(n.id);
-            if (idVal && n.name) {
-              menuNameToIdRef.current[nm] = idVal;
-            }
-            if (nm === 'shift calendar' || nm === 'shift creation') {
-              if (idVal && !shiftIds.includes(idVal)) shiftIds.push(idVal);
-            }
-            if (nm === 'document verify') {
-              if (idVal) docVerifyId = idVal;
-            }
-            if (Array.isArray(n.children)) walk(n.children);
-          });
-        };
         walk(items);
-        if (shiftIds.length > 0) setShiftReadMenuIds(shiftIds);
-        if (docVerifyId) {
-          setModuleFeatures(prev =>
-            prev.map(m => m.id === 'doc_verify'
-              ? { ...m, menuIds: [docVerifyId as number, 70], syncMenuIds: [docVerifyId as number] }
-              : m)
-          );
-        }
+      }
+      if (allMenusRes?.success && allMenusRes.data) {
+        const allItems: any[] = Array.isArray(allMenusRes.data) ? allMenusRes.data : allMenusRes.data.results || [];
+        walk(allItems);
+      }
+
+      const resolvedHolidayIds = exactHolidayId ? [exactHolidayId] : fallbackHolidayIds;
+      if (shiftIds.length > 0) setShiftReadMenuIds(shiftIds);
+      if (docVerifyId || resolvedHolidayIds.length > 0) {
+        setModuleFeatures((prev) =>
+          prev.map((m) => {
+            if (m.id === 'doc_verify' && docVerifyId) {
+              return { ...m, menuIds: [docVerifyId, 70], syncMenuIds: [docVerifyId] };
+            }
+            if (m.id === 'holiday_master' && resolvedHolidayIds.length > 0) {
+              return { ...m, menuIds: resolvedHolidayIds, syncMenuIds: resolvedHolidayIds };
+            }
+            return m;
+          })
+        );
       }
     }).catch(() => {});
 
@@ -179,6 +206,15 @@ export const RolePermissionsScreen: React.FC = () => {
       setLoadingRoles(false);
     }).catch(() => setLoadingRoles(false));
   }, []);
+
+  // Re-sync matrix whenever dynamic moduleFeatures, roles, or selectedRoleId updates (avoids stale closure on mount)
+  useEffect(() => {
+    if (!selectedRoleId) return;
+    const roleItem = roles.find((r) => r.id === selectedRoleId);
+    if (roleItem) {
+      syncMatrixForRole(roleItem);
+    }
+  }, [moduleFeatures, roles, selectedRoleId]);
 
   const handleSelectRole = (role: RoleItem) => {
     setSelectedRoleId(role.id);
@@ -287,7 +323,13 @@ export const RolePermissionsScreen: React.FC = () => {
       else if (p.r) permLevel = 'R';
 
       if (permLevel) {
-        mod.menuIds.forEach((mId) => addPerm(mId, permLevel));
+        const resolvedIds =
+          mod.menuIds.length > 0
+            ? mod.menuIds
+            : menuNameToIdRef.current[mod.menuName.toLowerCase()]
+              ? [menuNameToIdRef.current[mod.menuName.toLowerCase()]]
+              : [];
+        resolvedIds.forEach((mId) => addPerm(mId, permLevel));
         // Grant Read-only ('R') on Shift Calendar & Shift Creation when Shift Attendance & Punch is enabled
         if (mod.id === 'attendance') {
           shiftReadMenuIds.forEach((sId) => addPerm(sId, 'R'));
