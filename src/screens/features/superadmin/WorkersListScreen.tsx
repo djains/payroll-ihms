@@ -524,18 +524,32 @@ export const WorkersListScreen: React.FC = () => {
 
   const fetchWorkers = async () => {
     try {
-      const res = await timedWorkersApi('Employees List (GET /api/hr/employees/?page=1)', () =>
-        apiClient.get<any>(`${API_ENDPOINTS.EMPLOYEES}?page=1`)
-      );
-      if (res.success && res.data) {
+      const allWorkers: WorkerItem[] = [];
+      let page = 1;
+      let hasNext = true;
+
+      while (hasNext && page <= 50) {
+        const res = await timedWorkersApi(
+          `Employees List (GET /api/hr/employees/?page=${page})`,
+          () => apiClient.get<any>(`${API_ENDPOINTS.EMPLOYEES}?page=${page}`)
+        );
+        if (!res.success || !res.data) {
+          break;
+        }
         const raw = res.data;
-        const list: WorkerItem[] = Array.isArray(raw)
-          ? raw
-          : Array.isArray(raw.results)
-            ? raw.results
-            : [];
-        setWorkers(list);
+        if (Array.isArray(raw)) {
+          allWorkers.push(...raw);
+          hasNext = false;
+        } else {
+          if (Array.isArray(raw.results)) {
+            allWorkers.push(...raw.results);
+          }
+          hasNext = Boolean(raw.next);
+          page += 1;
+        }
       }
+
+      setWorkers(allWorkers);
     } catch (e) {
       console.warn('[WorkersListScreen] Error fetching employees:', e);
       showToast({
