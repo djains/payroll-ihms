@@ -345,9 +345,9 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       } catch { }
 
       // 3. PUNCH IN REMINDER (Shift-aware & scoped strictly to this employee)
-      // Check if employee has NOT punched in, and current time is around shift start
+      // Only trigger if a shift is actually assigned (shiftFound === true)
       const isShiftInWindow = currentHour >= (shiftInHour - 1) && currentHour <= (shiftInHour + 2);
-      if (!hasPunchedInToday && isShiftInWindow) {
+      if (shiftFound && !hasPunchedInToday && isShiftInWindow) {
         const hasPunchInNotif = get().notifications.some(
           (n) =>
             n.category === 'PUNCH_IN' &&
@@ -367,10 +367,9 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       }
 
       // 4. PUNCH OUT REMINDER (Shift-aware & scoped strictly to this employee)
-      // Triggers if worker has punched IN, NOT punched OUT yet, and
-      // EITHER current time >= shiftOutHour, OR worked hours >= policy workingHours
+      // Only trigger if a shift is actually assigned (shiftFound === true)
       let isShiftOutDue = false;
-      if (hasPunchedInToday && !hasPunchedOutToday) {
+      if (shiftFound && hasPunchedInToday && !hasPunchedOutToday) {
         if (currentHour >= shiftOutHour) {
           isShiftOutDue = true;
         } else if (punchInTimestamp) {

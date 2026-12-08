@@ -25,7 +25,7 @@ import { useAuthStore } from '../../../store/authStore';
 import { showToast } from '../../../store/toastStore';
 import { apiClient } from '../../../api/client';
 import { apiConfig } from '../../../api/config';
-import { saveAttendanceExcel, ExcelAttendanceRow } from '../../../utils/excelExport';
+import { saveAttendanceExcel, saveMonthlyCalendarExcel, ExcelAttendanceRow } from '../../../utils/excelExport';
 import { colors } from '../../../theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -115,7 +115,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
   );
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [exportingType, setExportingType] = useState<'daily' | 'weekly' | null>(null);
+  const [exportingType, setExportingType] = useState<'daily' | 'monthly' | null>(null);
 
   // Live client-side employee filter by name, code or branch
   const filteredRecords = useMemo(() => {
@@ -235,8 +235,32 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
     fetchDayAttendance();
   };
 
-  const mapRecordsToExcelRows = (list: AttendancePunchRecord[], fallbackDate: string): ExcelAttendanceRow[] =>
-    list.map((item) => {
+  const parseDateToSortKey = (dateStr: string): { sortKey: number; dayName: string } => {
+    const clean = String(dateStr || '').trim().split(/[ T]/)[0];
+    let dObj: Date | null = null;
+    if (clean.includes('/')) {
+      const [dd, mm, yyyy] = clean.split('/');
+      if (dd && mm && yyyy) dObj = new Date(Number(yyyy), Number(mm) - 1, Number(dd));
+    } else if (clean.includes('-')) {
+      const parts = clean.split('-');
+      if (parts[0]?.length === 4) {
+        dObj = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      } else if (parts.length === 3) {
+        dObj = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
+      }
+    }
+    if (!dObj || isNaN(dObj.getTime())) {
+      return { sortKey: 0, dayName: '' };
+    }
+    const y = dObj.getFullYear();
+    const m = dObj.getMonth() + 1;
+    const d = dObj.getDate();
+    const dayName = dObj.toLocaleDateString('en-US', { weekday: 'long' });
+    return { sortKey: y * 10000 + m * 100 + d, dayName };
+  };
+
+  const mapRecordsToExcelRows = (list: AttendancePunchRecord[], fallbackDate: string): ExcelAttendanceRow[] => {
+    const mapped = list.map((item) => {
       const addrStr = String(item.address || '');
       const upperAddr = addrStr.toUpperCase();
       const mode = upperAddr.startsWith('[WFH]')
@@ -247,18 +271,31 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
       const inRaw = item.camera_intime || item.attendances_intime || item.Date_Time || '';
       const outRaw = item.camera_outtime || item.attendances_outtime || '';
       const rawDate = String(item.Date_Time || fallbackDate).split(' ')[0];
+      const { sortKey, dayName } = parseDateToSortKey(rawDate);
       return {
-        empCode: item.emp_code || '',
-        empName: item.EMP_NAME || 'Staff Member',
-        workMode: mode,
-        unitName: item.unit_name || item.unit_code || 'Site',
-        date: rawDate,
-        punchIn: formatPunchTime(inRaw).formatted,
-        punchOut: formatPunchTime(outRaw).formatted,
-        distance: item.distances ? String(item.distances) : '0',
-        address: addrStr,
+        sortKey,
+        row: {
+          empCode: item.emp_code || '',
+          empName: item.EMP_NAME || 'Staff Member',
+          workMode: mode,
+          unitName: item.unit_name || item.unit_code || 'Site',
+          date: rawDate,
+          day: dayName,
+          punchIn: formatPunchTime(inRaw).formatted,
+          punchOut: formatPunchTime(outRaw).formatted,
+          distance: item.distances ? String(item.distances) : '0',
+          address: addrStr,
+        } as ExcelAttendanceRow,
       };
     });
+
+    mapped.sort((a, b) => {
+      if (a.sortKey !== b.sortKey) return a.sortKey - b.sortKey;
+      return a.row.empCode.localeCompare(b.row.empCode);
+    });
+
+    return mapped.map((m) => m.row);
+  };
 
   const handleExportDaily = async () => {
     if (exportingType) return;
@@ -283,16 +320,15 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
     }
   };
 
-  const handleExportWeekly = async () => {
+  const handleExportMonthly = async () => {
     if (exportingType) return;
-    setExportingType('weekly');
+    setExportingType('monthly');
     try {
-      const endDate = new Date(selectedYear, selectedMonth, selectedDay);
-      const startDate = new Date(endDate.getTime() - 6 * 24 * 60 * 60 * 1000);
-      const fmt = (d: Date) =>
-        `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-      const fromStr = fmt(startDate);
-      const toStr = fmt(endDate);
+      const mStr = String(selectedMonth + 1).padStart(2, '0');
+      const yStr = String(selectedYear);
+      const lastDay = String(new Date(selectedYear, selectedMonth + 1, 0).getDate()).padStart(2, '0');
+      const fromStr = `01/${mStr}/${yStr}`;
+      const toStr = `${lastDay}/${mStr}/${yStr}`;
       const url = `/api/attendance/android-logs-portal/attendance-logs/?from_date=${fromStr}&to_date=${toStr}&state_name=ALL&unit_code=ALL&client_code=ALL`;
       const res = await apiClient.get<any>(url);
       let list: AttendancePunchRecord[] = [];
@@ -300,15 +336,26 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
         list = Array.isArray(res.data) ? res.data : res.data.results || [];
       }
       if (list.length === 0) {
-        showToast({ type: 'info', title: 'No Data', message: `No punch records found from ${fromStr} to ${toStr}.` });
+        showToast({ type: 'info', title: 'No Data', message: `No punch records found for ${mStr}/${yStr}.` });
         return;
       }
-      const fileName = `Attendance_Weekly_${fromStr.replace(/\//g, '-')}_to_${toStr.replace(/\//g, '-')}.xlsx`;
-      const rows = mapRecordsToExcelRows(list, toStr);
-      const savedPath = await saveAttendanceExcel(fileName, rows, 'Weekly Attendance');
-      showToast({ type: 'success', title: 'Weekly Excel Downloaded', message: `Saved to ${savedPath}` });
+      const fileName = `Attendance_Monthly_${mStr}-${yStr}.xlsx`;
+      const punches = list.map((item) => ({
+        empCode: item.emp_code || '',
+        empName: item.EMP_NAME || 'Staff Member',
+        unitName: item.unit_name || item.unit_code || 'Site',
+        dateStr: String(item.Date_Time || fromStr).split(' ')[0],
+      }));
+      const savedPath = await saveMonthlyCalendarExcel(
+        fileName,
+        punches,
+        selectedYear,
+        selectedMonth,
+        `Monthly ${mStr}-${yStr}`
+      );
+      showToast({ type: 'success', title: 'Monthly Excel Downloaded', message: `Saved to ${savedPath}` });
     } catch (e: any) {
-      showToast({ type: 'error', title: 'Export Failed', message: e?.message || 'Could not export weekly Excel.' });
+      showToast({ type: 'error', title: 'Export Failed', message: e?.message || 'Could not export monthly Excel.' });
     } finally {
       setExportingType(null);
     }
@@ -508,17 +555,17 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
             paddingVertical: 10,
             borderRadius: 10,
           }}
-          onPress={handleExportWeekly}
+          onPress={handleExportMonthly}
           disabled={exportingType !== null}
           activeOpacity={0.85}
         >
-          {exportingType === 'weekly' ? (
+          {exportingType === 'monthly' ? (
             <ActivityIndicator size="small" color="#FFFFFF" />
           ) : (
             <AppIcon name="download" size={16} color="#FFFFFF" />
           )}
           <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>
-            Weekly Excel
+            Monthly Excel
           </Text>
         </TouchableOpacity>
       </View>
