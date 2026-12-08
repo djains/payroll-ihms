@@ -1,131 +1,135 @@
-import { StyleSheet } from 'react-native';
-import { spacing, borderRadius, shadows } from '../../theme/spacing';
-import { typography, fontSizes } from '../../theme/typography';
+import { StyleSheet, Platform } from 'react-native';
 import { ms } from '../../theme/responsive';
 
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAF8F2', // Warm Ivory Cream
+    backgroundColor: '#F4F6F9',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: spacing.xxl,
-    paddingHorizontal: spacing.xl,
+    paddingHorizontal: ms(24),
+    overflow: 'hidden',
+  },
+  // Rich diagonal geometric stripe layers
+  stripe1: {
+    position: 'absolute',
+    top: -ms(180),
+    left: -ms(160),
+    width: ms(680),
+    height: ms(150),
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    transform: [{ rotate: '-35deg' }],
+  },
+  stripe2: {
+    position: 'absolute',
+    top: -ms(10),
+    left: -ms(180),
+    width: ms(680),
+    height: ms(140),
+    backgroundColor: 'rgba(226, 231, 239, 0.55)',
+    transform: [{ rotate: '-35deg' }],
+  },
+  stripe3: {
+    position: 'absolute',
+    top: ms(150),
+    left: -ms(160),
+    width: ms(680),
+    height: ms(160),
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    transform: [{ rotate: '-35deg' }],
+  },
+  stripe4: {
+    position: 'absolute',
+    bottom: ms(40),
+    right: -ms(180),
+    width: ms(680),
+    height: ms(140),
+    backgroundColor: 'rgba(226, 231, 239, 0.5)',
+    transform: [{ rotate: '-35deg' }],
+  },
+  stripe5: {
+    position: 'absolute',
+    bottom: -ms(130),
+    right: -ms(160),
+    width: ms(680),
+    height: ms(150),
+    backgroundColor: 'rgba(255, 255, 255, 0.68)',
+    transform: [{ rotate: '-35deg' }],
   },
   topSpacer: {
-    height: ms(20),
+    height: ms(8),
   },
-  content: {
+  centerContent: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     width: '100%',
   },
-
-  // Pure CSS-Style Orbital Animation Stage
-  orbitalStage: {
-    width: ms(150),
-    height: ms(150),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  outerRing: {
-    position: 'absolute',
-    width: ms(142),
-    height: ms(142),
-    borderRadius: ms(71),
+  // Outer Soft Pink/Red Ring
+  logoRingOuter: {
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
     borderWidth: 1.5,
-    borderColor: '#E5DEC9',
-    borderStyle: 'dashed',
+    borderColor: 'rgba(198, 40, 40, 0.14)',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    marginBottom: ms(28),
+    shadowColor: '#C62828',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    elevation: 4,
   },
-  orbitDotTop: {
-    width: ms(8),
-    height: ms(8),
-    borderRadius: ms(4),
-    backgroundColor: '#111827',
-    marginTop: -ms(4.5),
-  },
-  orbitDotBottom: {
-    width: ms(6),
-    height: ms(6),
-    borderRadius: ms(3),
-    backgroundColor: '#D97706',
-    marginBottom: -ms(3.5),
-  },
-  innerRing: {
-    position: 'absolute',
-    width: ms(108),
-    height: ms(108),
-    borderRadius: ms(54),
-    borderWidth: 2,
-    borderTopColor: '#111827',
-    borderRightColor: 'transparent',
-    borderBottomColor: '#D97706',
-    borderLeftColor: 'transparent',
-  },
-  pulseHalo: {
-    position: 'absolute',
-    width: ms(84),
-    height: ms(84),
-    borderRadius: ms(42),
-    backgroundColor: '#FDF1C8',
-  },
-  coreBox: {
-    width: ms(66),
-    height: ms(66),
-    borderRadius: ms(22),
+  // Inner Neumorphic White Circle
+  logoCircleInner: {
     backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#EFE3B8',
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadows.sm,
+    shadowColor: '#C62828',
+    shadowOffset: { width: 4, height: 6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 6,
   },
-  waveRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: ms(5),
-    height: ms(28),
+  appTitle: {
+    fontSize: ms(30),
+    fontWeight: '800',
+    fontFamily: Platform.select({ ios: 'AvenirNext-Bold', android: 'sans-serif-condensed' }),
+    color: '#111827',
+    letterSpacing: 0.8,
+    marginBottom: ms(6),
+    textAlign: 'center',
   },
-  waveBar: {
-    width: ms(4),
-    height: ms(24),
-    borderRadius: ms(2),
-    backgroundColor: '#111827',
+  appSubtitle: {
+    fontSize: ms(14.5),
+    fontWeight: '500',
+    fontFamily: Platform.select({ ios: 'AvenirNext-Medium', android: 'sans-serif-light' }),
+    color: '#64748B',
+    letterSpacing: 1.0,
+    marginBottom: ms(26),
+    textAlign: 'center',
   },
-
-  // Bottom Loading Indicator
-  footer: {
+  progressTrack: {
+    height: ms(6),
+    backgroundColor: 'rgba(198, 40, 40, 0.14)',
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: '#C62828',
+    borderRadius: 999,
+  },
+  footerWrap: {
     width: '100%',
     alignItems: 'center',
+    paddingTop: ms(12),
   },
-  progressBarTrack: {
-    width: '70%',
-    height: ms(3),
-    backgroundColor: '#EAE5D9',
-    borderRadius: borderRadius.full,
-    overflow: 'hidden',
-    marginBottom: spacing.sm,
-  },
-  progressBarFill: {
-    height: '100%',
-    backgroundColor: '#111827',
-    borderRadius: borderRadius.full,
-  },
-  statusMessage: {
-    ...typography.caption,
+  footerText: {
+    fontSize: ms(13),
+    fontWeight: '600',
+    fontFamily: Platform.select({ ios: 'AvenirNext-DemiBold', android: 'sans-serif-condensed' }),
     color: '#6B7280',
-    fontSize: fontSizes.xs,
-    fontWeight: '500',
-    marginBottom: ms(2),
-  },
-  versionText: {
-    ...typography.caption,
-    fontSize: fontSizes.xxs,
-    color: '#9CA3AF',
-    marginTop: ms(2),
+    letterSpacing: 1.0,
+    textAlign: 'center',
   },
 });

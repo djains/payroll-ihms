@@ -8,8 +8,9 @@ import { showToast } from '../store/toastStore';
 import { useNavigationState, useNavigation, NavigationProvider } from './navigationContext';
 import { DynamicBottomTabs } from './DynamicBottomTabs';
 
-// Splash Screen
+// Splash & Get Started Screens
 import { SplashScreen } from '../screens/common/SplashScreen';
+import { GetStartedScreen } from '../screens/common/GetStartedScreen';
 import { PermissionChecklistScreen } from '../screens/common/PermissionChecklistScreen';
 
 // Auth Screens
@@ -163,6 +164,7 @@ const TAB_SCREEN_NAMES = [
 
 const NavigationRouter: React.FC = () => {
   const [showSplash, setShowSplash] = useState(true);
+  const [showGetStarted, setShowGetStarted] = useState(true);
   const [selectedCompany, setSelectedCompany] = useState<CompanyOption | null>(null);
   const { isAuthenticated, currentUser, restoreSession, isRestoring } = useAuthStore();
   const {
@@ -253,7 +255,7 @@ const NavigationRouter: React.FC = () => {
   if (showSplash || isRestoring) {
     return (
       <SplashScreen
-        minDuration={600}
+        minDuration={2000}
         onFinish={() => {
           setShowSplash(false);
           const auth = useAuthStore.getState();
@@ -270,8 +272,11 @@ const NavigationRouter: React.FC = () => {
     );
   }
 
-  // If not authenticated, show CompanySelect -> Login or ForgotPassword
+  // If not authenticated, show GetStarted -> CompanySelect -> Login or ForgotPassword
   if (!isAuthenticated) {
+    if (showGetStarted) {
+      return <GetStartedScreen onGetStarted={() => setShowGetStarted(false)} />;
+    }
     if (currentRoute.name === 'ForgotPassword') {
       return <ForgotPasswordScreen />;
     }
