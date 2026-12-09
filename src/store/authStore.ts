@@ -11,6 +11,7 @@ import { useShiftTrackingStore } from './shiftTrackingStore';
 import {
   initFcmNotifications,
   cleanupFcmListeners,
+  unregisterFcmToken,
 } from '../services/fcmNotificationService';
 
 export interface AuthState {
@@ -745,7 +746,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: () => {
-    cleanupFcmListeners();
+    unregisterFcmToken().catch(() => {});
     // Stop background shift GPS tracking immediately on logout
     useShiftTrackingStore.getState().setShiftActive(false);
     if (Platform.OS === 'android') {

@@ -229,6 +229,16 @@ export async function initFcmNotifications(user: {
     .catch(() => {});
 }
 
+export async function unregisterFcmToken(): Promise<void> {
+  cleanupFcmListeners();
+  try {
+    const messagingInstance = getMessaging();
+    await (messagingInstance as any).deleteToken();
+  } catch {
+    // Ignore if token already cleared
+  }
+}
+
 export function cleanupFcmListeners(): void {
   unsubscribeOnMessage?.();
   unsubscribeOnRefresh?.();
