@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Animated, Easing, StatusBar, Platform } from 'react-native';
+import { View, Text, Animated, Easing, StatusBar } from 'react-native';
 import { styles } from './SplashScreen.styles';
 
 interface SplashScreenProps {
@@ -182,10 +182,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
   return (
     <View style={styles.container}>
-      <StatusBar
-        barStyle="dark-content"
-        {...(Platform.OS === 'android' ? ({ backgroundColor: '#FAF8F2' } as any) : {})}
-      />
+      {/* No backgroundColor: it calls the deprecated Window.setStatusBarColor (Android 15 edge-to-edge) */}
+      <StatusBar barStyle="dark-content" />
 
       <View style={styles.topSpacer} />
 

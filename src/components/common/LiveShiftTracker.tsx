@@ -84,30 +84,48 @@ function getDistanceInMeters(lat1: number, lon1: number, lat2: number, lon2: num
   return R * c;
 }
 
+// Same as backend all-points rule (tracking_views.py): no new point within 65m of any saved point
+const POINT_RADIUS_METERS = 65;
+// Heartbeat only well inside the radius so the backend surely matches the latest point and updates its time
+const HEARTBEAT_RADIUS_METERS = 60;
+const HEARTBEAT_INTERVAL_MS = 120_000;
+const MIN_POINT_GAP_MS = 30_000;
+const MAX_ACCURACY_METERS = 18;
+const BOUNDARY_HYSTERESIS_METERS = 10;
+const CONFIRM_CLUSTER_METERS = 25;
+const CONFIRM_SAMPLES = 3;
+const WFH_RADIUS_METERS = 20; // backend WFH_RADIUS_M
+const DEFAULT_UNIT_RADIUS_METERS = 50; // backend DEFAULT_ONSITE_RADIUS_M
+
 /**
- * 20-Meter Movement Tracker:
- * 1. Base Boundary: Jab tak worker company/assigned unit ke 20 meter ke andar hai,
- *    tab tak koi live tracking record generate nahi hota.
- * 2. Exit Trigger: Jaise hi worker assigned site se > 20 meters bahar nikalta hai,
- *    pehla live tracking record SQL (pay_geolocation_address) me banta hai.
- * 3. Continuous Step Tracking: Uske baad jis jagah pichla record bana tha,
- *    agar worker wahan se aur >= 20 meters dur jata hai, toh agla live track record banta hai.
+ * Live tracking rules (same in the Android background service ShiftTrackingService.kt):
+ * 1. Base boundary: ONSITE = unit's registered radius (area_meters), WFH = 20m around the punch-in point,
+ *    OFFSITE = no base. Inside the base no record is made.
+ * 2. Exit: confirmed by 3 consecutive readings outside radius + 10m, then the first point is sent
+ *    (and, for ONSITE, a site-leave alert).
+ * 3. Outside: a new point only when the worker is more than 65m from every point the backend created.
+ *    Within 65m of the latest point, a ping every 2 minutes only updates that point's time on the backend.
+ *    A new area must be confirmed by 3 readings in the same spot, so a single drift jump makes no point.
  */
 export const LiveShiftTracker: React.FC = () => {
   const { isAuthenticated, currentUser } = useAuthStore();
   const { isShiftActive, workMode, punchInCoords, syncTodayShiftStatus, setShiftActive } = useShiftTrackingStore();
   const webViewRef = useRef<any>(null);
 
-  // Unit Center Coordinates state
-  const [unitCoords, setUnitCoords] = useState<{ lat: number; lon: number; radius?: number } | null>(null);
+  // Unit Center Coordinates state (radius = unit's registered radius)
+  const [unitCoords, setUnitCoords] = useState<{ lat: number; lon: number; radius: number } | null>(null);
+  // True once every unit lookup has finished (found or not), so ONSITE tracking starts with the real radius
+  const [unitLookupDone, setUnitLookupDone] = useState(false);
 
   // References to keep tracking state persistent without causing re-renders
-  const lastLoggedRef = useRef<{ lat: number; lon: number } | null>(null);
   const isOutsideUnitRef = useRef<boolean>(false);
+  const outsideStreakRef = useRef<number>(0);
   const isSendingRef = useRef<boolean>(false);
-  const cachedAddrRef = useRef<string>('');
-  const lastReverseGeoTimeRef = useRef<number>(0);
   const lastPingSentTimeRef = useRef<number>(0);
+  // Points the backend actually created (status "ok") in the current backend session
+  const anchorsRef = useRef<Array<{ lat: number; lon: number }>>([]);
+  const sessionIdRef = useRef<number>(0);
+  const pendingRef = useRef<{ lat: number; lon: number; count: number } | null>(null);
 
   const empCode = currentUser?.empCode || currentUser?.username || '';
   const role = currentUser?.role;
@@ -127,61 +145,85 @@ export const LiveShiftTracker: React.FC = () => {
     syncTodayShiftStatus(empCode);
   }, [isTrackableWorker, empCode, syncTodayShiftStatus, setShiftActive]);
 
-  // 2. Resolve Assigned Unit GPS Coordinates from store or master_unit API
+  // 2. Resolve assigned unit GPS coordinates + registered radius
+  const loginUnitLat = currentUser?.assignedUnitLatitude;
+  const loginUnitLon = currentUser?.assignedUnitLongitude;
+  const loginUnitRadius = currentUser?.assignedUnitRadiusMeters;
+  const userUnit = currentUser?.branchOrUnit || (currentUser as any)?.scope?.unit_code || '';
+
   useEffect(() => {
     if (!isTrackableWorker || !isShiftActive) return;
+    let cancelled = false;
+    setUnitLookupDone(false);
 
-    let resolvedLat = currentUser?.assignedUnitLatitude;
-    let resolvedLon = currentUser?.assignedUnitLongitude;
+    const isValid = (lat: number, lon: number) => !isNaN(lat) && !isNaN(lon) && lat !== 0 && lon !== 0;
 
-    if (resolvedLat && resolvedLon && !isNaN(resolvedLat) && !isNaN(resolvedLon)) {
-      setUnitCoords({ lat: resolvedLat, lon: resolvedLon, radius: 50 });
-      return;
-    }
-
-    // Primary: Fetch live unit coordinates & radius directly from Mobile API
-    if (empCode) {
-      staffApi.getUnitCoords(empCode).then((res: any) => {
-        if (res.success && res.data) {
-          const raw = res.data;
-          const list = Array.isArray(raw) ? raw : (raw as any).results || [raw];
-          const c = list[0];
-          if (c) {
-            const uLat = parseFloat(c.UNIT_LATTITUDE || c.unit_latitude || c.LATTITUDE || '0');
-            const uLon = parseFloat(c.UNIT_LONGTITUDE || c.unit_longitude || c.LONGTITUDE || '0');
-            const rad = parseFloat(c.UNIT_DISTANCE || c.unit_distance || c.DISTANCE || c.distance || c.AREA_METERS || c.area_meters || '0');
-            if (!isNaN(uLat) && !isNaN(uLon) && uLat !== 0 && uLon !== 0) {
-              setUnitCoords({ lat: uLat, lon: uLon, radius: rad > 0 ? rad : 50 });
-              return;
+    const resolveUnit = async () => {
+      // 1. Mobile API: unit coordinates + registered radius (UNIT_DISTANCE = pay_unit_master.area_meters).
+      //    Always called, even when login already has the coordinates, because only this API has the radius.
+      let apiRadius = 0;
+      if (empCode) {
+        try {
+          const res: any = await staffApi.getUnitCoords(empCode);
+          if (res.success && res.data) {
+            const raw = res.data;
+            const list = Array.isArray(raw) ? raw : (raw as any).results || [raw];
+            const c = list[0];
+            if (c) {
+              const uLat = parseFloat(c.UNIT_LATTITUDE || c.unit_latitude || c.LATTITUDE || '0');
+              const uLon = parseFloat(c.UNIT_LONGTITUDE || c.unit_longitude || c.LONGTITUDE || '0');
+              const rad = parseFloat(c.UNIT_DISTANCE || c.unit_distance || c.DISTANCE || c.distance || c.AREA_METERS || c.area_meters || '0');
+              apiRadius = rad > 0 ? rad : 0;
+              if (isValid(uLat, uLon)) {
+                if (!cancelled) setUnitCoords({ lat: uLat, lon: uLon, radius: apiRadius || DEFAULT_UNIT_RADIUS_METERS });
+                return;
+              }
             }
           }
-        }
-      }).catch(() => {});
-    }
+        } catch {}
+      }
 
-    // Fallback: Fetch unit coordinates from master_unit / units API
-    const userUnit = currentUser?.branchOrUnit || (currentUser as any)?.scope?.unit_code || '';
-    if (userUnit) {
-      apiClient.get<any>(`${API_ENDPOINTS.UNITS}?search=${encodeURIComponent(userUnit)}`).then((res) => {
-        if (res.success && res.data) {
-          const list = Array.isArray(res.data) ? res.data : res.data.results || [];
-          const found = list.find(
-            (u: any) =>
-              String(u.unit_code || '').trim().toLowerCase() === userUnit.trim().toLowerCase() ||
-              String(u.unit_name || '').trim().toLowerCase() === userUnit.trim().toLowerCase()
-          ) || (list.length === 1 ? list[0] : null);
+      const radius =
+        apiRadius || (loginUnitRadius && loginUnitRadius > 0 ? loginUnitRadius : 0) || DEFAULT_UNIT_RADIUS_METERS;
 
-          if (found) {
-            const uLat = parseFloat(found.unit_lattitude);
-            const uLon = parseFloat(found.unit_longtitude);
-            if (!isNaN(uLat) && !isNaN(uLon) && uLat !== 0 && uLon !== 0) {
-              setUnitCoords({ lat: uLat, lon: uLon });
+      // 2. Coordinates from login data
+      if (loginUnitLat && loginUnitLon && isValid(loginUnitLat, loginUnitLon)) {
+        if (!cancelled) setUnitCoords({ lat: loginUnitLat, lon: loginUnitLon, radius });
+        return;
+      }
+
+      // 3. Last resort: units master API (only when the mobile API gave no coordinates)
+      if (userUnit) {
+        try {
+          const res = await apiClient.get<any>(`${API_ENDPOINTS.UNITS}?search=${encodeURIComponent(userUnit)}`);
+          if (res.success && res.data) {
+            const list = Array.isArray(res.data) ? res.data : res.data.results || [];
+            const found =
+              list.find(
+                (u: any) =>
+                  String(u.unit_code || '').trim().toLowerCase() === userUnit.trim().toLowerCase() ||
+                  String(u.unit_name || '').trim().toLowerCase() === userUnit.trim().toLowerCase()
+              ) || (list.length === 1 ? list[0] : null);
+            if (found) {
+              const uLat = parseFloat(found.unit_lattitude);
+              const uLon = parseFloat(found.unit_longtitude);
+              const masterRadius = parseFloat(found.area_meters || '0');
+              if (isValid(uLat, uLon) && !cancelled) {
+                setUnitCoords({ lat: uLat, lon: uLon, radius: masterRadius > 0 ? masterRadius : radius });
+              }
             }
           }
-        }
-      }).catch(() => {});
-    }
-  }, [isTrackableWorker, isShiftActive, currentUser]);
+        } catch {}
+      }
+    };
+
+    resolveUnit().finally(() => {
+      if (!cancelled) setUnitLookupDone(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isTrackableWorker, isShiftActive, empCode, loginUnitLat, loginUnitLon, loginUnitRadius, userUnit]);
 
   // 3. Android Native Foreground Service & Background Location Permission
   const useNativeAndroidTracker = Platform.OS === 'android' && Boolean(LiveLocationModule);
@@ -224,6 +266,8 @@ export const LiveShiftTracker: React.FC = () => {
         }
 
         if (cancelled) return;
+        // ONSITE: wait until the unit lookup finished so the service starts with the registered radius
+        if (workMode === 'ONSITE' && !unitLookupDone) return;
         const baseLabel = currentUser?.branchOrUnit || 'Field Location';
         const unitLabel =
           workMode === 'WFH' ? `[WFH] ${baseLabel}` : workMode === 'OFFSITE' ? `[OFFSITE] ${baseLabel}` : baseLabel;
@@ -233,6 +277,12 @@ export const LiveShiftTracker: React.FC = () => {
             : workMode === 'WFH'
             ? punchInCoords
             : null;
+        const baseRadius =
+          workMode === 'ONSITE'
+            ? unitCoords?.radius || DEFAULT_UNIT_RADIUS_METERS
+            : workMode === 'WFH'
+            ? WFH_RADIUS_METERS
+            : 0;
         const empName = currentUser?.name || empCode;
         const compCode = currentUser?.companyId || '';
         await LiveLocationModule.startTracking(
@@ -243,7 +293,8 @@ export const LiveShiftTracker: React.FC = () => {
           ANDROID_API_KEY,
           unitLabel,
           baseCoords?.lat || 0,
-          baseCoords?.lon || 0
+          baseCoords?.lon || 0,
+          baseCoords ? baseRadius : 0
         );
       } catch (e) {
         console.warn('[LiveShiftTracker] Native tracking start error:', e);
@@ -255,7 +306,7 @@ export const LiveShiftTracker: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [useNativeAndroidTracker, isTrackableWorker, isShiftActive, workMode, punchInCoords, empCode, unitCoords, currentUser?.branchOrUnit]);
+  }, [useNativeAndroidTracker, isTrackableWorker, isShiftActive, workMode, punchInCoords, empCode, unitCoords, unitLookupDone, currentUser?.branchOrUnit]);
 
   if (!isTrackableWorker || !isShiftActive || useNativeAndroidTracker) {
     return null;
@@ -264,16 +315,13 @@ export const LiveShiftTracker: React.FC = () => {
   /**
    * Send live GPS ping to /api/attendance/tracking/location/
    */
-  const sendPingToBackend = async (
-    lat: number,
-    lon: number,
-    _distanceInfo: string,
-    accuracy?: number
-  ) => {
+  const sendPingToBackend = async (lat: number, lon: number, accuracy?: number) => {
     if (isSendingRef.current) return;
     isSendingRef.current = true;
+    // Counted from the attempt, so a failing server is retried after the gap, not on every reading
+    lastPingSentTimeRef.current = Date.now();
     try {
-      await apiClient.post<any>(
+      const res = await apiClient.post<any>(
         '/api/attendance/tracking/location/',
         {
           emp_code: empCode,
@@ -284,10 +332,19 @@ export const LiveShiftTracker: React.FC = () => {
         },
         { 'X-API-Key': ANDROID_API_KEY }
       );
-
-      // Record this point and timestamp as the last logged position
-      lastLoggedRef.current = { lat, lon };
-      lastPingSentTimeRef.current = Date.now();
+      if (res.success && res.data && typeof res.data === 'object') {
+        const respSessionId = Number(res.data.session_id) || 0;
+        // A new backend session (new punch-in) means the old points no longer exist there
+        if (respSessionId > 0 && respSessionId !== sessionIdRef.current) {
+          sessionIdRef.current = respSessionId;
+          anchorsRef.current = [];
+        }
+        // Only a point the backend really created becomes an anchor ("skipped" = time update / filtered)
+        if (res.data.status === 'ok') {
+          if (anchorsRef.current.length >= 200) anchorsRef.current.shift();
+          anchorsRef.current.push({ lat, lon });
+        }
+      }
     } catch {
       // Silent fail so tracking never disrupts UI
     } finally {
@@ -307,18 +364,15 @@ export const LiveShiftTracker: React.FC = () => {
       const currentLon = parseFloat(data.longitude);
       if (isNaN(currentLat) || isNaN(currentLon) || currentLat === 0 || currentLon === 0) return;
 
-      // 1. Filter out low accuracy GPS readings (> 25 meters) to avoid false distance jumps
-      if (data.accuracy && data.accuracy > 25) {
+      // 1. Drop low-accuracy readings (> 18m: indoor Wi-Fi/cell fixes that cause drift)
+      const accuracy = typeof data.accuracy === 'number' ? data.accuracy : undefined;
+      if (accuracy && accuracy > MAX_ACCURACY_METERS) {
         return;
       }
-
-      // 2. Enforce 30-second minimum cooldown so out-of-location API is not spammed
       const nowMs = Date.now();
-      if (lastPingSentTimeRef.current > 0 && nowMs - lastPingSentTimeRef.current < 30_000) {
-        return;
-      }
 
-      // 3. Check distance from Assigned Base (On-Site unit or WFH punch-in point)
+      // 2. Base boundary (ONSITE unit registered radius / WFH 20m). Inside = no record at all.
+      let justExited = false;
       const activeBase = workMode === 'ONSITE' ? unitCoords : workMode === 'WFH' ? punchInCoords : null;
       if (activeBase && activeBase.lat && activeBase.lon) {
         const distFromUnit = getDistanceInMeters(
@@ -328,70 +382,98 @@ export const LiveShiftTracker: React.FC = () => {
           activeBase.lon
         );
 
-        const perimeterRadius = workMode === 'WFH' ? 20 : unitCoords?.radius || 50;
+        const perimeterRadius =
+          workMode === 'WFH' ? WFH_RADIUS_METERS : unitCoords?.radius || DEFAULT_UNIT_RADIUS_METERS;
 
         // CASE 1: Worker base perimeter ke andar hai -> NO RECORD
         if (distFromUnit <= perimeterRadius) {
           isOutsideUnitRef.current = false;
-          // Reset last logged location so jab woh bahar niklega, turant naya base ban sake
-          lastLoggedRef.current = null;
+          outsideStreakRef.current = 0;
+          pendingRef.current = null;
           return;
         }
 
-        // CASE 2: Worker pehli baar perimeter se bahar nikla (> perimeterRadius + 10m hysteresis prevents boundary jitter)
+        // CASE 2: Worker pehli baar perimeter se bahar nikla (+10m band, confirmed by consecutive readings)
         if (!isOutsideUnitRef.current) {
-          if (distFromUnit > (perimeterRadius + 10)) {
-            if (workMode === 'ONSITE') {
-              reportSiteLeaveAlert({
-                empCode,
-                empName: currentUser?.name || empCode,
-                compCode: currentUser?.companyId || '',
-                unitName: currentUser?.branchOrUnit || 'Assigned Site',
-                distanceMeters: distFromUnit,
-                allowedRadiusMeters: perimeterRadius,
-                latitude: currentLat,
-                longitude: currentLon,
-              }).catch(() => {});
-            }
-            isOutsideUnitRef.current = true;
-            const distText = `${Math.round(distFromUnit)}m from site`;
-            useNotificationStore.getState().addNotification({
-              title: 'Duty Boundary Warning',
-              message: `You have moved outside your designated post perimeter (${distText}). Please return to your post immediately.`,
-              type: 'warning',
-              category: 'GEOFENCE',
-              distanceInfo: distText,
-              targetScreen: 'UnifiedDashboard',
-            });
-            showToast({
-              type: 'warning',
-              title: 'Duty Boundary Warning',
-              message: `You are ${distText}. Please return to your duty post immediately.`,
-              duration: 4500,
-            });
-            await sendPingToBackend(currentLat, currentLon, distText);
+          if (distFromUnit <= perimeterRadius + BOUNDARY_HYSTERESIS_METERS) {
+            outsideStreakRef.current = 0;
+            return;
           }
+          outsideStreakRef.current += 1;
+          if (outsideStreakRef.current < CONFIRM_SAMPLES) return;
+          outsideStreakRef.current = 0;
+          if (workMode === 'ONSITE') {
+            reportSiteLeaveAlert({
+              empCode,
+              empName: currentUser?.name || empCode,
+              compCode: currentUser?.companyId || '',
+              unitName: currentUser?.branchOrUnit || 'Assigned Site',
+              distanceMeters: distFromUnit,
+              allowedRadiusMeters: perimeterRadius,
+              latitude: currentLat,
+              longitude: currentLon,
+            }).catch(() => {});
+          }
+          isOutsideUnitRef.current = true;
+          const distText = `${Math.round(distFromUnit)}m from site`;
+          useNotificationStore.getState().addNotification({
+            title: 'Duty Boundary Warning',
+            message: `You have moved outside your designated post perimeter (${distText}). Please return to your post immediately.`,
+            type: 'warning',
+            category: 'GEOFENCE',
+            distanceInfo: distText,
+            targetScreen: 'UnifiedDashboard',
+          });
+          showToast({
+            type: 'warning',
+            title: 'Duty Boundary Warning',
+            message: `You are ${distText}. Please return to your duty post immediately.`,
+            duration: 4500,
+          });
+          justExited = true;
+        }
+      }
+
+      // CASE 3: Outside the base -> one point per 65m area
+      const anchors = anchorsRef.current;
+      const lastAnchor = anchors.length > 0 ? anchors[anchors.length - 1] : null;
+      const nearAnyAnchor = anchors.some(
+        (a) => getDistanceInMeters(currentLat, currentLon, a.lat, a.lon) <= POINT_RADIUS_METERS
+      );
+      if (nearAnyAnchor) {
+        // Within 65m of an existing point: no new point. Near the latest point, refresh its time every 2 min
+        // (backend updates the latest point's recorded_at instead of inserting).
+        pendingRef.current = null;
+        if (
+          lastAnchor &&
+          getDistanceInMeters(currentLat, currentLon, lastAnchor.lat, lastAnchor.lon) <= HEARTBEAT_RADIUS_METERS &&
+          nowMs - lastPingSentTimeRef.current >= HEARTBEAT_INTERVAL_MS
+        ) {
+          await sendPingToBackend(currentLat, currentLon, accuracy);
+        }
+        return;
+      }
+
+      if (lastPingSentTimeRef.current > 0 && nowMs - lastPingSentTimeRef.current < MIN_POINT_GAP_MS) {
+        return;
+      }
+
+      // New area: confirm with 3 readings in the same spot (a single drift jump never makes a point).
+      // The exit reading itself was already confirmed above.
+      if (!justExited) {
+        const pending = pendingRef.current;
+        if (
+          !pending ||
+          getDistanceInMeters(currentLat, currentLon, pending.lat, pending.lon) > CONFIRM_CLUSTER_METERS
+        ) {
+          pendingRef.current = { lat: currentLat, lon: currentLon, count: 1 };
           return;
         }
+        pending.count += 1;
+        if (pending.count < CONFIRM_SAMPLES) return;
       }
-
-      // CASE 3: Worker pehle se bahar hai -> Check if moved >= 20 meters from last logged location
-      if (lastLoggedRef.current) {
-        const distFromLastPing = getDistanceInMeters(
-          currentLat,
-          currentLon,
-          lastLoggedRef.current.lat,
-          lastLoggedRef.current.lon
-        );
-
-        if (distFromLastPing >= 20) {
-          // Moved >= 20 meters further! Log next record
-          await sendPingToBackend(currentLat, currentLon, `Moved +${Math.round(distFromLastPing)}m`);
-        }
-      } else {
-        // Fallback if no unit coordinates were configured: log every 20 meters movement
-        await sendPingToBackend(currentLat, currentLon, 'On-field tracking');
-      }
+      pendingRef.current = null;
+      await sendPingToBackend(currentLat, currentLon, accuracy);
     } catch {
       // Ignore
     }

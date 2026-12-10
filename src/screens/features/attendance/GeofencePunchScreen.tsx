@@ -626,7 +626,7 @@ export const GeofencePunchScreen: React.FC = () => {
             console.log(`[PUNCH STATUS] 🔗 Source: GET /api/attendance/android-logs/?emp_code=${empCode}`);
             console.log(`[PUNCH STATUS] ✅ Today Punch: IN=${inFormatted || '--:--'} | OUT=${outFormatted || '--:--'} | Duty: ${rawOut ? 'COMPLETED' : 'ACTIVE'}`);
 
-            const rawAddr = String(todayPunch.address || todayPunch.ADDRESS || '').trim().toUpperCase();
+            const rawAddr = String(punchToUse.address || punchToUse.ADDRESS || '').trim().toUpperCase();
             const persistedMode = await getPersistedWorkModeForToday(empCode);
             const resolvedMode: WorkMode = rawAddr.startsWith('[WFH]')
               ? 'WFH'

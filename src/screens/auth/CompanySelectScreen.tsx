@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   Image,
   StatusBar,
-  Platform,
   ImageSourcePropType,
 } from 'react-native';
 import { styles } from './CompanySelectScreen.styles';
@@ -61,10 +60,8 @@ export const CompanySelectScreen: React.FC<CompanySelectScreenProps> = ({
 
   return (
     <View style={styles.container}>
-      <StatusBar
-        barStyle="dark-content"
-        {...(Platform.OS === 'android' ? ({ backgroundColor: '#FAF8F2' } as any) : {})}
-      />
+      {/* No backgroundColor: it calls the deprecated Window.setStatusBarColor (Android 15 edge-to-edge) */}
+      <StatusBar barStyle="dark-content" />
 
       <View style={[styles.innerWrapper, isTablet && { maxWidth: maxContentWidth }]}>
         <View style={styles.header}>

@@ -1,0 +1,13 @@
+<resources>
+
+    <!-- API 27+: transparent status/nav bars with light icons.
+         statusBarColor and navigationBarColor are still valid here (deprecated only on SDK 35+). -->
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+</resources>

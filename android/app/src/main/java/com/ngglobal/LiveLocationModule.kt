@@ -32,6 +32,7 @@ class LiveLocationModule(private val reactContext: ReactApplicationContext) :
         unitName: String,
         unitLat: Double,
         unitLon: Double,
+        unitRadius: Double,
         promise: Promise?
     ) {
         try {
@@ -45,6 +46,7 @@ class LiveLocationModule(private val reactContext: ReactApplicationContext) :
                 putExtra(ShiftTrackingService.KEY_UNIT_NAME, unitName)
                 putExtra(ShiftTrackingService.KEY_UNIT_LAT, unitLat)
                 putExtra(ShiftTrackingService.KEY_UNIT_LON, unitLon)
+                putExtra(ShiftTrackingService.KEY_UNIT_RADIUS, unitRadius)
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
