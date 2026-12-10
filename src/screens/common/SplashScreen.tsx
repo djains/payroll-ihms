@@ -112,9 +112,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       {/* Subtle diagonal geometric stripes */}
       <View style={styles.stripe1} pointerEvents="none" />
       <View style={styles.stripe2} pointerEvents="none" />
-      <View style={styles.stripe3} pointerEvents="none" />
-      <View style={styles.stripe4} pointerEvents="none" />
-      <View style={styles.stripe5} pointerEvents="none" />
 
       <View style={styles.topSpacer} />
 
@@ -127,34 +124,26 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           },
         ]}
       >
-        {/* Neumorphic Circular Logo Badge */}
+        {/* Single Circular Logo Badge */}
         <Animated.View
           style={[
-            styles.logoRingOuter,
+            styles.logoCircleInner,
             {
-              width: outerSize,
-              height: outerSize,
-              borderRadius: outerSize / 2,
+              width: innerSize,
+              height: innerSize,
+              borderRadius: innerSize / 2,
+              marginBottom: 28,
+              borderWidth: 1.5,
+              borderColor: 'rgba(198, 40, 40, 0.14)',
               transform: [{ scale: pulseRing }],
             },
           ]}
         >
-          <View
-            style={[
-              styles.logoCircleInner,
-              {
-                width: innerSize,
-                height: innerSize,
-                borderRadius: innerSize / 2,
-              },
-            ]}
-          >
-            <Image
-              source={ngGlobalLogo}
-              style={{ width: logoSize, height: logoSize }}
-              resizeMode="contain"
-            />
-          </View>
+          <Image
+            source={ngGlobalLogo}
+            style={{ width: logoSize, height: logoSize }}
+            resizeMode="contain"
+          />
         </Animated.View>
 
         <Text style={styles.appTitle}>NG Global CRM</Text>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -6,13 +6,16 @@ import {
   ScrollView,
   RefreshControl,
   StyleSheet,
+  Animated,
+  Easing,
 } from 'react-native';
-import { AppScreenContainer, AppHeader, AppIcon } from '../../components/common';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import { AppScreenContainer, AppIcon } from '../../components/common';
 import { useNotificationStore, NotificationItem } from '../../store/notificationStore';
 import { useAuthStore } from '../../store/authStore';
 import { useNavigation } from '../../navigation';
 import { styles } from './NotificationsScreen.styles';
-import { colors } from '../../theme/colors';
+import { ms } from '../../theme/responsive';
 import { useTranslation } from '../../i18n';
 
 function formatRelativeTime(isoStr: string, isHindi: boolean): string {
@@ -37,6 +40,62 @@ export const NotificationsScreen: React.FC = () => {
   const { goBack, navigate } = useNavigation();
 
   const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<'inbox' | 'tasks' | 'notifications'>('inbox');
+  const floatAnim = useRef(new Animated.Value(0)).current;
+  const pulseAnim = useRef(new Animated.Value(0)).current;
+  const tabFadeAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    const floatLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(floatAnim, {
+          toValue: 1,
+          duration: 1400,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(floatAnim, {
+          toValue: 0,
+          duration: 1400,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    const pulseLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 1800,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseAnim, {
+          toValue: 0,
+          duration: 1800,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    floatLoop.start();
+    pulseLoop.start();
+    return () => {
+      floatLoop.stop();
+      pulseLoop.stop();
+    };
+  }, [floatAnim, pulseAnim]);
+
+  const handleTabSwitch = (nextTab: 'inbox' | 'tasks' | 'notifications') => {
+    if (nextTab === activeTab) return;
+    tabFadeAnim.setValue(0.35);
+    setActiveTab(nextTab);
+    Animated.timing(tabFadeAnim, {
+      toValue: 1,
+      duration: 200,
+      useNativeDriver: true,
+    }).start();
+  };
 
   const userEmpCode = String(currentUser?.empCode || currentUser?.username || '').trim().toLowerCase();
   const isCompanyAdmin =
@@ -51,6 +110,23 @@ export const NotificationsScreen: React.FC = () => {
     return n.empCode.toLowerCase() === userEmpCode;
   });
   const myUnreadCount = visibleNotifications.filter((n) => !n.read).length;
+
+  const taskNotifications = visibleNotifications.filter((n) =>
+    n.category === 'GEOFENCE' ||
+    n.category === 'PUNCH_IN' ||
+    n.category === 'PUNCH_OUT' ||
+    Boolean(n.targetScreen)
+  );
+  const generalNotifications = visibleNotifications.filter(
+    (n) => n.category !== 'GEOFENCE' && n.category !== 'PUNCH_IN' && n.category !== 'PUNCH_OUT'
+  );
+
+  const displayedList =
+    activeTab === 'inbox'
+      ? visibleNotifications
+      : activeTab === 'tasks'
+      ? taskNotifications
+      : generalNotifications;
 
   useEffect(() => {
     syncNotifications(currentUser);
@@ -77,46 +153,255 @@ export const NotificationsScreen: React.FC = () => {
   return (
     <AppScreenContainer
       scrollable
-      header={
-        <AppHeader
-          title={isHindi ? 'सूचनाएं' : 'Notifications'}
-          subtitle={isHindi ? 'अलर्ट और शिफ्ट रिमाइंडर' : 'Alerts & Shift Reminders'}
-          onBack={goBack}
-          rightComponent={
-            myUnreadCount > 0 ? (
-              <TouchableOpacity
-                onPress={markAllAsRead}
-                style={styles.markReadBtn}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.markReadBtnText}>
-                  {isHindi ? 'सभी पढ़े हुए चिह्नित करें' : 'Mark all read'}
-                </Text>
-              </TouchableOpacity>
-            ) : undefined
-          }
-        />
-      }
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#0F766E']} />}
-      contentContainerStyle={styles.container}
+      backgroundColor="#F8FAFC"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#C62828']} tintColor="#C62828" />}
+      contentContainerStyle={[styles.container, { backgroundColor: '#F8FAFC', paddingTop: ms(8) }]}
     >
-      {/* Notifications List */}
-      {visibleNotifications.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <View style={styles.emptyIconWrap}>
-            <AppIcon name="bell" size={36} color="#94A3B8" />
+      {/* Minimal Top Bar (No Header Card): Back + 3 Tabs (Inbox | Tasks | Notifications) + Mark Read */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: ms(8),
+          marginBottom: ms(16),
+        }}
+      >
+        <TouchableOpacity
+          onPress={goBack}
+          activeOpacity={0.75}
+          accessibilityLabel="Back"
+          style={{
+            width: ms(36),
+            height: ms(36),
+            borderRadius: ms(18),
+            backgroundColor: '#FFFFFF',
+            borderWidth: 1,
+            borderColor: 'rgba(198, 40, 40, 0.18)',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Ionicons name="chevron-back" size={ms(20)} color="#C62828" />
+        </TouchableOpacity>
+
+        <View
+          style={{
+            flex: 1,
+            flexDirection: 'row',
+            backgroundColor: '#FFF5F5',
+            borderWidth: 1,
+            borderColor: 'rgba(198, 40, 40, 0.16)',
+            borderRadius: ms(16),
+            padding: ms(3),
+            gap: ms(3),
+          }}
+        >
+          {(
+            [
+              { key: 'inbox', label: isHindi ? 'इनबॉक्स' : 'Inbox', count: visibleNotifications.length },
+              { key: 'tasks', label: isHindi ? 'कार्य' : 'Tasks', count: taskNotifications.length },
+              { key: 'notifications', label: isHindi ? 'सूचनाएं' : 'Alerts', count: generalNotifications.length },
+            ] as const
+          ).map((tab) => {
+            const isActive = activeTab === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                activeOpacity={0.8}
+                onPress={() => handleTabSwitch(tab.key)}
+                style={{
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: ms(4),
+                  paddingVertical: ms(7),
+                  paddingHorizontal: ms(4),
+                  borderRadius: ms(13),
+                  backgroundColor: isActive ? '#C62828' : 'transparent',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: ms(11),
+                    fontWeight: isActive ? '800' : '600',
+                    color: isActive ? '#FFFFFF' : '#4B5563',
+                  }}
+                  numberOfLines={1}
+                >
+                  {tab.label}
+                </Text>
+                {tab.count > 0 && (
+                  <View
+                    style={{
+                      minWidth: ms(16),
+                      height: ms(16),
+                      borderRadius: ms(8),
+                      paddingHorizontal: ms(4),
+                      backgroundColor: isActive ? 'rgba(255,255,255,0.24)' : '#FCE8E8',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: ms(9),
+                        fontWeight: '800',
+                        color: isActive ? '#FFFFFF' : '#C62828',
+                      }}
+                    >
+                      {tab.count}
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {myUnreadCount > 0 && (
+          <TouchableOpacity
+            onPress={markAllAsRead}
+            activeOpacity={0.75}
+            accessibilityLabel="Mark all read"
+            style={{
+              width: ms(36),
+              height: ms(36),
+              borderRadius: ms(18),
+              backgroundColor: '#FCE8E8',
+              borderWidth: 1,
+              borderColor: 'rgba(198, 40, 40, 0.2)',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name="checkmark-done-outline" size={ms(18)} color="#C62828" />
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Notifications List / Animated Empty Illustration */}
+      <Animated.View style={{ opacity: tabFadeAnim }}>
+      {displayedList.length === 0 ? (
+        <View style={[styles.emptyContainer, { paddingTop: ms(48) }]}>
+          {/* Animated Multi-Layer Illustration */}
+          <View style={{ width: ms(140), height: ms(140), alignItems: 'center', justifyContent: 'center', marginBottom: ms(14) }}>
+            <Animated.View
+              style={{
+                position: 'absolute',
+                width: ms(126),
+                height: ms(126),
+                borderRadius: ms(63),
+                backgroundColor: '#FCE8E8',
+                opacity: 0.75,
+                transform: [
+                  {
+                    scale: pulseAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0.95, 1.06],
+                    }),
+                  },
+                ],
+              }}
+            />
+            <Animated.View
+              style={{
+                position: 'absolute',
+                top: ms(14),
+                right: ms(18),
+                width: ms(14),
+                height: ms(14),
+                borderRadius: ms(7),
+                backgroundColor: '#C62828',
+                opacity: 0.22,
+                transform: [
+                  {
+                    translateY: floatAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [2, -4],
+                    }),
+                  },
+                ],
+              }}
+            />
+            <Animated.View
+              style={{
+                position: 'absolute',
+                bottom: ms(18),
+                left: ms(16),
+                width: ms(10),
+                height: ms(10),
+                borderRadius: ms(5),
+                backgroundColor: '#F59E0B',
+                opacity: 0.5,
+                transform: [
+                  {
+                    translateY: floatAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [-3, 3],
+                    }),
+                  },
+                ],
+              }}
+            />
+            <Animated.View
+              style={{
+                width: ms(82),
+                height: ms(82),
+                borderRadius: ms(28),
+                backgroundColor: '#FFFFFF',
+                borderWidth: 1.5,
+                borderColor: 'rgba(198, 40, 40, 0.16)',
+                alignItems: 'center',
+                justifyContent: 'center',
+                elevation: 4,
+                shadowColor: '#C62828',
+                shadowOffset: { width: 0, height: 6 },
+                shadowOpacity: 0.1,
+                shadowRadius: 12,
+                transform: [
+                  {
+                    translateY: floatAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0, -7],
+                    }),
+                  },
+                ],
+              }}
+            >
+              <Ionicons
+                name={
+                  activeTab === 'inbox'
+                    ? 'mail-open-outline'
+                    : activeTab === 'tasks'
+                    ? 'checkbox-outline'
+                    : 'notifications-outline'
+                }
+                size={ms(38)}
+                color="#C62828"
+              />
+            </Animated.View>
           </View>
-          <Text style={styles.emptyTitle}>
-            {isHindi ? 'कोई सूचना नहीं' : 'No Notifications'}
+
+          <Text style={[styles.emptyTitle, { color: '#111827', fontWeight: '800' }]}>
+            {activeTab === 'inbox'
+              ? isHindi ? 'इनबॉक्स खाली है' : 'Your Inbox is Clear'
+              : activeTab === 'tasks'
+              ? isHindi ? 'कोई लंबित कार्य नहीं' : 'No Pending Tasks'
+              : isHindi ? 'कोई नई सूचना नहीं' : 'No New Alerts'}
           </Text>
-          <Text style={styles.emptySubtitle}>
-            {isHindi
+          <Text style={[styles.emptySubtitle, { color: '#6B7280' }]}>
+            {activeTab === 'tasks'
+              ? isHindi
+                ? 'आपके शिफ्ट पंच, जियोफेंस और ड्यूटी कार्य यहाँ दिखेंगे।'
+                : 'Your shift punches, geofence alerts, and duty tasks will appear here.'
+              : isHindi
               ? 'नए शिफ्ट रिमाइंडर, वेतन पर्ची और ड्यूटी अलर्ट यहाँ दिखाई देंगे।'
               : 'New shift reminders, salary slips, and duty alerts will appear here.'}
           </Text>
         </View>
       ) : (
-        visibleNotifications.map((item) => {
+        displayedList.map((item) => {
           const isUnread = !item.read;
 
           let iconName = 'bell';
@@ -177,17 +462,18 @@ export const NotificationsScreen: React.FC = () => {
 
                 {item.targetScreen && (
                   <View style={styles.actionTextBtn}>
-                    <Text style={styles.actionText}>{actionLabel}</Text>
-                    <AppIcon name="arrowRight" size={12} color="#0F766E" />
+                    <Text style={[styles.actionText, { color: '#C62828' }]}>{actionLabel}</Text>
+                    <AppIcon name="arrowRight" size={12} color="#C62828" />
                   </View>
                 )}
               </View>
 
-              {isUnread && <View style={styles.unreadDot} />}
+              {isUnread && <View style={[styles.unreadDot, { backgroundColor: '#C62828' }]} />}
             </TouchableOpacity>
           );
         })
       )}
+      </Animated.View>
 
       {/* Footer Clear All */}
       {visibleNotifications.length > 0 && (

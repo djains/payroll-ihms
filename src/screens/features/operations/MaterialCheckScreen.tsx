@@ -231,7 +231,7 @@ export const MaterialCheckScreen: React.FC = () => {
         <View style={styles.emptyContainer}>
           <ActivityIndicator size="small" color={brandColor} />
           <Text style={styles.emptySubtitle}>
-            {isHindi ? 'MySQL से केमिकल स्टॉक लोड हो रहा है...' : 'Loading chemical stocks from MySQL...'}
+            {isHindi ? 'केमिकल स्टॉक लोड हो रहा है...' : 'Loading chemical stocks...'}
           </Text>
         </View>
       ) : filteredInventory.length === 0 ? (
@@ -241,7 +241,7 @@ export const MaterialCheckScreen: React.FC = () => {
           <Text style={styles.emptySubtitle}>
             {searchQuery
               ? (isHindi ? 'आपकी खोज से कोई मिलान नहीं मिला।' : 'No match for your search query.')
-              : (isHindi ? 'MySQL डेटाबेस में कोई केमिकल आइटम पंजीकृत नहीं है।' : 'No chemical items registered in MySQL database.')}
+              : (isHindi ? 'डेटाबेस में कोई केमिकल आइटम पंजीकृत नहीं है।' : 'No chemical items registered database.')}
           </Text>
         </View>
       ) : (
@@ -350,7 +350,7 @@ export const MaterialCheckScreen: React.FC = () => {
           <AppButton
             title={
               submitting
-                ? (isHindi ? 'SQL में सत्यापित हो रहा है...' : 'Verifying in SQL...')
+                ? (isHindi ? 'सत्यापित हो रहा है...' : 'Verifying...')
                 : (isHindi ? 'सामग्री ऑडिट सबमिट करें' : 'Submit Material Audit')
             }
             variant="primary"

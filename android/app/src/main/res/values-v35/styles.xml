@@ -1,0 +1,13 @@
+<resources>
+
+    <!-- Android 15 (SDK 35)+: edge-to-edge is enforced by the platform.
+         Do NOT set statusBarColor or navigationBarColor — they are deprecated and ignored.
+         Do NOT set LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT/SHORT_EDGES — deprecated.
+         enableEdgeToEdge() in MainActivity handles window insets programmatically. -->
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+</resources>

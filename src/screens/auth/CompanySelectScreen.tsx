@@ -8,6 +8,7 @@ import {
   Platform,
   ImageSourcePropType,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { styles } from './CompanySelectScreen.styles';
 import { useResponsive } from '../../theme/responsive';
 import { useTranslation } from '../../i18n';
@@ -58,26 +59,44 @@ interface CompanySelectScreenProps {
 export const CompanySelectScreen: React.FC<CompanySelectScreenProps> = ({
   onSelectCompany,
 }) => {
+  const insets = useSafeAreaInsets();
   const { isTablet, maxContentWidth } = useResponsive();
   const { isHindi } = useTranslation();
 
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        styles.container,
+        {
+          paddingTop: Math.max(insets.top, 16),
+          paddingBottom: Math.max(insets.bottom, 16) + 8,
+        },
+      ]}
+    >
       <StatusBar
         barStyle="dark-content"
-        {...(Platform.OS === 'android' ? ({ backgroundColor: '#FAF8F2' } as any) : {})}
+        {...(Platform.OS === 'android' ? ({ backgroundColor: '#F4F6F9' } as any) : {})}
       />
+
+      {/* Subtle diagonal geometric stripes */}
+      <View style={styles.stripe1} pointerEvents="none" />
+      <View style={styles.stripe2} pointerEvents="none" />
 
       <View style={[styles.innerWrapper, isTablet && { maxWidth: maxContentWidth }]}>
         <View style={styles.header}>
-          <Text style={styles.title}>{isHindi ? 'अपनी कंपनी चुनें' : 'Select Your Company'}</Text>
+          <Text style={styles.title}>
+            {isHindi ? 'अपना संगठन चुनें' : 'Select Your Organization'}
+          </Text>
+          <Text style={styles.subtitle}>
+            {isHindi ? 'आगे बढ़ने के लिए अपनी कंपनी चुनें' : 'Choose your workspace to continue'}
+          </Text>
         </View>
 
         <View style={styles.grid}>
           {COMPANY_OPTIONS.map((item) => (
             <TouchableOpacity
               key={item.id}
-              style={styles.card}
+              style={styles.circleItem}
               activeOpacity={0.82}
               onPress={() => onSelectCompany(item)}
               accessibilityRole="button"
@@ -86,7 +105,10 @@ export const CompanySelectScreen: React.FC<CompanySelectScreenProps> = ({
               {item.logo ? (
                 <Image
                   source={item.logo}
-                  style={styles.logoImage}
+                  style={[
+                    styles.logoImage,
+                    item.id === 'coreal' && { transform: [{ scale: 1.85 }, { translateY: 4 }] },
+                  ]}
                   resizeMode="contain"
                 />
               ) : null}
@@ -94,7 +116,9 @@ export const CompanySelectScreen: React.FC<CompanySelectScreenProps> = ({
           ))}
         </View>
 
-        <View style={styles.footer} />
+        <View style={styles.footer}>
+          <Text style={styles.footerText}>Powered by NG Global</Text>
+        </View>
       </View>
     </View>
   );

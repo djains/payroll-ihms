@@ -51,6 +51,8 @@ class ShiftTrackingService : Service() {
         const val KEY_UNIT_NAME = "unit_name"
         const val KEY_UNIT_LAT = "unit_lat"
         const val KEY_UNIT_LON = "unit_lon"
+        const val KEY_ANCHORS = "logged_anchors"
+        private const val POINT_RADIUS_METERS = 50.0
 
         const val ACTION_START = "com.ngglobal.ACTION_START_TRACKING"
         const val ACTION_STOP = "com.ngglobal.ACTION_STOP_TRACKING"
@@ -83,6 +85,7 @@ class ShiftTrackingService : Service() {
     private var kalmanTsMs: Long = 0L
     private var pendingJumpLat: Double = 0.0
     private var pendingJumpLon: Double = 0.0
+    private var pendingJumpCount: Int = 0
     private val loggedAnchors = ArrayList<Pair<Double, Double>>()
 
     private val locationCallback = object : LocationCallback() {
@@ -126,6 +129,7 @@ class ShiftTrackingService : Service() {
                 .putString(KEY_UNIT_NAME, unitName)
                 .putString(KEY_UNIT_LAT, unitLat.toString())
                 .putString(KEY_UNIT_LON, unitLon.toString())
+                .remove(KEY_ANCHORS)
                 .apply()
         } else {
             // Restarted by OS after app kill / memory reclaim (START_STICKY)
@@ -140,6 +144,20 @@ class ShiftTrackingService : Service() {
             unitName = prefs.getString(KEY_UNIT_NAME, "Field Location") ?: "Field Location"
             unitLat = prefs.getString(KEY_UNIT_LAT, "0.0")?.toDoubleOrNull() ?: 0.0
             unitLon = prefs.getString(KEY_UNIT_LON, "0.0")?.toDoubleOrNull() ?: 0.0
+            loggedAnchors.clear()
+            val savedAnchors = prefs.getString(KEY_ANCHORS, "") ?: ""
+            if (savedAnchors.isNotBlank()) {
+                savedAnchors.split(";").forEach { entry ->
+                    val parts = entry.split(",")
+                    if (parts.size == 2) {
+                        val aLat = parts[0].toDoubleOrNull()
+                        val aLon = parts[1].toDoubleOrNull()
+                        if (aLat != null && aLon != null) {
+                            loggedAnchors.add(Pair(aLat, aLon))
+                        }
+                    }
+                }
+            }
         }
 
         if (empCode.isBlank() || baseUrl.isBlank()) {
@@ -277,8 +295,8 @@ class ShiftTrackingService : Service() {
             return
         }
 
-        // 2. Reject low-accuracy GPS readings (> 20 meters) and stale fixes (> 10s)
-        if (location.hasAccuracy() && location.accuracy > 20f) {
+        // 2. Reject low-accuracy GPS/cell readings (> 18 meters) and stale fixes (> 10s)
+        if (location.hasAccuracy() && location.accuracy > 18f) {
             return
         }
         if (location.time > 0L && (nowMs - location.time) > 10_000L) {
@@ -302,7 +320,8 @@ class ShiftTrackingService : Service() {
             currentLon = rawLon
         } else {
             val dtSec = ((nowMs - kalmanTsMs).coerceAtLeast(100L)) / 1000.0
-            val predVar = kalmanVariance + dtSec * 9.0
+            val processNoise = if (location.hasSpeed() && location.speed >= 0.8f) 6.0 else 1.5
+            val predVar = kalmanVariance + dtSec * processNoise
             val measVar = accMeters * accMeters
             val gain = predVar / (predVar + measVar)
             kalmanLat += gain * (rawLat - kalmanLat)
@@ -335,7 +354,12 @@ class ShiftTrackingService : Service() {
                 if (distFromUnit > 30.0) {
                     isOutsideUnit = true
                     val distText = "${distFromUnit.roundToInt()}m from site"
-                    sendPingToBackend(currentLat, currentLon, distText, accuracyVal, speedVal)
+                    val nearExistingAnchor = loggedAnchors.any {
+                        getDistanceMeters(currentLat, currentLon, it.first, it.second) <= POINT_RADIUS_METERS
+                    }
+                    if (!nearExistingAnchor) {
+                        sendPingToBackend(currentLat, currentLon, distText, accuracyVal, speedVal)
+                    }
                     if (!unitName.startsWith("[WFH]") && !unitName.startsWith("[OFFSITE]")) {
                         sendSiteLeaveAlert(currentLat, currentLon, distFromUnit.roundToInt(), 50)
                     }
@@ -351,14 +375,16 @@ class ShiftTrackingService : Service() {
             if (dtSec > 0L && (distFromLast / dtSec) > 25.0) {
                 return
             }
-            val minStepMeters = maxOf(30.0, accuracyVal.toDouble() * 1.5)
-            // Anti-drift A/B/C anchor check: skip if within minStepMeters of any recently logged point
-            if (loggedAnchors.any { getDistanceMeters(currentLat, currentLon, it.first, it.second) < minStepMeters }) {
+            val minStepMeters = maxOf(POINT_RADIUS_METERS, accuracyVal.toDouble() * 2.2)
+            val anchorRadius = maxOf(POINT_RADIUS_METERS, minStepMeters)
+            // Anti-drift A/B/C anchor check: skip if within anchorRadius of any recently logged point
+            if (loggedAnchors.any { getDistanceMeters(currentLat, currentLon, it.first, it.second) < anchorRadius }) {
                 pendingJumpLat = 0.0
                 pendingJumpLon = 0.0
+                pendingJumpCount = 0
                 return
             }
-            // Same-route corridor check: skip if returning along an already-travelled A->C segment (< 25m)
+            // Same-route corridor check: skip if returning/bouncing along an already-travelled segment (< 40m)
             if (loggedAnchors.size >= 2) {
                 var onExistingCorridor = false
                 for (i in 0 until loggedAnchors.size - 1) {
@@ -367,7 +393,7 @@ class ShiftTrackingService : Service() {
                         loggedAnchors[i].first, loggedAnchors[i].second,
                         loggedAnchors[i + 1].first, loggedAnchors[i + 1].second
                     )
-                    if (segDist < 25.0) {
+                    if (segDist < 40.0) {
                         onExistingCorridor = true
                         break
                     }
@@ -375,24 +401,35 @@ class ShiftTrackingService : Service() {
                 if (onExistingCorridor) {
                     pendingJumpLat = 0.0
                     pendingJumpLon = 0.0
+                    pendingJumpCount = 0
                     return
                 }
             }
             if (distFromLast >= minStepMeters) {
-                // 2-Sample Confirmation for ALL movements >= minStepMeters (eliminates single-spike drift)
+                // Multi-sample confirmation: 3 consistent samples when stationary/low-speed (Jio cell/Wi-Fi drift),
+                // 2 consistent samples when actively moving (speed >= 0.8 m/s)
+                val isStationary = !location.hasSpeed() || location.speed < 0.8f
+                val requiredSamples = if (isStationary) 3 else 2
                 if (pendingJumpLat == 0.0) {
                     pendingJumpLat = currentLat
                     pendingJumpLon = currentLon
+                    pendingJumpCount = 1
                     return
                 }
                 val distPending = getDistanceMeters(currentLat, currentLon, pendingJumpLat, pendingJumpLon)
                 if (distPending > 25.0) {
                     pendingJumpLat = currentLat
                     pendingJumpLon = currentLon
+                    pendingJumpCount = 1
+                    return
+                }
+                pendingJumpCount += 1
+                if (pendingJumpCount < requiredSamples) {
                     return
                 }
                 pendingJumpLat = 0.0
                 pendingJumpLon = 0.0
+                pendingJumpCount = 0
                 sendPingToBackend(currentLat, currentLon, "Moved +${distFromLast.roundToInt()}m", accuracyVal, speedVal)
             }
         } else {
@@ -454,6 +491,11 @@ class ShiftTrackingService : Service() {
                     lastPingSentTimeMs = System.currentTimeMillis()
                     if (loggedAnchors.size >= 200) loggedAnchors.removeAt(0)
                     loggedAnchors.add(Pair(lat, lon))
+                    val serialized = loggedAnchors.joinToString(";") { "${it.first},${it.second}" }
+                    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(KEY_ANCHORS, serialized)
+                        .apply()
                     Log.d(TAG, "Background GPS ping sent ($code): $lat, $lon")
                 } else {
                     Log.w(TAG, "Background GPS ping HTTP $code")

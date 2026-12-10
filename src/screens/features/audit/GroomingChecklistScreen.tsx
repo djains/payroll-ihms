@@ -397,7 +397,7 @@ export const GroomingChecklistScreen: React.FC = () => {
               {isHindi ? 'गार्ड टर्नाउट फोटो लें' : 'Take Guard Turnout Photo'}
             </Text>
             <Text style={styles.photoBoxSub}>
-              {isHindi ? 'कैमरा साक्ष्य लेने के लिए टैप करें' : 'Tap to capture camera evidence for SQL storage'}
+              {isHindi ? 'कैमरा साक्ष्य लेने के लिए टैप करें' : 'Tap to capture camera evidence for storage'}
             </Text>
           </TouchableOpacity>
         )}

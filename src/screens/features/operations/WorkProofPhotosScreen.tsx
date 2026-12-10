@@ -563,7 +563,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
             <AppButton
               title={
                 submitting
-                  ? (isHindi ? 'SQL में अपलोड हो रहा है...' : 'Uploading to SQL...')
+                  ? (isHindi ? 'अपलोड हो रहा है...' : 'Uploading...')
                   : (isHindi
                       ? `${displayCategoryName || 'ज़ोन'} के लिए प्रमाण सबमिट करें`
                       : `Submit Proof for ${activeCategoryName || 'Zone'}`)

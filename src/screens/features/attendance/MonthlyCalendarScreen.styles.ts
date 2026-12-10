@@ -89,7 +89,7 @@ export const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   pillTextActive: {
-    color: '#2563EB',
+    color: '#C62828',
     fontWeight: '800',
   },
 

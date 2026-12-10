@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, BackHandler, AppState } from 'react-native';
+import * as Keychain from 'react-native-keychain';
 import { styles } from './RootNavigator.styles';
 import { useAuthStore } from '../store/authStore';
 import { usePermissionStore } from '../store/permissionStore';
@@ -162,9 +163,11 @@ const TAB_SCREEN_NAMES = [
   'CompaniesTab',
 ];
 
+const GET_STARTED_SEEN_KEY = 'ihms_get_started_seen';
+
 const NavigationRouter: React.FC = () => {
   const [showSplash, setShowSplash] = useState(true);
-  const [showGetStarted, setShowGetStarted] = useState(true);
+  const [showGetStarted, setShowGetStarted] = useState(false);
   const [selectedCompany, setSelectedCompany] = useState<CompanyOption | null>(null);
   const { isAuthenticated, currentUser, restoreSession, isRestoring } = useAuthStore();
   const {
@@ -177,6 +180,13 @@ const NavigationRouter: React.FC = () => {
 
   useEffect(() => {
     restoreSession();
+    Keychain.getGenericPassword({ service: GET_STARTED_SEEN_KEY })
+      .then((creds) => {
+        if (!creds) {
+          setShowGetStarted(true);
+        }
+      })
+      .catch(() => setShowGetStarted(true));
   }, [restoreSession]);
 
   useEffect(() => {
@@ -272,10 +282,19 @@ const NavigationRouter: React.FC = () => {
     );
   }
 
-  // If not authenticated, show GetStarted -> CompanySelect -> Login or ForgotPassword
+  // If not authenticated, show GetStarted (first launch only) -> CompanySelect -> Login or ForgotPassword
   if (!isAuthenticated) {
     if (showGetStarted) {
-      return <GetStartedScreen onGetStarted={() => setShowGetStarted(false)} />;
+      return (
+        <GetStartedScreen
+          onGetStarted={() => {
+            setShowGetStarted(false);
+            Keychain.setGenericPassword('seen', 'true', {
+              service: GET_STARTED_SEEN_KEY,
+            }).catch(() => {});
+          }}
+        />
+      );
     }
     if (currentRoute.name === 'ForgotPassword') {
       return <ForgotPasswordScreen />;

@@ -1967,7 +1967,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
               <View style={{ paddingVertical: 36, alignItems: 'center' }}>
                 <ActivityIndicator size="large" color="#0F766E" />
                 <Text style={{ fontSize: 12, color: '#64748B', fontWeight: '600', marginTop: 8 }}>
-                  {isHindi ? 'MySQL पेरोल गणना प्राप्त की जा रही है...' : 'Fetching MySQL payroll calculations...'}
+                  {isHindi ? 'पेरोल गणना प्राप्त की जा रही है...' : 'Fetching Payroll calculations...'}
                 </Text>
               </View>
             ) : filteredWorkers.length > 0 ? (

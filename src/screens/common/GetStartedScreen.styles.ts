@@ -4,20 +4,39 @@ import { ms } from '../../theme/responsive';
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F6F9',
     justifyContent: 'space-between',
     alignItems: 'center',
+    overflow: 'hidden',
+  },
+  stripe1: {
+    position: 'absolute',
+    top: -ms(120),
+    left: -ms(280),
+    width: ms(1000),
+    height: ms(220),
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    transform: [{ rotate: '-35deg' }],
+  },
+  stripe2: {
+    position: 'absolute',
+    bottom: -ms(100),
+    right: -ms(280),
+    width: ms(1000),
+    height: ms(220),
+    backgroundColor: 'rgba(226, 231, 239, 0.55)',
+    transform: [{ rotate: '-35deg' }],
   },
   // Top Branding
   brandSection: {
     alignItems: 'center',
-    marginTop: ms(4),
+    marginTop: ms(28),
     paddingHorizontal: ms(24),
   },
   logoBadge: {
-    width: ms(70),
-    height: ms(70),
-    borderRadius: ms(35),
+    width: ms(112),
+    height: ms(112),
+    borderRadius: ms(56),
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
@@ -30,8 +49,8 @@ export const styles = StyleSheet.create({
     elevation: 4,
   },
   logoImg: {
-    width: ms(48),
-    height: ms(48),
+    width: ms(82),
+    height: ms(82),
   },
   appTitle: {
     fontSize: ms(22),
@@ -54,12 +73,14 @@ export const styles = StyleSheet.create({
   carouselWrap: {
     flex: 1,
     width: '100%',
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
+    marginTop: ms(16),
+    marginBottom: ms(12),
   },
   slidePage: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: ms(16),
+    paddingHorizontal: 0,
   },
   // 2x2 Shortcuts-style Icon Grid for Slide 2 & 3
   iconGrid: {
@@ -105,7 +126,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: ms(6),
-    marginBottom: ms(10),
+    marginBottom: ms(4),
   },
   dotActive: {
     width: ms(24),
@@ -124,8 +145,8 @@ export const styles = StyleSheet.create({
     paddingHorizontal: ms(24),
     alignItems: 'center',
     justifyContent: 'center',
-    height: ms(76),
-    marginBottom: ms(10),
+    height: ms(56),
+    marginBottom: ms(4),
   },
   heading: {
     fontSize: ms(20),
@@ -149,6 +170,8 @@ export const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     paddingHorizontal: ms(24),
+    marginTop: ms(12),
+    paddingBottom: ms(14),
   },
   swipeTrack: {
     height: ms(56),

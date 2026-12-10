@@ -393,7 +393,7 @@ export const PettyCashScreen: React.FC = () => {
             <View style={styles.loadingBox}>
               <ActivityIndicator size="large" color={brandColor} />
               <Text style={styles.loadingText}>
-                {isHindi ? 'डेटाबेस से दावे प्राप्त किए जा रहे हैं...' : 'Fetching claims from MySQL database...'}
+                {isHindi ? 'डेटाबेस से दावे प्राप्त किए जा रहे हैं...' : 'Fetching claims database...'}
               </Text>
             </View>
           ) : claimsList.length === 0 ? (

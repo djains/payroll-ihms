@@ -1,10 +1,18 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Platform, Linking } from 'react-native';
+import {
+  View,
+  Text,
+  Image,
+  TouchableOpacity,
+  ActivityIndicator,
+  Platform,
+  Linking,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { styles } from './LoginScreen.styles';
 import {
   AppScreenContainer,
   AppTextInput,
-  AppButton,
   AppIcon,
   LanguageToggle,
 } from '../../components/common';
@@ -14,6 +22,8 @@ import { useNavigation } from '../../navigation/navigationContext';
 import { useResponsive } from '../../theme/responsive';
 import { adminLoginSchema } from '../../utils/validation';
 import { CompanyOption } from './CompanySelectScreen';
+
+const ngGlobalLogo = require('../../assests/ng_global_logo.png');
 
 interface LoginScreenProps {
   selectedCompany?: CompanyOption | null;
@@ -31,6 +41,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const { login, isLoading } = useAuthStore();
   const { navigate, reset } = useNavigation();
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   const { maxContentWidth, isTablet } = useResponsive();
 
   const handleOpenUrl = async (url: string) => {
@@ -76,137 +87,153 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   return (
     <AppScreenContainer
       scrollable
-      contentContainerStyle={styles.container}
-      backgroundColor="#FAF8F2"
+      contentContainerStyle={[
+        styles.container,
+        {
+          paddingTop: Math.max(insets.top, 12),
+          paddingBottom: Math.max(insets.bottom, 16) + 20,
+        },
+      ]}
+      backgroundColor="#F7F8FA"
       keyboardVerticalOffset={Platform.OS === 'ios' ? 40 : 0}
     >
+      {/* Subtle diagonal geometric stripes */}
+      <View style={styles.stripe1} pointerEvents="none" />
+      <View style={styles.stripe2} pointerEvents="none" />
+
       <View style={[styles.responsiveWrapper, isTablet && { maxWidth: maxContentWidth }]}>
-        <View style={{ alignItems: 'flex-end', marginBottom: 8 }}>
-          <LanguageToggle compact />
-        </View>
-        
-        {/* Centered App Branding */}
-        <View style={styles.brandingHeader}>
-          <Text style={styles.heroTitle}>{selectedCompany?.name || 'NG GLOBAL'}</Text>
-          <Text style={styles.heroSubtitle}>
-            {selectedCompany?.subtitle?.toUpperCase() || 'INTEGRATED WORKFORCE PLATFORM'}
-          </Text>
-          {onChangeCompany ? (
-            <TouchableOpacity
-              onPress={onChangeCompany}
-              activeOpacity={0.7}
-              style={{ marginTop: 8, paddingVertical: 4, paddingHorizontal: 10 }}
-            >
-              <Text style={{ fontSize: 12, fontWeight: '600', color: '#D97706' }}>
-                ← Switch Organization
+        <View>
+          {/* Top Bar: Switch Org + Language Toggle */}
+          <View style={styles.topBar}>
+            {onChangeCompany ? (
+              <TouchableOpacity
+                onPress={onChangeCompany}
+                activeOpacity={0.7}
+                style={styles.switchOrgBtn}
+              >
+                <AppIcon name="arrow-back" size={14} color="#C62828" />
+                <Text style={styles.switchOrgText}>Switch Org</Text>
+              </TouchableOpacity>
+            ) : (
+              <View />
+            )}
+            <LanguageToggle compact />
+          </View>
+
+          {/* Brand Header */}
+          <View style={styles.brandHeader}>
+            <View style={styles.logoWrap}>
+              <Image
+                source={selectedCompany?.logo || ngGlobalLogo}
+                style={[
+                  styles.brandLogo,
+                  selectedCompany?.id === 'coreal' && { transform: [{ scale: 2.2 }] },
+                  (selectedCompany?.id === 'turag' || selectedCompany?.id === 'iss') && {
+                    transform: [{ scale: 1.25 }],
+                  },
+                ]}
+                resizeMode="contain"
+              />
+            </View>
+          </View>
+
+          {/* Envelope-Style Login Card */}
+          <View style={styles.loginCard}>
+            {/* Welcome Heading */}
+            <View style={styles.welcomeBlock}>
+              <Text style={styles.welcomeTitle}>Welcome back</Text>
+              <Text style={styles.welcomeSubtitle}>
+                Sign in to access your CRM workspace
               </Text>
-            </TouchableOpacity>
-          ) : null}
+            </View>
+
+            {/* Login Form */}
+            <View style={styles.formSection}>
+              <AppTextInput
+                label={t('emp_code_or_user')}
+                placeholder="Enter Emp Code or Username"
+                value={username}
+                onChangeText={(val) => {
+                  setUsername(val);
+                  if (fieldErrors.username) {
+                    setFieldErrors((prev) => ({ ...prev, username: '' }));
+                  }
+                }}
+                iconLeft="person"
+              iconColor="#C62828"
+                autoCapitalize="none"
+                error={fieldErrors.username}
+                containerStyle={styles.inputItem}
+              />
+
+              <AppTextInput
+                label={t('password')}
+                placeholder="Enter Password"
+                value={password}
+                onChangeText={(val) => {
+                  setPassword(val);
+                  if (fieldErrors.password) {
+                    setFieldErrors((prev) => ({ ...prev, password: '' }));
+                  }
+                }}
+                iconLeft="lock"
+              iconColor="#C62828"
+                isPassword
+                error={fieldErrors.password}
+                containerStyle={styles.inputItem}
+              />
+
+              <View style={styles.forgotRow}>
+                <TouchableOpacity
+                  onPress={() => navigate('ForgotPassword')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Forgot Password"
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.forgotLinkText}>{t('forgot_password')}</Text>
+                </TouchableOpacity>
+              </View>
+
+              <TouchableOpacity
+                style={styles.loginButton}
+                activeOpacity={0.85}
+                onPress={handleLogin}
+                disabled={isLoading}
+              >
+                {isLoading ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Text style={styles.loginButtonText}>LOGIN</Text>
+                    <AppIcon name="arrow-forward" size={18} color="#FFFFFF" />
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
         </View>
 
-        {/* Clean Unified Login Card */}
-        <View style={styles.loginCard}>
-          {/* Identifier Input */}
-          <AppTextInput
-            label={t('emp_code_or_user')}
-            placeholder={t('enter_username')}
-            value={username}
-            onChangeText={(val) => {
-              setUsername(val);
-              if (fieldErrors.username) {
-                setFieldErrors((prev) => ({ ...prev, username: '' }));
-              }
-            }}
-            iconLeft="person"
-            autoCapitalize="none"
-            error={fieldErrors.username}
-            containerStyle={styles.inputItem}
-          />
-
-          {/* Password Input */}
-          <AppTextInput
-            label={t('password')}
-            placeholder={t('enter_password')}
-            value={password}
-            onChangeText={(val) => {
-              setPassword(val);
-              if (fieldErrors.password) {
-                setFieldErrors((prev) => ({ ...prev, password: '' }));
-              }
-            }}
-            iconLeft="lock"
-            isPassword
-            error={fieldErrors.password}
-            containerStyle={styles.inputItem}
-          />
-
-          {/* Forgot Password Link */}
-          <TouchableOpacity
-            style={styles.forgotLink}
-            onPress={() => navigate('ForgotPassword')}
-            accessibilityRole="button"
-            accessibilityLabel="Forgot Password"
-            activeOpacity={0.7}
-          >
-            <Text style={styles.forgotLinkText}>{t('forgot_password')}</Text>
-            <AppIcon name="chevronRight" size={13} color="#6B7280" />
-          </TouchableOpacity>
-
-          {/* Primary Action Button */}
-          <AppButton
-            title={isLoading ? t('signing_in') : t('sign_in')}
-            onPress={handleLogin}
-            loading={isLoading}
-            style={styles.signInButton}
-          />
-
-          {/* Legal Links: Privacy Policy & Terms and Conditions */}
-          <View style={styles.legalSection}>
-            <View style={styles.legalDividerRow}>
-              <View style={styles.legalDividerLine} />
-              <Text style={styles.legalDividerLabel}>LEGAL & POLICIES</Text>
-              <View style={styles.legalDividerLine} />
-            </View>
-
-            <View style={styles.legalCardsContainer}>
-              <TouchableOpacity
-                style={styles.legalCard}
-                onPress={() => handleOpenUrl('https://payroll.coreal.in/login/privacy-policy')}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-                accessibilityLabel="Privacy Policy"
-              >
-                <View style={styles.privacyIconBadge}>
-                  <AppIcon name="privacy-policy" size={24} color="#1D4ED8" />
-                </View>
-                <View style={styles.legalCardContent}>
-                  <Text style={styles.legalCardTitle}>Privacy Policy</Text>
-                  <Text style={styles.legalCardSubtitle}>Data protection & privacy guidelines</Text>
-                </View>
-                <View style={styles.legalArrowBadge}>
-                  <AppIcon name="arrow-right" size={15} color="#475569" />
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.legalCard}
-                onPress={() => handleOpenUrl('https://payroll.coreal.in/login/terms-and-conditions')}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-                accessibilityLabel="Terms and Conditions"
-              >
-                <View style={styles.termsIconBadge}>
-                  <AppIcon name="terms-conditions" size={24} color="#0D9488" />
-                </View>
-                <View style={styles.legalCardContent}>
-                  <Text style={styles.legalCardTitle}>Terms & Conditions</Text>
-                  <Text style={styles.legalCardSubtitle}>Service agreement & usage rules</Text>
-                </View>
-                <View style={styles.legalArrowBadge}>
-                  <AppIcon name="arrow-right" size={15} color="#475569" />
-                </View>
-              </TouchableOpacity>
-            </View>
+        {/* Bottom Legal Links */}
+        <View>
+          <View style={styles.dividerRow}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerLabel}>LEGAL & POLICIES</Text>
+            <View style={styles.dividerLine} />
+          </View>
+          <View style={styles.legalRow}>
+            <TouchableOpacity
+              onPress={() => handleOpenUrl('https://payroll.coreal.in/login/privacy-policy')}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.legalLinkText}>Privacy Policy</Text>
+            </TouchableOpacity>
+            <Text style={styles.legalDot}>•</Text>
+            <TouchableOpacity
+              onPress={() => handleOpenUrl('https://payroll.coreal.in/login/terms-and-conditions')}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.legalLinkText}>Terms & Conditions</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </View>

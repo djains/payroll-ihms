@@ -158,7 +158,7 @@ export const ServiceQualityRatingScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: isHindi ? 'फीडबैक SQL में सहेजा गया' : 'Feedback Saved in SQL',
+          title: isHindi ? 'फीडबैक सहेजा गया' : 'Feedback Saved',
           message: isHindi
             ? `सेवा गुणवत्ता स्कोरकार्ड (${calculateAverageScore()}/5.0★) डेटाबेस में दर्ज हो गया।`
             : `Service Quality Scorecard (${calculateAverageScore()}/5.0★) recorded in database.`,

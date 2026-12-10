@@ -774,8 +774,8 @@ export const LeavePolicyScreen: React.FC = () => {
               ? `यूनिट ${selectedUnitFilter} के लिए कोई अवकाश नीति असाइन नहीं है।`
               : `No leave policy assigned for Unit ${selectedUnitFilter}.`
             : isHindi
-              ? 'कर्मचारियों के पास 0 अवकाश शेष है क्योंकि MySQL में कोई नीति सक्रिय नहीं है।'
-              : 'Workers have 0 leave balance because no policy is active in MySQL.'}
+              ? 'कर्मचारियों के पास 0 अवकाश शेष है क्योंकि कोई नीति सक्रिय नहीं है।'
+              : 'Workers have 0 leave balance because no policy is active.'}
         </Text>
         <TouchableOpacity
           style={styles.emptyCtaBtn}

@@ -7,6 +7,7 @@ import {
   TextInputProps,
   ViewStyle,
 } from 'react-native';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './AppTextInput.styles';
 import { AppIcon } from './AppIcon';
 import { colors } from '../../theme/colors';
@@ -16,6 +17,7 @@ export interface AppTextInputProps extends TextInputProps {
   error?: string;
   helperText?: string;
   iconLeft?: string;
+  iconColor?: string;
   isPassword?: boolean;
   containerStyle?: ViewStyle;
 }
@@ -25,6 +27,7 @@ export const AppTextInput: React.FC<AppTextInputProps> = ({
   error,
   helperText,
   iconLeft,
+  iconColor,
   isPassword = false,
   containerStyle,
   editable = true,
@@ -47,12 +50,21 @@ export const AppTextInput: React.FC<AppTextInputProps> = ({
         ]}
       >
         {iconLeft && (
-          <AppIcon
-            name={iconLeft}
-            size={18}
-            color={error ? colors.danger : isFocused ? colors.primary : colors.textMuted}
-            style={styles.iconLeft}
-          />
+          iconLeft.startsWith('ion:') ? (
+            <Ionicons
+              name={iconLeft.replace('ion:', '')}
+              size={18}
+              color={error ? colors.danger : iconColor || (isFocused ? colors.primary : colors.textMuted)}
+              style={styles.iconLeft}
+            />
+          ) : (
+            <AppIcon
+              name={iconLeft}
+              size={18}
+              color={error ? colors.danger : iconColor || (isFocused ? colors.primary : colors.textMuted)}
+              style={styles.iconLeft}
+            />
+          )
         )}
 
         <TextInput
@@ -72,10 +84,10 @@ export const AppTextInput: React.FC<AppTextInputProps> = ({
             style={styles.iconRightButton}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
-            <AppIcon
-              name={showPassword ? 'eye' : 'eyeOff'}
-              size={18}
-              color={colors.textMuted}
+            <Ionicons
+              name={showPassword ? 'eye-outline' : 'eye-off-outline'}
+              size={20}
+              color={iconColor || colors.textMuted}
             />
           </TouchableOpacity>
         )}

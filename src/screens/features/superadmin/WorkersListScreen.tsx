@@ -1012,28 +1012,29 @@ export const WorkersListScreen: React.FC = () => {
       if (historyPts.length > 0 && daysRange === 1) {
         const formatUtcToLocal = (rawDt: string, rawTime: string): string => {
           try {
-            if (rawDt && rawDt.includes(' ')) {
-              const iso = rawDt.replace(' ', 'T') + (rawDt.endsWith('Z') ? '' : 'Z');
-              const d = new Date(iso);
+            if (rawDt) {
+              const normalized = rawDt.includes(' ') ? rawDt.replace(' ', 'T') : rawDt;
+              const d = new Date(normalized);
               if (!isNaN(d.getTime())) {
                 return d.toLocaleTimeString('en-IN', {
                   hour: '2-digit',
                   minute: '2-digit',
                   second: '2-digit',
                   hour12: true,
+                  timeZone: 'Asia/Kolkata',
                 });
               }
             }
           } catch {}
-          return rawDt || rawTime || '';
+          return rawTime || rawDt || '';
         };
 
         const mappedRows = historyPts.map((pt: any) => {
           let ts = 0;
           try {
             const rawDt = String(pt.datetime || '');
-            if (rawDt.includes(' ')) {
-              ts = Date.parse(rawDt.replace(' ', 'T') + (rawDt.endsWith('Z') ? '' : 'Z')) || 0;
+            if (rawDt) {
+              ts = Date.parse(rawDt.replace(' ', 'T')) || 0;
             }
           } catch {}
           return {
@@ -1101,13 +1102,13 @@ export const WorkersListScreen: React.FC = () => {
           trackResult.status === 'fulfilled'
             ? trackResult.value.error
             : isHindi
-              ? 'SQL से लाइव ट्रैकिंग रिकॉर्ड प्राप्त नहीं हो सके।'
-              : 'Could not fetch live tracking records from SQL.';
+              ? 'लाइव ट्रैकिंग रिकॉर्ड प्राप्त नहीं हो सके।'
+              : 'Could not fetch live tracking records.';
         setTrackingError(
           errMsg ||
             (isHindi
-              ? 'SQL से लाइव ट्रैकिंग रिकॉर्ड प्राप्त नहीं हो सके।'
-              : 'Could not fetch live tracking records from SQL.')
+              ? 'लाइव ट्रैकिंग रिकॉर्ड प्राप्त नहीं हो सके।'
+              : 'Could not fetch live tracking records.')
         );
       }
     } catch (e: any) {
@@ -1864,7 +1865,7 @@ NG GLOBAL Administration`,
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 40 }}>
           <ActivityIndicator size="small" color="#0F766E" />
           <Text style={{ marginTop: 8, color: '#64748B', fontSize: 12 }}>
-            {isHindi ? 'MySQL से कंपनी कर्मचारी लाए जा रहे हैं...' : 'Fetching company workers from MySQL...'}
+            {isHindi ? 'कंपनी कर्मचारी लाए जा रहे हैं...' : 'Fetching company workers...'}
           </Text>
         </View>
       ) : (
@@ -2149,7 +2150,7 @@ NG GLOBAL Administration`,
                   <View style={{ paddingVertical: 12, alignItems: 'center', justifyContent: 'center' }}>
                     <ActivityIndicator size="small" color="#059669" />
                     <Text style={{ fontSize: 11, color: '#047857', marginTop: 6, fontWeight: '600' }}>
-                      {isHindi ? 'MySQL पेरोल तालिकाएं देखी जा रही हैं...' : 'Querying MySQL Payroll Tables...'}
+                      {isHindi ? 'पेरोल तालिकाएं देखी जा रही हैं...' : 'Querying Payroll Tables...'}
                     </Text>
                   </View>
                 ) : (

@@ -1,14 +1,32 @@
-import { StyleSheet, Dimensions } from 'react-native';
+import { StyleSheet, Dimensions, Platform } from 'react-native';
 import { spacing, borderRadius, shadows, fontSizes, ms } from '../../theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const GRID_GAP = ms(10);
-const CARD_WIDTH = Math.floor((SCREEN_WIDTH - spacing.md * 2 - GRID_GAP * 2 - 2) / 3);
+const GRID_GAP = ms(12);
+const CARD_WIDTH = Math.floor((SCREEN_WIDTH - spacing.md * 2 - GRID_GAP - 2) / 2);
 
 export const styles = StyleSheet.create({
   container: {
     paddingHorizontal: spacing.md,
     paddingTop: spacing.xs,
+  },
+  stripe1: {
+    position: 'absolute',
+    top: -ms(120),
+    left: -ms(280),
+    width: ms(1000),
+    height: ms(220),
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    transform: [{ rotate: '-35deg' }],
+  },
+  stripe2: {
+    position: 'absolute',
+    bottom: -ms(100),
+    right: -ms(280),
+    width: ms(1000),
+    height: ms(220),
+    backgroundColor: 'rgba(226, 231, 239, 0.55)',
+    transform: [{ rotate: '-35deg' }],
   },
 
   // Header Bar
@@ -16,7 +34,7 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: spacing.sm,
+    paddingVertical: ms(12),
     marginBottom: spacing.xs,
   },
   headerProfileGroup: {
@@ -30,9 +48,9 @@ export const styles = StyleSheet.create({
     flex: 1,
   },
   avatarCircle: {
-    width: ms(42),
-    height: ms(42),
-    borderRadius: ms(21),
+    width: ms(48),
+    height: ms(48),
+    borderRadius: ms(24),
     alignItems: 'center',
     justifyContent: 'center',
     ...shadows.sm,
@@ -43,9 +61,10 @@ export const styles = StyleSheet.create({
     fontSize: fontSizes.sm,
   },
   greetingTitle: {
-    fontSize: fontSizes.md,
+    fontSize: ms(16.5),
     fontWeight: '800',
-    color: '#111827',
+    fontFamily: Platform.select({ ios: 'AvenirNext-Bold', android: 'sans-serif-condensed' }),
+    color: '#1C2434',
   },
   greetingSubtitle: {
     fontSize: fontSizes.xs,
@@ -56,22 +75,23 @@ export const styles = StyleSheet.create({
   headerRightGroup: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
     gap: ms(8),
   },
   liveClockBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: ms(4),
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: 'rgba(198, 40, 40, 0.2)',
     paddingHorizontal: ms(7),
     paddingVertical: ms(2),
     borderRadius: borderRadius.full,
   },
   liveClockText: {
     fontSize: fontSizes.xs,
-    color: '#0F766E',
+    color: '#C62828',
     fontWeight: '700',
     letterSpacing: 0.2,
   },
@@ -93,7 +113,7 @@ export const styles = StyleSheet.create({
     minWidth: ms(16),
     height: ms(16),
     borderRadius: ms(8),
-    backgroundColor: '#EF4444',
+    backgroundColor: '#C62828',
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
     alignItems: 'center',
@@ -831,7 +851,8 @@ export const styles = StyleSheet.create({
   kpiValue: {
     fontSize: fontSizes.xl,
     fontWeight: '900',
-    color: '#0F172A',
+    fontFamily: Platform.select({ ios: 'AvenirNext-Bold', android: 'sans-serif-condensed' }),
+    color: '#1C2434',
     letterSpacing: -0.5,
   },
   kpiSubtext: {
@@ -849,41 +870,125 @@ export const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   featureCard: {
-    width: CARD_WIDTH,
-    minHeight: CARD_WIDTH + ms(10),
-    backgroundColor: '#FFFFFF',
-    borderRadius: ms(18),
-    paddingHorizontal: ms(6),
-    paddingVertical: ms(10),
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    width: Math.floor((SCREEN_WIDTH - spacing.md * 2 - ms(12) * 2) / 3),
+    backgroundColor: 'transparent',
+    paddingVertical: ms(4),
+    flexDirection: 'column',
     alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.sm,
+    justifyContent: 'flex-start',
+    gap: ms(6),
   },
   cardIconWrap: {
-    width: ms(38),
-    height: ms(38),
-    borderRadius: ms(12),
+    width: ms(74),
+    height: ms(74),
+    borderRadius: ms(20),
+    backgroundColor: '#FCE8E8',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: ms(5),
+    flexShrink: 0,
+  },
+  cardBodyWrap: {
+    width: '100%',
+    alignItems: 'center',
   },
   cardTitle: {
-    fontSize: fontSizes.xs - 0.5,
+    fontSize: ms(11.5),
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#1C2434',
     textAlign: 'center',
     letterSpacing: -0.2,
     lineHeight: ms(14),
-    paddingHorizontal: ms(2),
   },
   cardBadgeValue: {
-    fontSize: fontSizes.xxs,
+    fontSize: ms(10.5),
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: ms(2),
+    textAlign: 'left',
+  },
+  // Employee Clock + Circular Punch + 3-Col Stats
+  clockSection: {
+    alignItems: 'center',
+    marginTop: ms(4),
+    marginBottom: ms(12),
+  },
+  digitalTime: {
+    fontSize: ms(34),
+    fontWeight: '300',
+    color: '#111827',
+    letterSpacing: -0.5,
+  },
+  dateText: {
+    fontSize: ms(12.5),
+    fontWeight: '500',
+    color: '#6B7280',
+    marginTop: ms(2),
+  },
+  punchRingOuter: {
+    width: ms(176),
+    height: ms(176),
+    borderRadius: ms(88),
+    backgroundColor: '#E9ECF1',
+    padding: ms(14),
+    alignSelf: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: ms(14),
+    borderWidth: 2,
+    borderColor: '#E2E8F0',
+  },
+  punchRingOuterActive: {
+    backgroundColor: '#E9ECF1',
+    borderWidth: 3.5,
+    borderTopColor: '#F59E0B',
+    borderRightColor: '#F59E0B',
+    borderBottomColor: '#F59E0B',
+    borderLeftColor: '#E2E8F0',
+  },
+  innerPunchBtn: {
+    width: '100%',
+    height: '100%',
+    borderRadius: ms(74),
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#F8FAFC',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: ms(6),
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
+    elevation: 10,
+  },
+  punchCircleLabel: {
+    fontSize: ms(11.5),
+    fontWeight: '800',
+    color: '#1F2937',
+    letterSpacing: 0.8,
+  },
+  timeStatsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: ms(8),
+    marginBottom: ms(16),
+  },
+  statItem: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  statValue: {
+    fontSize: ms(13),
     fontWeight: '700',
-    color: '#0D9488',
-    marginTop: ms(3),
-    textAlign: 'center',
+    color: '#111827',
+    marginTop: ms(4),
+  },
+  statCaption: {
+    fontSize: ms(11),
+    fontWeight: '500',
+    color: '#6B7280',
+    marginTop: ms(1),
   },
 });
 

@@ -61,8 +61,8 @@ export const HKLeaveApplyScreen: React.FC = () => {
           type: 'success',
           title: isHindi ? 'हाउसकीपिंग अवकाश भेजा गया' : 'HK Leave Forwarded',
           message: isHindi
-            ? `${shiftLabelMap[shiftKey] || shiftKey} शिफ्ट के लिए अनुरोध SQL में सहेजा गया और फैसिलिटी सुपरवाइज़र को भेजा गया।`
-            : `Request saved to SQL & sent to Facility Supervisor for ${shiftKey}.`,
+            ? `${shiftLabelMap[shiftKey] || shiftKey} शिफ्ट के लिए अनुरोध सहेजा गया और फैसिलिटी सुपरवाइज़र को भेजा गया।`
+            : `Request saved & sent to Facility Supervisor for ${shiftKey}.`,
         });
         goBack();
       } else {

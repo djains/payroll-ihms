@@ -154,7 +154,7 @@ export const MusterRollScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: isHindi ? 'बल्क मस्टर MySQL में सहेजा गया' : 'Bulk Muster Saved to MySQL',
+          title: isHindi ? 'बल्क मस्टर सहेजा गया' : 'Bulk Muster Saved to MySQL',
           message: isHindi
             ? `${shiftDisplay} मस्टर रोल सहेजा गया। ${presentCount} उपस्थित, ${guards.length - presentCount} अनुपस्थित।`
             : `${selectedShift.split(' ')[0]} muster roll saved. ${presentCount} present, ${guards.length - presentCount} absent.`,
@@ -227,7 +227,7 @@ export const MusterRollScreen: React.FC = () => {
           <View style={{ paddingVertical: 24, alignItems: 'center' }}>
             <ActivityIndicator size="small" color={brandColor} />
             <Text style={{ marginTop: 8, color: colors.textSecondary, fontSize: 13 }}>
-              {isHindi ? 'MySQL से यूनिट गार्ड लोड हो रहे हैं...' : 'Loading unit guards from MySQL...'}
+              {isHindi ? 'यूनिट गार्ड लोड हो रहे हैं...' : 'Loading unit guards...'}
             </Text>
           </View>
         ) : guards.length === 0 ? (
@@ -303,7 +303,7 @@ export const MusterRollScreen: React.FC = () => {
         <AppButton
           title={
             isSubmitting
-              ? (isHindi ? 'MySQL में सबमिट हो रहा है...' : 'Submitting to MySQL...')
+              ? (isHindi ? 'सबमिट हो रहा है...' : 'Submitting to MySQL...')
               : (isHindi ? 'शिफ्ट मस्टर रोल सबमिट करें' : 'Submit Shift Muster Roll')
           }
           onPress={handleSubmitMuster}

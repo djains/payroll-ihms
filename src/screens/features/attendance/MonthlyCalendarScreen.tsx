@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, Image, RefreshControl } from 'react-native';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './MonthlyCalendarScreen.styles';
 import { AppScreenContainer, AppHeader } from '../../../components/common';
 import { useTranslation } from '../../../i18n';
@@ -9,6 +10,7 @@ import { useAuthStore } from '../../../store/authStore';
 import { staffApi, apiConfig, apiClient, API_ENDPOINTS } from '../../../api';
 import { ANDROID_API_KEY } from '../../../api/config';
 import { colors } from '../../../theme/colors';
+import { ms } from '../../../theme/responsive';
 
 const STATUS_COLORS: Record<string, string> = {
   PRESENT: '#10B981',    // Emerald Green
@@ -182,6 +184,12 @@ export const MonthlyCalendarScreen: React.FC = () => {
   const [selectedYear, setSelectedYear] = useState<number>(TODAY_YEAR);
   const [selectedMonth, setSelectedMonth] = useState<number>(TODAY_MONTH); // Current month (November)
 
+  const [activeTab, setActiveTab] = useState<'calendar' | 'break'>('calendar');
+  const [breakRecords, setBreakRecords] = useState<
+    Array<{ breakNo: number; startTime: string; endTime: string; durationMins: number; isActive: boolean }>
+  >([]);
+  const [totalBreakMins, setTotalBreakMins] = useState<number>(0);
+
   const [days, setDays] = useState<DayAttendance[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -298,14 +306,67 @@ export const MonthlyCalendarScreen: React.FC = () => {
       }
     }
 
-    // 1. Fetch live policy thresholds & employee assigned shift in parallel
+    // 1. Fetch live policy thresholds, employee assigned shift, and break logs in parallel
     try {
-      const [pRes, shiftRes] = await Promise.all([
+      const [pRes, shiftRes, breakRes] = await Promise.all([
         staffApi.getPolicyThresholds(empCode),
         empCode
           ? staffApi.getEmployeeShift(empCode, selectedMonth + 1, selectedYear).catch(() => null)
           : Promise.resolve(null),
+        empCode
+          ? staffApi.getBreakStatus(empCode, currentUser?.companyId || '').catch(() => null)
+          : Promise.resolve(null),
       ]);
+
+      if (breakRes?.success && breakRes.data) {
+        const bd = breakRes.data;
+        const starts = Array.isArray(bd.break_start) ? bd.break_start : [];
+        const ends = Array.isArray(bd.break_end) ? bd.break_end : [];
+        const parsedBreaks: Array<{
+          breakNo: number;
+          startTime: string;
+          endTime: string;
+          durationMins: number;
+          isActive: boolean;
+        }> = [];
+        let sumMins = 0;
+
+        starts.forEach((st: any, idx: number) => {
+          const bNo = st.break_no ?? idx + 1;
+          const matchingEnd = ends.find((en: any) => (en.break_no ?? -1) === bNo) || ends[idx];
+          const rawStart = String(st.start_time || '').trim();
+          const rawEnd = matchingEnd ? String(matchingEnd.end_time || '').trim() : '';
+
+          let mins = 0;
+          if (rawStart && rawEnd) {
+            const parseTimeMins = (t: string) => {
+              const m = t.match(/(\d{1,2}):(\d{2})/);
+              if (!m) return null;
+              let hh = parseInt(m[1], 10);
+              const mm = parseInt(m[2], 10);
+              if (/PM/i.test(t) && hh < 12) hh += 12;
+              if (/AM/i.test(t) && hh === 12) hh = 0;
+              return hh * 60 + mm;
+            };
+            const sM = parseTimeMins(rawStart);
+            const eM = parseTimeMins(rawEnd);
+            if (sM !== null && eM !== null) {
+              mins = eM >= sM ? eM - sM : 24 * 60 - sM + eM;
+            }
+          }
+          sumMins += mins;
+          parsedBreaks.push({
+            breakNo: bNo,
+            startTime: rawStart ? formatTime12(rawStart) : '—',
+            endTime: rawEnd ? formatTime12(rawEnd) : isHindi ? 'जारी है' : 'Active',
+            durationMins: mins,
+            isActive: !rawEnd,
+          });
+        });
+
+        setBreakRecords(parsedBreaks);
+        setTotalBreakMins(sumMins);
+      }
 
       if (shiftRes?.success && shiftRes.data) {
         const sData = shiftRes.data;
@@ -930,16 +991,128 @@ export const MonthlyCalendarScreen: React.FC = () => {
   return (
     <AppScreenContainer
       scrollable
-      header={
-        <AppHeader
-          title="Monthly Attendance"
-          subtitle="Duty Shifts & Daily Records"
-          onBack={goBack}
-        />
-      }
-      contentContainerStyle={styles.container}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      backgroundColor="#F8FAFC"
+      contentContainerStyle={[styles.container, { backgroundColor: '#F8FAFC', paddingTop: ms(8) }]}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#C62828']} tintColor="#C62828" />}
     >
+      {/* Clean Top Header (Dashboard Theme, No Heavy Card) */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: ms(12),
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(10) }}>
+          <TouchableOpacity
+            onPress={goBack}
+            activeOpacity={0.75}
+            accessibilityLabel="Back"
+            style={{
+              width: ms(36),
+              height: ms(36),
+              borderRadius: ms(18),
+              backgroundColor: '#FFFFFF',
+              borderWidth: 1,
+              borderColor: '#F2C6C6',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name="chevron-back" size={ms(20)} color="#C62828" />
+          </TouchableOpacity>
+          <View>
+            <Text style={{ fontSize: ms(18), fontWeight: '800', color: '#111827', letterSpacing: -0.2 }}>
+              {isHindi ? 'उपस्थिति इतिहास' : 'Attendance History'}
+            </Text>
+            <Text style={{ fontSize: ms(11), fontWeight: '500', color: '#6B7280' }}>
+              {isHindi ? 'कैलेंडर और ब्रेक रिकॉर्ड' : 'Calendar & Break Records'}
+            </Text>
+          </View>
+        </View>
+      </View>
+      {/* Top 2 Segmented Tabs: Calendar & Break Time */}
+      <View
+        style={{
+          flexDirection: 'row',
+          backgroundColor: '#FFFFFF',
+          borderRadius: ms(14),
+          padding: ms(5),
+          gap: ms(6),
+          borderWidth: 1,
+          borderColor: '#ECEEF2',
+          marginBottom: ms(14),
+          elevation: 2,
+          shadowColor: '#0F172A',
+          shadowOffset: { width: 0, height: 3 },
+          shadowOpacity: 0.05,
+          shadowRadius: 8,
+        }}
+      >
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => setActiveTab('calendar')}
+          style={{
+            flex: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: ms(6),
+            paddingVertical: ms(9),
+            borderRadius: ms(10),
+            backgroundColor: activeTab === 'calendar' ? '#C62828' : 'transparent',
+          }}
+        >
+          <Ionicons
+            name="calendar-outline"
+            size={ms(15)}
+            color={activeTab === 'calendar' ? '#FFFFFF' : '#4B5563'}
+          />
+          <Text
+            style={{
+              fontSize: ms(12.5),
+              fontWeight: '700',
+              color: activeTab === 'calendar' ? '#FFFFFF' : '#4B5563',
+            }}
+          >
+            {isHindi ? 'कैलेंडर' : 'Calendar'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => setActiveTab('break')}
+          style={{
+            flex: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: ms(6),
+            paddingVertical: ms(9),
+            borderRadius: ms(10),
+            backgroundColor: activeTab === 'break' ? '#C62828' : 'transparent',
+          }}
+        >
+          <Ionicons
+            name="cafe-outline"
+            size={ms(15)}
+            color={activeTab === 'break' ? '#FFFFFF' : '#4B5563'}
+          />
+          <Text
+            style={{
+              fontSize: ms(12.5),
+              fontWeight: '700',
+              color: activeTab === 'break' ? '#FFFFFF' : '#4B5563',
+            }}
+          >
+            {isHindi ? 'ब्रेक समय' : 'Break Time'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {activeTab === 'calendar' ? (
+      <>
       {/* Month Navigation & Switcher Card */}
       <View style={styles.monthNavCard}>
         <View style={styles.monthNavRow}>
@@ -1323,6 +1496,144 @@ export const MonthlyCalendarScreen: React.FC = () => {
               </View>
             </View>
           ) : null}
+        </View>
+      )}
+
+      </>
+      ) : (
+        /* TAB 2: BREAK TIME RECORDS (ILLUSTRATION BANNER + VERTICAL DIVIDER TIMELINE) */
+        <View
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: ms(22),
+            overflow: 'hidden',
+            borderWidth: 1,
+            borderColor: '#ECEEF2',
+            marginBottom: ms(18),
+            elevation: 3,
+            shadowColor: '#0F172A',
+            shadowOffset: { width: 0, height: 6 },
+            shadowOpacity: 0.06,
+            shadowRadius: 14,
+          }}
+        >
+          {/* Top Illustration Banner */}
+          <View
+            style={{
+              backgroundColor: '#FDECEC',
+              paddingTop: ms(18),
+              paddingBottom: ms(16),
+              paddingHorizontal: ms(16),
+              alignItems: 'center',
+              justifyContent: 'center',
+              position: 'relative',
+            }}
+          >
+            <View
+              style={{
+                position: 'absolute',
+                top: ms(12),
+                right: ms(12),
+                backgroundColor: '#FFFFFF',
+                paddingVertical: ms(4),
+                paddingHorizontal: ms(10),
+                borderRadius: 999,
+                elevation: 2,
+              }}
+            >
+              <Text style={{ fontSize: ms(10.5), fontWeight: '700', color: '#C62828' }}>
+                {isHindi ? `कुल: ${totalBreakMins}m` : `Total: ${totalBreakMins}m`}
+              </Text>
+            </View>
+
+            <View
+              style={{
+                width: ms(86),
+                height: ms(86),
+                borderRadius: ms(43),
+                backgroundColor: 'rgba(255,255,255,0.75)',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons name="cafe-outline" size={ms(42)} color="#C62828" />
+            </View>
+          </View>
+
+          {/* Break Records Body */}
+          <View style={{ padding: ms(18) }}>
+            <Text style={{ fontSize: ms(16), fontWeight: '700', color: '#262B36' }}>
+              {isHindi ? 'ब्रेक टाइम लॉग्स' : 'Break Time Logs'}
+            </Text>
+            <Text style={{ fontSize: ms(12), fontWeight: '500', color: '#9CA3AF', marginTop: ms(3), marginBottom: ms(14) }}>
+              {isHindi ? 'दैनिक चाय, लंच और विश्राम अंतराल' : 'Daily tea, lunch & rest intervals'} • {TODAY_DATE_STR}
+            </Text>
+
+            {breakRecords.length === 0 ? (
+              <View style={{ alignItems: 'center', paddingVertical: ms(24) }}>
+                <Ionicons name="time-outline" size={ms(32)} color="#9CA3AF" />
+                <Text style={{ fontSize: ms(13), fontWeight: '600', color: '#4B5563', marginTop: ms(8) }}>
+                  {isHindi ? 'आज कोई ब्रेक रिकॉर्ड नहीं है' : 'No break records for today'}
+                </Text>
+              </View>
+            ) : (
+              <View>
+                {breakRecords.map((brk, idx) => {
+                  const barColor =
+                    brk.isActive
+                      ? '#C62828'
+                      : idx % 3 === 0
+                      ? '#E59B25'
+                      : idx % 3 === 1
+                      ? '#6EA84F'
+                      : '#C62828';
+                  return (
+                    <View
+                      key={brk.breakNo}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        paddingVertical: ms(14),
+                        borderBottomWidth: idx === breakRecords.length - 1 ? 0 : 1,
+                        borderBottomColor: '#F1F3F6',
+                      }}
+                    >
+                      <View style={{ width: ms(92) }}>
+                        <Text style={{ fontSize: ms(13), fontWeight: '700', color: '#262B36' }}>
+                          {brk.startTime}
+                        </Text>
+                        <Text style={{ fontSize: ms(11), fontWeight: '500', color: '#9CA3AF', marginTop: ms(3) }}>
+                          {isHindi ? 'तक ' : 'to '}
+                          {brk.endTime}
+                        </Text>
+                      </View>
+
+                      <View
+                        style={{
+                          width: ms(3),
+                          height: ms(34),
+                          borderRadius: 99,
+                          backgroundColor: barColor,
+                          marginHorizontal: ms(14),
+                        }}
+                      />
+
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: ms(13.5), fontWeight: '600', color: '#262B36' }}>
+                          {isHindi ? `ब्रेक #${brk.breakNo}` : `Break #${brk.breakNo}`}
+                        </Text>
+                        <Text style={{ fontSize: ms(11), fontWeight: '500', color: '#9CA3AF', marginTop: ms(2) }}>
+                          {brk.isActive
+                            ? isHindi ? 'ब्रेक अभी जारी है' : 'Break in progress'
+                            : isHindi ? `अवधि: ${brk.durationMins} मिनट` : `Duration: ${brk.durationMins} mins • Completed`}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+          </View>
         </View>
       )}
     </AppScreenContainer>

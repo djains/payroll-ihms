@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, Linking } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { styles } from './ForgotPasswordScreen.styles';
 import {
   AppScreenContainer,
@@ -28,6 +29,7 @@ export const ForgotPasswordScreen: React.FC = () => {
     empCode: string;
   } | null>(null);
 
+  const insets = useSafeAreaInsets();
   const { navigate, goBack } = useNavigation();
   const { maxContentWidth, isTablet } = useResponsive();
   const { isHindi } = useTranslation();
@@ -149,13 +151,27 @@ export const ForgotPasswordScreen: React.FC = () => {
   };
 
   return (
-    <AppScreenContainer scrollable={true} contentContainerStyle={styles.container} backgroundColor="#FAF8F2">
+    <AppScreenContainer
+      scrollable={true}
+      contentContainerStyle={[
+        styles.container,
+        {
+          paddingTop: Math.max(insets.top, 16),
+          paddingBottom: Math.max(insets.bottom, 16) + 16,
+        },
+      ]}
+      backgroundColor="#F7F8FA"
+    >
+      {/* Subtle diagonal geometric stripes */}
+      <View style={styles.stripe1} pointerEvents="none" />
+      <View style={styles.stripe2} pointerEvents="none" />
+
       <View style={[styles.responsiveWrapper, isTablet && { maxWidth: maxContentWidth }]}>
         
         {/* Compact Branding Header */}
         <View style={styles.headerWrap}>
           <View style={styles.logoBadge}>
-            <AppIcon name="lock" size={20} color="#111827" />
+            <AppIcon name="lock" size={22} color="#C62828" />
           </View>
           <Text style={styles.heroTitle}>{isHindi ? 'पासवर्ड भूल गए' : 'Forgot Password'}</Text>
           <Text style={styles.heroSubtitle}>
@@ -179,8 +195,8 @@ export const ForgotPasswordScreen: React.FC = () => {
               </Text>
               <Text style={styles.verifiedSub}>
                 {isHindi
-                  ? 'आपके कर्मचारी विवरण MySQL डेटाबेस के आधिकारिक रिकॉर्ड से मेल खाते हैं।'
-                  : 'Your employee details matched official records in MySQL database.'}
+                  ? 'आपके कर्मचारी विवरण डेटाबेस के आधिकारिक रिकॉर्ड से मेल खाते हैं।'
+                  : 'Your employee details matched official records database.'}
               </Text>
 
               {/* Employee Summary Box */}
@@ -262,6 +278,7 @@ export const ForgotPasswordScreen: React.FC = () => {
                   }
                 }}
                 iconLeft="person"
+                iconColor="#C62828"
                 autoCapitalize="characters"
                 error={fieldErrors.empCode}
                 containerStyle={styles.inputItem}
@@ -277,7 +294,8 @@ export const ForgotPasswordScreen: React.FC = () => {
                     placeholder={isHindi ? 'जन्म तिथि चुनें (DD/MM/YYYY)' : 'Select Date of Birth (DD/MM/YYYY)'}
                     value={dob}
                     editable={false}
-                    iconLeft="calendar"
+                    iconLeft="ion:calendar-outline"
+                    iconColor="#C62828"
                     error={fieldErrors.dob}
                     containerStyle={styles.inputItem}
                   />
@@ -294,7 +312,8 @@ export const ForgotPasswordScreen: React.FC = () => {
                     setFieldErrors((prev) => ({ ...prev, aadhaar: '' }));
                   }
                 }}
-                iconLeft="shield"
+                iconLeft="ion:card-outline"
+                iconColor="#C62828"
                 keyboardType="number-pad"
                 maxLength={14}
                 error={fieldErrors.aadhaar}

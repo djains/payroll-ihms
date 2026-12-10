@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, Image, RefreshControl, TouchableOpacity, LayoutAnimation, Platform, UIManager, Modal, TouchableWithoutFeedback, ScrollView, Keyboard, useWindowDimensions } from 'react-native';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './ProfileScreen.styles';
 import { AppScreenContainer, AppIcon, AppTextInput, AppButton, PasswordStrengthMeter, LanguageToggle } from '../../components/common';
 import { useTranslation } from '../../i18n';
@@ -29,7 +30,7 @@ let cachedProfileData: {
 
 export const ProfileScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
+  const { width: winWidth, height: windowHeight } = useWindowDimensions();
   const { currentUser, logout, updateCurrentUser } = useAuthStore();
   const { currentCompany } = useTenantStore();
   const { goBack } = useNavigation();
@@ -58,6 +59,7 @@ export const ProfileScreen: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [isPhotoModalVisible, setIsPhotoModalVisible] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [activeProfileTab, setActiveProfileTab] = useState<'overview' | 'work' | 'settings'>('overview');
 
   // ─── Photo Picker Handlers ──────────────────────────────────────────
   const handleTakePhoto = () => {
@@ -178,10 +180,10 @@ export const ProfileScreen: React.FC = () => {
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     identity: true,
     site: true,
-    personal: false,
-    kyc: false,
-    salary: false,
-    security: false,
+    personal: true,
+    kyc: true,
+    salary: true,
+    security: true,
   });
 
   // Change Password States
@@ -326,6 +328,7 @@ export const ProfileScreen: React.FC = () => {
         let newSal: any = null;
         let newScope: any = (currentUser as any)?.scope || null;
         let newProf: any = null;
+        let empWorkingHours = 8;
         let newAvatar: any = currentUser?.avatarUrl ? { uri: currentUser.avatarUrl } : null;
         let resolvedPhotoPath: string | null = null;
 
@@ -337,6 +340,9 @@ export const ProfileScreen: React.FC = () => {
           const match = list.find((e: any) => String(e.emp_code || '').trim().toLowerCase() === cleanEmp);
           console.log(`[API RESPONSE] 📥 GET /api/hr/employees/?search=${empCode} -> Match: ${match ? match.emp_code : 'None'}`);
           if (match) {
+            if (match.working_hours && !isNaN(parseFloat(match.working_hours))) {
+              empWorkingHours = parseFloat(match.working_hours) || 8;
+            }
             resolvedPhotoPath = match.photo || match.emp_photo || match.image || match.profile_image || null;
             newProf = {
               ...newProf,
@@ -359,7 +365,10 @@ export const ProfileScreen: React.FC = () => {
               confirmation_date: match.confirmation_date || newProf?.confirmation_date,
               gender: match.gender || newProf?.gender,
               bank_branch: match.bank_branch || newProf?.bank_branch,
-              shift_time: match.in_time || newProf?.shift_time,
+              shift_time:
+                match.in_time && match.out_time
+                  ? `${match.in_time} - ${match.out_time}`
+                  : match.in_time || newProf?.shift_time,
             };
           }
         }
@@ -367,7 +376,7 @@ export const ProfileScreen: React.FC = () => {
         // 2. Process Mobile GetUserDetails from SQL
         if (userDetailsRes.status === 'fulfilled' && userDetailsRes.value.success && userDetailsRes.value.data) {
           const uList = userDetailsRes.value.data;
-          const uData = Array.isArray(uList) ? uList[0] : uList;
+          const uData = Array.isArray(uList) ? uList[0] : (uList?.first || uList?.data || uList);
           if (uData && uData.EMP_NAME && uData.EMP_NAME.trim()) {
             const resolvedName = uData.EMP_NAME.trim();
             newProf = {
@@ -519,8 +528,53 @@ export const ProfileScreen: React.FC = () => {
           } catch {}
         }
 
-        if (!newProf?.shift_time || newProf.shift_time.toLowerCase().includes('flexible')) {
+        const formatTime12 = (val: any): string => {
+          const s = String(val || '').trim();
+          const m = s.match(/^(\d{1,2})(?::(\d{2}))?/);
+          if (!m) return s;
+          const h = parseInt(m[1], 10);
+          const min = m[2] ? parseInt(m[2], 10) : 0;
+          if (isNaN(h) || h > 23 || min > 59) return s;
+          const period = h >= 12 ? 'PM' : 'AM';
+          const h12 = h % 12 === 0 ? 12 : h % 12;
+          return `${String(h12).padStart(2, '0')}:${String(min).padStart(2, '0')} ${period}`;
+        };
+
+        // 1. Check /api/mobile/GetEmployeeShift/ for exact assigned shift_from & shift_to
+        if (
+          !newProf?.shift_time ||
+          newProf.shift_time.toLowerCase().includes('flexible') ||
+          !newProf.shift_time.includes('-')
+        ) {
           try {
+            const empShiftRes = await staffApi.getEmployeeShift(empCode);
+            if (empShiftRes.success && empShiftRes.data) {
+              const sd = empShiftRes.data;
+              const todayStr = new Date().toISOString().split('T')[0];
+              const dayMatch = sd.today?.shift_from && sd.today?.shift_to
+                ? sd.today
+                : sd.days?.find((d) => d.date === todayStr && d.shift_from && d.shift_to) ||
+                  sd.days?.find((d) => d.shift_from && d.shift_to);
+              const shiftObj = dayMatch || sd.shifts?.find((s) => s.shift_from && s.shift_to);
+              if (shiftObj?.shift_from && shiftObj?.shift_to) {
+                const label = `${formatTime12(shiftObj.shift_from)} - ${formatTime12(shiftObj.shift_to)}`;
+                newProf = {
+                  ...newProf,
+                  shift_time: shiftObj.shift_name ? `${label} (${shiftObj.shift_name})` : label,
+                };
+              }
+            }
+          } catch {}
+        }
+
+        // 2. Check /api/attendance/assignments/ & /api/attendance/policies/
+        if (
+          !newProf?.shift_time ||
+          newProf.shift_time.toLowerCase().includes('flexible') ||
+          !newProf.shift_time.includes('-')
+        ) {
+          try {
+            let pol: any = null;
             const assignRes = await apiClient.get<any>(
               `/api/attendance/assignments/?emp_code=${encodeURIComponent(empCode)}`
             );
@@ -533,37 +587,118 @@ export const ProfileScreen: React.FC = () => {
                 );
                 if (polRes.success && polRes.data) {
                   const pList = Array.isArray(polRes.data) ? polRes.data : (polRes.data as any).results || [];
-                  const pol = pList.find((p: any) => String(p.policy_id).trim() === String(myAssign.policy_id).trim()) || pList[0];
-                  if (pol?.shifts?.length > 0) {
-                    const s0 = pol.shifts[0];
-                    const formatH = (hVal: any) => {
-                      const h = parseInt(String(hVal || '0'), 10);
-                      if (isNaN(h)) return String(hVal);
-                      const period = h >= 12 ? 'PM' : 'AM';
-                      const h12 = h % 12 === 0 ? 12 : h % 12;
-                      return `${String(h12).padStart(2, '0')}:00 ${period}`;
-                    };
-                    if (s0.in_time && s0.out_time) {
-                      newProf = {
-                        ...newProf,
-                        shift_time: pol.policy_name
-                          ? `${formatH(s0.in_time)} - ${formatH(s0.out_time)} (${pol.policy_name})`
-                          : `${formatH(s0.in_time)} - ${formatH(s0.out_time)}`,
-                      };
-                    } else if (s0.in_time) {
-                      newProf = {
-                        ...newProf,
-                        shift_time: pol.policy_name
-                          ? `${formatH(s0.in_time)} (${pol.policy_name})`
-                          : formatH(s0.in_time),
-                      };
-                    }
-                  }
+                  pol = pList.find((p: any) => String(p.policy_id).trim() === String(myAssign.policy_id).trim()) || pList[0];
                 }
+              }
+            }
+
+            // Fallback: check unit-level or company attendance policies if no direct assignment
+            if (!pol) {
+              const polUrl = newProf?.unit_code
+                ? `/api/attendance/policies/?unit_code=${encodeURIComponent(newProf.unit_code)}`
+                : '/api/attendance/policies/';
+              const polRes = await apiClient.get<any>(polUrl);
+              if (polRes.success && polRes.data) {
+                const pList = Array.isArray(polRes.data) ? polRes.data : (polRes.data as any).results || [];
+                pol = pList.find((p: any) => Array.isArray(p.shifts) && p.shifts.length > 0) || null;
+              }
+            }
+
+            if (pol?.shifts?.length > 0) {
+              const s0 = pol.shifts[0];
+              if (s0.in_time && s0.out_time) {
+                newProf = {
+                  ...newProf,
+                  shift_time: pol.policy_name
+                    ? `${formatTime12(s0.in_time)} - ${formatTime12(s0.out_time)} (${pol.policy_name})`
+                    : `${formatTime12(s0.in_time)} - ${formatTime12(s0.out_time)}`,
+                };
+              } else if (s0.in_time) {
+                const wh = pol.working_hours && !isNaN(parseFloat(pol.working_hours)) ? parseFloat(pol.working_hours) : empWorkingHours;
+                const m = String(s0.in_time).match(/^(\d{1,2})(?::(\d{2}))?/);
+                let computedOut: string | null = null;
+                if (m) {
+                  const totalMins = parseInt(m[1], 10) * 60 + (m[2] ? parseInt(m[2], 10) : 0) + Math.round(wh * 60);
+                  computedOut = `${Math.floor(totalMins / 60) % 24}:${String(totalMins % 60).padStart(2, '0')}`;
+                }
+                newProf = {
+                  ...newProf,
+                  shift_time: computedOut
+                    ? pol.policy_name
+                      ? `${formatTime12(s0.in_time)} - ${formatTime12(computedOut)} (${pol.policy_name})`
+                      : `${formatTime12(s0.in_time)} - ${formatTime12(computedOut)}`
+                    : pol.policy_name
+                      ? `${formatTime12(s0.in_time)} (${pol.policy_name})`
+                      : formatTime12(s0.in_time),
+                };
               }
             }
           } catch {}
         }
+
+        // 3. Check /api/masters/shifts/ if unit_code is known and shift_time still lacks out_time
+        if (
+          newProf?.unit_code &&
+          (!newProf?.shift_time ||
+            newProf.shift_time.toLowerCase().includes('flexible') ||
+            !newProf.shift_time.includes('-'))
+        ) {
+          try {
+            const shiftsRes = await apiClient.get<any>(
+              `/api/masters/shifts/?unit_code=${encodeURIComponent(newProf.unit_code)}`
+            );
+            if (shiftsRes.success && shiftsRes.data) {
+              const sList: any[] = Array.isArray(shiftsRes.data)
+                ? shiftsRes.data
+                : (shiftsRes.data as any).results || [];
+              const rawIn = String(newProf?.shift_time || '').trim().slice(0, 5);
+              const matchedShift =
+                (rawIn &&
+                  sList.find(
+                    (s) =>
+                      String(s.shift_from || s.in_time || '').trim().startsWith(rawIn) &&
+                      (s.shift_to || s.out_time)
+                  )) ||
+                sList.find((s) => (s.shift_from || s.in_time) && (s.shift_to || s.out_time));
+              if (matchedShift) {
+                const sIn = matchedShift.shift_from || matchedShift.in_time;
+                const sOut = matchedShift.shift_to || matchedShift.out_time;
+                const label = `${formatTime12(sIn)} - ${formatTime12(sOut)}`;
+                newProf = {
+                  ...newProf,
+                  shift_time: matchedShift.shift_name ? `${label} (${matchedShift.shift_name})` : label,
+                };
+              }
+            }
+          } catch {}
+        }
+
+        // If shift_time still only has single in_time (e.g. "13:00" from employee master), compute out_time using working_hours
+        if (
+          newProf?.shift_time &&
+          !newProf.shift_time.toLowerCase().includes('flexible') &&
+          !newProf.shift_time.includes('-')
+        ) {
+          const m = String(newProf.shift_time).trim().match(/^(\d{1,2})(?::(\d{2}))?/);
+          if (m) {
+            const inH = parseInt(m[1], 10);
+            const inMin = m[2] ? parseInt(m[2], 10) : 0;
+            const totalMins = inH * 60 + inMin + Math.round(empWorkingHours * 60);
+            const outH = Math.floor(totalMins / 60) % 24;
+            const outMin = totalMins % 60;
+            newProf = {
+              ...newProf,
+              shift_time: `${formatTime12(`${inH}:${String(inMin).padStart(2, '0')}`)} - ${formatTime12(`${outH}:${String(outMin).padStart(2, '0')}`)}`,
+            };
+          }
+        }
+
+        console.log('[ProfileScreen] Shift Timing Debug:', {
+          empCode,
+          profShiftTime: newProf?.shift_time,
+          scopeInTime: newScope?.in_time,
+          scopeOutTime: newScope?.out_time,
+        });
 
         setProfileData(newProf);
 
@@ -591,7 +726,14 @@ export const ProfileScreen: React.FC = () => {
               ...meData.profile,
               emp_name: newProf?.emp_name || meData.profile?.emp_name,
             };
-            setProfileData(newProf);
+            console.log('[ProfileScreen] Shift Timing Debug:', {
+          empCode,
+          profShiftTime: newProf?.shift_time,
+          scopeInTime: newScope?.in_time,
+          scopeOutTime: newScope?.out_time,
+        });
+
+        setProfileData(newProf);
           }
         } else if (meRes.status === 'rejected' || (meRes.status === 'fulfilled' && !meRes.value.success)) {
           console.warn('[ProfileScreen] /api/auth/me/ sync skipped or pending');
@@ -655,7 +797,14 @@ export const ProfileScreen: React.FC = () => {
             address: matched.unit_add1 || matched.unit_add2 || newProf?.address,
           };
           setProfileScope(newScope);
-          setProfileData(newProf);
+          console.log('[ProfileScreen] Shift Timing Debug:', {
+          empCode,
+          profShiftTime: newProf?.shift_time,
+          scopeInTime: newScope?.in_time,
+          scopeOutTime: newScope?.out_time,
+        });
+
+        setProfileData(newProf);
         }
 
         cachedProfileData = {
@@ -735,138 +884,260 @@ export const ProfileScreen: React.FC = () => {
     : 'Not Configured';
 
   return (
+    <View style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
     <AppScreenContainer
       scrollable
       contentContainerStyle={styles.container}
+      backgroundColor="transparent"
+      style={{ backgroundColor: 'transparent' }}
       edges={['top', 'bottom']}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#C62828']} tintColor="#C62828" />}
     >
-      {/* ── Flush Edge-to-Edge Custom Header Exactly Matching Attendance Punch Header ── */}
-      <View style={styles.customHeader}>
-        <View style={styles.headerLeft}>
-          <TouchableOpacity
-            onPress={goBack}
-            style={styles.headerBackButton}
-            activeOpacity={0.7}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          >
-            <AppIcon name="arrowLeft" size={20} color="#0F172A" />
-          </TouchableOpacity>
-          <View style={styles.headerTitleWrap}>
-            <Text style={styles.headerTitleText}>{t('my_profile_title')}</Text>
+      {/* ── Unified Evening-Blush Profile Hero Header (Identity Card Merged Into Header + Concave Curve) ── */}
+      <View
+        style={{
+          position: 'relative',
+          backgroundColor: '#FCEAEA',
+          borderTopWidth: 1.5,
+          borderTopColor: 'rgba(198, 40, 40, 0.18)',
+          paddingHorizontal: ms(18),
+          paddingTop: ms(12),
+          paddingBottom: ms(38),
+          marginBottom: ms(10),
+          overflow: 'hidden',
+        }}
+      >
+        <View style={{ position: 'relative', zIndex: 3 }}>
+          {/* Top Bar: Back + Title + Logout */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: ms(14) }}>
+            <TouchableOpacity
+              onPress={goBack}
+              style={{
+                width: ms(36),
+                height: ms(36),
+                borderRadius: ms(18),
+                borderWidth: 1,
+                borderColor: '#F2C6C6',
+                backgroundColor: '#FFFFFF',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              activeOpacity={0.75}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            >
+              <AppIcon name="arrowLeft" size={18} color="#C62828" />
+            </TouchableOpacity>
+
+            <Text
+              style={{
+                fontSize: ms(13.5),
+                fontWeight: '800',
+                letterSpacing: 0.7,
+                color: '#C62828',
+                textTransform: 'uppercase',
+              }}
+            >
+              {t('my_profile_title')}
+            </Text>
+
+            <TouchableOpacity
+              onPress={logout}
+              style={{
+                width: ms(36),
+                height: ms(36),
+                borderRadius: ms(18),
+                borderWidth: 1,
+                borderColor: '#F2C6C6',
+                backgroundColor: '#FFFFFF',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              activeOpacity={0.75}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            >
+              <AppIcon name="logout" size={17} color="#EF4444" />
+            </TouchableOpacity>
           </View>
-        </View>
 
-        <TouchableOpacity
-          onPress={logout}
-          style={styles.headerLogoutBtn}
-          activeOpacity={0.7}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-        >
-          <AppIcon name="logout" size={17} color="#DC2626" />
-        </TouchableOpacity>
-      </View>
+          {/* Centered Profile Identity Block (Avatar Centered, No Active Badge) */}
+          <View style={{ alignItems: 'center', marginBottom: ms(14) }}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setIsPhotoModalVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel={t('edit_profile_photo')}
+              style={{ marginBottom: ms(8) }}
+            >
+              <View
+                style={[
+                  styles.avatarBadge,
+                  {
+                    width: ms(76),
+                    height: ms(76),
+                    borderRadius: ms(38),
+                    borderWidth: 3,
+                    borderColor: '#FFFFFF',
+                    backgroundColor: brandColor,
+                  },
+                ]}
+              >
+                {avatarSource && !avatarError ? (
+                  <Image
+                    source={avatarSource}
+                    style={styles.avatarImage}
+                    resizeMode="cover"
+                    onError={() => {
+                      if (currentUser?.avatarUrl && avatarSource?.uri !== currentUser.avatarUrl) {
+                        setAvatarSource({ uri: currentUser.avatarUrl });
+                      } else {
+                        setAvatarError(true);
+                      }
+                    }}
+                  />
+                ) : (
+                  <Text style={[styles.avatarText, { fontSize: ms(24) }]}>
+                    {initials || currentUser.username?.substring(0, 2).toUpperCase() || 'U'}
+                  </Text>
+                )}
+              </View>
+            </TouchableOpacity>
 
-      {/* 1. HERO PROFILE CARD */}
-      <View style={styles.heroCard}>
-        <View style={styles.avatarContainer}>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={() => setIsPhotoModalVisible(true)}
-            accessibilityRole="button"
-            accessibilityLabel={t('edit_profile_photo')}
-          >
-            <View style={[styles.avatarBadge, { backgroundColor: brandColor }]}>
-              {avatarSource && !avatarError ? (
-                <Image
-                  source={avatarSource}
-                  style={styles.avatarImage}
-                  resizeMode="cover"
-                  onError={() => {
-                    if (currentUser?.avatarUrl && avatarSource?.uri !== currentUser.avatarUrl) {
-                      setAvatarSource({ uri: currentUser.avatarUrl });
-                    } else {
-                      setAvatarError(true);
-                    }
-                  }}
-                />
-              ) : (
-                <Text style={styles.avatarText}>{initials || currentUser.username?.substring(0, 2).toUpperCase() || 'U'}</Text>
-              )}
-            </View>
-            <View style={styles.cameraBadgeOverlay}>
-              <AppIcon name="camera" size={13} color="#FFFFFF" />
-            </View>
-          </TouchableOpacity>
-          <View style={styles.activeStatusPill} />
-        </View>
-
-        <Text style={styles.profileName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-          {employeeName}
-        </Text>
-        <Text style={styles.profileDesignation}>
-          {profileData?.designation || currentUser.designation || 'Staff'}
-        </Text>
-
-        <View style={styles.badgeRow}>
-          <View style={styles.companyTag}>
-            <Text style={styles.companyTagText}>
-              Branch: {unitCode} • Client: {clientCode}
+            <Text
+              style={[styles.profileName, { textAlign: 'center', marginTop: 0, fontSize: ms(18) }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+            >
+              {employeeName}
             </Text>
           </View>
-        </View>
 
-        {/* Quick Action Buttons */}
-        <View style={styles.heroActionRow}>
-          <TouchableOpacity
-            style={styles.heroActionBtn}
-            onPress={() => setIsPhotoModalVisible(true)}
-            activeOpacity={0.75}
-          >
-            <AppIcon name="camera" size={14} color="#334155" />
-            <Text style={styles.heroActionText}>{t('update_photo')}</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.heroActionBtn, styles.heroActionBtnPrimary]}
-            onPress={() => {
-              setPasswordError(null);
-              setOldPassword('');
-              setNewPassword('');
-              setConfirmPassword('');
-              setIsPasswordModalVisible(true);
+          {/* Compact KPI Strip inside Header (Emp ID | Unit | Client) */}
+          <View
+            style={{
+              flexDirection: 'row',
+              backgroundColor: 'rgba(255, 255, 255, 0.92)',
+              borderWidth: 1,
+              borderColor: 'rgba(229, 231, 235, 0.95)',
+              borderRadius: ms(14),
+              paddingVertical: ms(10),
             }}
-            activeOpacity={0.75}
           >
-            <AppIcon name="lock" size={14} color="#4F46E5" />
-            <Text style={[styles.heroActionText, styles.heroActionTextPrimary]}>{t('change_password')}</Text>
-          </TouchableOpacity>
+            <View style={{ flex: 1, alignItems: 'center', borderRightWidth: 1, borderRightColor: '#E5E7EB' }}>
+              <Text style={{ fontSize: ms(13), fontWeight: '800', color: '#111827' }} numberOfLines={1}>
+                {empCode || '—'}
+              </Text>
+              <Text style={{ fontSize: ms(10), fontWeight: '600', color: '#6B7280', marginTop: ms(2) }}>
+                Emp ID
+              </Text>
+            </View>
+            <View style={{ flex: 1, alignItems: 'center', borderRightWidth: 1, borderRightColor: '#E5E7EB' }}>
+              <Text style={{ fontSize: ms(13), fontWeight: '800', color: '#111827' }} numberOfLines={1}>
+                {unitCode || '—'}
+              </Text>
+              <Text style={{ fontSize: ms(10), fontWeight: '600', color: '#6B7280', marginTop: ms(2) }}>
+                Unit
+              </Text>
+            </View>
+            <View style={{ flex: 1, alignItems: 'center' }}>
+              <Text style={{ fontSize: ms(13), fontWeight: '800', color: '#C62828' }} numberOfLines={1}>
+                {clientCode || '—'}
+              </Text>
+              <Text style={{ fontSize: ms(10), fontWeight: '600', color: '#6B7280', marginTop: ms(2) }}>
+                Client
+              </Text>
+            </View>
+          </View>
         </View>
+
+        {/* Soft Concave Bottom Curve (Exact Dashboard Hero Arch) */}
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: -winWidth * 1.7,
+            bottom: -(winWidth * 4.4 - ms(24)),
+            width: winWidth * 4.4,
+            height: winWidth * 4.4,
+            borderRadius: winWidth * 2.2,
+            backgroundColor: '#F8FAFC',
+            borderWidth: 1.5,
+            borderColor: 'rgba(198, 40, 40, 0.22)',
+            zIndex: 2,
+          }}
+        />
+      </View>
+
+      {/* SEGMENTED TABS */}
+      <View
+        style={{
+          flexDirection: 'row',
+          backgroundColor: '#EBEDF2',
+          padding: ms(4),
+          borderRadius: ms(999),
+          marginHorizontal: ms(18),
+          marginBottom: ms(14),
+        }}
+      >
+        {[
+          { key: 'overview', label: 'Overview' },
+          { key: 'work', label: 'Work & Shift' },
+          { key: 'settings', label: 'Settings' },
+        ].map((tab) => {
+          const isActive = activeProfileTab === tab.key;
+          return (
+            <TouchableOpacity
+              key={tab.key}
+              onPress={() => setActiveProfileTab(tab.key as any)}
+              activeOpacity={0.85}
+              style={{
+                flex: 1,
+                paddingVertical: ms(8),
+                borderRadius: ms(999),
+                backgroundColor: isActive ? '#C62828' : 'transparent',
+                alignItems: 'center',
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: ms(11.5),
+                  fontWeight: '700',
+                  color: isActive ? '#FFFFFF' : '#4B5563',
+                }}
+              >
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {/* LANGUAGE SWITCHER CARD */}
+      {activeProfileTab === 'settings' && (
       <View style={[styles.accordionCard, { paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
         <View style={{ flex: 1, paddingRight: 12 }}>
           <Text style={styles.accordionTitle}>{t('app_language')}</Text>
           <Text style={styles.accordionSummary}>{t('choose_preferred_language')}</Text>
         </View>
-        <LanguageToggle />
+        <View style={{ flexShrink: 0 }}><LanguageToggle /></View>
       </View>
 
+      )}
+
       {/* 2. ACCORDION: EMPLOYMENT & JOB PROFILE */}
+      {activeProfileTab === 'overview' && (
       <View style={styles.accordionCard}>
         <TouchableOpacity
           style={styles.accordionHeader}
-          onPress={() => toggleSection('identity')}
+          disabled={true}
           activeOpacity={0.7}
         >
           <View style={styles.accordionTitleLeft}>
-            <View style={[styles.iconBox, { backgroundColor: '#EFF6FF' }]}>
-              <AppIcon name="briefcase" size={16} color="#2563EB" />
+            <View style={[styles.iconBox, { backgroundColor: '#FCE8E8' }]}>
+              <Ionicons name="briefcase-outline" size={18} color="#C62828" />
             </View>
             <View style={styles.accordionTitleCol}>
               <Text style={styles.accordionTitle}>{t('employment_details')}</Text>
-              <Text style={styles.accordionSummary}>Code: {empCode} • {profileData?.status || 'Active'}</Text>
             </View>
           </View>
           <View style={styles.chevronBox}>
@@ -886,11 +1157,6 @@ export const ProfileScreen: React.FC = () => {
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>{t('alternate_ng_code')}</Text>
-              <Text style={styles.infoValue}>{profileData?.ihmscode || profileData?.ihms_code || '-'}</Text>
-            </View>
-
-            <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>{t('full_name')}</Text>
               <Text style={styles.infoValue}>{employeeName}</Text>
             </View>
@@ -898,11 +1164,6 @@ export const ProfileScreen: React.FC = () => {
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>{t('designation_label')}</Text>
               <Text style={styles.infoValue}>{profileData?.designation || currentUser.designation || '-'}</Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>{t('security_staff_grade')}</Text>
-              <Text style={styles.infoValue}>{profileData?.grade_code || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
@@ -920,7 +1181,7 @@ export const ProfileScreen: React.FC = () => {
 
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>{t('joining_date_label')}</Text>
-              <Text style={styles.infoValue}>{profileData?.joining_date || '-'}</Text>
+              <Text style={styles.infoValue}>{profileData?.joining_date || currentUser?.joiningDate || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
@@ -931,20 +1192,22 @@ export const ProfileScreen: React.FC = () => {
         )}
       </View>
 
+      )}
+
       {/* 3. ACCORDION: SITE, UNIT & SHIFT DEPLOYMENT */}
+      {activeProfileTab === 'work' && (
       <View style={styles.accordionCard}>
         <TouchableOpacity
           style={styles.accordionHeader}
-          onPress={() => toggleSection('site')}
+          disabled={true}
           activeOpacity={0.7}
         >
           <View style={styles.accordionTitleLeft}>
-            <View style={[styles.iconBox, { backgroundColor: '#F0FDFA' }]}>
-              <AppIcon name="location" size={16} color="#0D9488" />
+            <View style={[styles.iconBox, { backgroundColor: '#FCE8E8' }]}>
+              <Ionicons name="location-outline" size={18} color="#C62828" />
             </View>
             <View style={styles.accordionTitleCol}>
               <Text style={styles.accordionTitle}>{t('site_branch_shift')}</Text>
-              <Text style={styles.accordionSummary}>{unitName} • {unitCode}</Text>
             </View>
           </View>
           <View style={styles.chevronBox}>
@@ -1013,7 +1276,11 @@ export const ProfileScreen: React.FC = () => {
               <Text style={styles.infoValue}>
                 {profileData?.shift_time
                   ? profileData.shift_time.split('(')[0].trim()
-                  : (profileScope?.in_time && !profileScope.in_time.toLowerCase().includes('flexible') ? profileScope.in_time : '—')}
+                  : profileScope?.in_time && !profileScope.in_time.toLowerCase().includes('flexible')
+                    ? profileScope?.out_time
+                      ? `${profileScope.in_time} - ${profileScope.out_time}`
+                      : profileScope.in_time
+                    : '—'}
               </Text>
             </View>
 
@@ -1025,20 +1292,22 @@ export const ProfileScreen: React.FC = () => {
         )}
       </View>
 
+      )}
+
       {/* 4. ACCORDION: PERSONAL & CONTACT DETAILS */}
+      {activeProfileTab === 'overview' && (
       <View style={styles.accordionCard}>
         <TouchableOpacity
           style={styles.accordionHeader}
-          onPress={() => toggleSection('personal')}
+          disabled={true}
           activeOpacity={0.7}
         >
           <View style={styles.accordionTitleLeft}>
-            <View style={[styles.iconBox, { backgroundColor: '#EFF6FF' }]}>
-              <AppIcon name="person" size={16} color="#3B82F6" />
+            <View style={[styles.iconBox, { backgroundColor: '#FCE8E8' }]}>
+              <Ionicons name="person-outline" size={18} color="#C62828" />
             </View>
             <View style={styles.accordionTitleCol}>
               <Text style={styles.accordionTitle}>{t('personal_details')}</Text>
-              <Text style={styles.accordionSummary}>Mobile: {profileData?.emp_mobile_no ? `+91 ${profileData.emp_mobile_no}` : '-'}</Text>
             </View>
           </View>
           <View style={styles.chevronBox}>
@@ -1054,7 +1323,7 @@ export const ProfileScreen: React.FC = () => {
           <View style={styles.accordionBody}>
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>{t('primary_mobile')}</Text>
-              <Text style={styles.infoValueHighlight}>{profileData?.emp_mobile_no ? `+91 ${profileData.emp_mobile_no}` : 'Not Provided'}</Text>
+              <Text style={styles.infoValueHighlight}>{(profileData?.emp_mobile_no || (currentUser as any)?.phone) ? `+91 ${profileData?.emp_mobile_no || (currentUser as any)?.phone}` : 'Not Provided'}</Text>
             </View>
 
             <View style={styles.infoRow}>
@@ -1083,13 +1352,6 @@ export const ProfileScreen: React.FC = () => {
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>{t('blood_group')}</Text>
-              <View style={styles.bloodGroupBadge}>
-                <Text style={styles.bloodGroupText}>{profileData?.emp_blood_group || '-'}</Text>
-              </View>
-            </View>
-
-            <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>{t('educational_qualification')}</Text>
               <Text style={styles.infoValue}>{profileData?.emp_qualification || '-'}</Text>
             </View>
@@ -1103,21 +1365,22 @@ export const ProfileScreen: React.FC = () => {
           </View>
         )}
       </View>
+      )}
 
       {/* 5. ACCORDION: BANK & STATUTORY KYC DETAILS */}
+      {activeProfileTab === 'overview' && (
       <View style={styles.accordionCard}>
         <TouchableOpacity
           style={styles.accordionHeader}
-          onPress={() => toggleSection('kyc')}
+          disabled={true}
           activeOpacity={0.7}
         >
           <View style={styles.accordionTitleLeft}>
-            <View style={[styles.iconBox, { backgroundColor: '#FEF3C7' }]}>
-              <AppIcon name="shield" size={16} color="#D97706" />
+            <View style={[styles.iconBox, { backgroundColor: '#FCE8E8' }]}>
+              <Ionicons name="shield-checkmark-outline" size={18} color="#C62828" />
             </View>
             <View style={styles.accordionTitleCol}>
               <Text style={styles.accordionTitle}>{t('bank_kyc_details')}</Text>
-              <Text style={styles.accordionSummary}>PAN: {profileData?.pan_number || '-'}</Text>
             </View>
           </View>
           <View style={styles.chevronBox}>
@@ -1157,13 +1420,6 @@ export const ProfileScreen: React.FC = () => {
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>{t('kyc_approval_status')}</Text>
-              <Text style={[styles.infoValueHighlight, { color: (profileData as any)?.bank_approve === 1 || (profileData as any)?.bank_approve === 3 ? '#16A34A' : '#D97706' }]}>
-                {(profileData as any)?.bank_status || t('pending')}
-              </Text>
-            </View>
-
-            <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>{t('pf_uan_number')}</Text>
               <Text style={styles.infoValue}>{profileData?.pf_number || '-'}</Text>
             </View>
@@ -1176,106 +1432,22 @@ export const ProfileScreen: React.FC = () => {
         )}
       </View>
 
-      {/* 6. ACCORDION: SALARY & EARNINGS OVERVIEW */}
-      <View style={styles.accordionCard}>
-        <TouchableOpacity
-          style={styles.accordionHeader}
-          onPress={() => toggleSection('salary')}
-          activeOpacity={0.7}
-        >
-          <View style={styles.accordionTitleLeft}>
-            <View style={[styles.iconBox, { backgroundColor: '#DCFCE7' }]}>
-              <AppIcon name="document" size={16} color="#15803D" />
-            </View>
-            <View style={styles.accordionTitleCol}>
-              <Text style={styles.accordionTitle}>{t('salary_compensation')}</Text>
-              <Text style={styles.accordionSummary}>Net Pay: {netTakeHome} • Gross: {grossSalary}</Text>
-            </View>
-          </View>
-          <View style={styles.chevronBox}>
-            <AppIcon
-              name={expandedSections.salary ? 'chevronUp' : 'chevronDown'}
-              size={18}
-              color="#64748B"
-            />
-          </View>
-        </TouchableOpacity>
-
-        {expandedSections.salary && (
-          <View style={styles.accordionBody}>
-            <View style={styles.payrollGrid}>
-              <View style={styles.payrollBox}>
-                <Text style={styles.payrollLabel}>{t('gross_monthly')}</Text>
-                <Text style={styles.payrollAmount}>{grossSalary}</Text>
-              </View>
-              <View style={styles.payrollBox}>
-                <Text style={styles.payrollLabel}>{t('net_take_home')}</Text>
-                <Text style={[styles.payrollAmount, { color: '#15803D' }]}>{netTakeHome}</Text>
-              </View>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>{t('annual_ctc')}</Text>
-              <Text style={styles.infoValue}>{ctcSalary}</Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>{t('basic_pay')}</Text>
-              <Text style={styles.infoValue}>
-                {salaryInfo?.head1 && !isNaN(parseFloat(salaryInfo.head1)) && parseFloat(salaryInfo.head1) > 0
-                  ? `₹${parseFloat(salaryInfo.head1).toLocaleString('en-IN')}`
-                  : 'Not Configured'}
-              </Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>{t('hra_allowance')}</Text>
-              <Text style={styles.infoValue}>
-                {salaryInfo?.head2 && !isNaN(parseFloat(salaryInfo.head2)) && parseFloat(salaryInfo.head2) > 0
-                  ? `₹${parseFloat(salaryInfo.head2).toLocaleString('en-IN')}`
-                  : 'Not Configured'}
-              </Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>{t('conveyance_special')}</Text>
-              <Text style={styles.infoValue}>
-                {salaryInfo && (salaryInfo.head3 || salaryInfo.head4) ? (
-                  `₹${(parseFloat(salaryInfo.head3 || '0') + parseFloat(salaryInfo.head4 || '0')).toLocaleString('en-IN')}`
-                ) : 'Not Configured'}
-              </Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>{t('statutory_deductions')}</Text>
-              <Text style={[styles.infoValue, { color: '#B91C1C' }]}>
-                {salaryInfo && (salaryInfo.dhead1 || salaryInfo.dhead2 || salaryInfo.dhead3) ? (
-                  `- ₹${(
-                    parseFloat(salaryInfo.dhead1 || '0') +
-                    parseFloat(salaryInfo.dhead2 || '0') +
-                    parseFloat(salaryInfo.dhead3 || '0')
-                  ).toLocaleString('en-IN')}`
-                ) : 'Not Applicable'}
-              </Text>
-            </View>
-          </View>
-        )}
-      </View>
+      )}
 
       {/* 7. ACCORDION: ACCOUNT SECURITY & PASSWORD */}
+      {activeProfileTab === 'settings' && (
       <View style={styles.accordionCard}>
         <TouchableOpacity
           style={styles.accordionHeader}
-          onPress={() => toggleSection('security')}
+          disabled={true}
           activeOpacity={0.7}
         >
           <View style={styles.accordionTitleLeft}>
-            <View style={[styles.iconBox, { backgroundColor: '#EEF2FF' }]}>
-              <AppIcon name="lock" size={16} color="#4F46E5" />
+            <View style={[styles.iconBox, { backgroundColor: '#FCE8E8' }]}>
+              <Ionicons name="lock-closed-outline" size={18} color="#C62828" />
             </View>
             <View style={styles.accordionTitleCol}>
               <Text style={styles.accordionTitle}>{t('account_security')}</Text>
-              <Text style={styles.accordionSummary}>{t('manage_login_password')}</Text>
             </View>
           </View>
           <View style={styles.chevronBox}>
@@ -1306,31 +1478,80 @@ export const ProfileScreen: React.FC = () => {
               {t('security_tip')}
             </Text>
 
-            <TouchableOpacity
-              style={styles.changePasswordBtn}
-              onPress={() => {
-                setPasswordError(null);
-                setOldPassword('');
-                setNewPassword('');
-                setConfirmPassword('');
-                setIsPasswordModalVisible(true);
-              }}
-              activeOpacity={0.8}
-            >
-              <View style={styles.changePasswordBtnContent}>
-                <View style={styles.changePasswordIconCircle}>
-                  <AppIcon name="lock" size={16} color="#4F46E5" />
+            {/* Direct Inline Change Password Form inside Account Security Card */}
+            <View style={{ marginTop: ms(12), gap: ms(10) }}>
+              {passwordError && (
+                <View style={styles.passwordErrorBox}>
+                  <AppIcon name="warning" size={16} color="#DC2626" />
+                  <Text style={styles.passwordErrorText}>{passwordError}</Text>
                 </View>
-                <View>
-                  <Text style={styles.changePasswordBtnTitle}>{t('change_login_password')}</Text>
-                  <Text style={styles.changePasswordBtnSubtitle}>{t('change_password_subtitle')}</Text>
-                </View>
+              )}
+
+              <AppTextInput
+                label={t('current_password_label')}
+                placeholder={t('current_password_placeholder')}
+                value={oldPassword}
+                onChangeText={(txt) => {
+                  setOldPassword(txt);
+                  if (passwordError) setPasswordError(null);
+                }}
+                isPassword
+                iconLeft="lock"
+              />
+
+              <View>
+                <AppTextInput
+                  label={t('new_password_label')}
+                  placeholder={t('new_password_placeholder')}
+                  value={newPassword}
+                  onChangeText={(txt) => {
+                    setNewPassword(txt);
+                    if (passwordError) setPasswordError(null);
+                  }}
+                  isPassword
+                  iconLeft="lock"
+                  helperText={t('new_password_helper')}
+                />
+                <PasswordStrengthMeter password={newPassword} minChars={9} />
               </View>
-              <AppIcon name="chevronRight" size={16} color="#6366F1" />
-            </TouchableOpacity>
+
+              <View>
+                <AppTextInput
+                  label={t('confirm_password_label')}
+                  placeholder={t('confirm_password_placeholder')}
+                  value={confirmPassword}
+                  onChangeText={(txt) => {
+                    setConfirmPassword(txt);
+                    if (passwordError) setPasswordError(null);
+                  }}
+                  isPassword
+                  iconLeft="lock"
+                />
+                {confirmPassword.length > 0 && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -4 }}>
+                    <AppIcon
+                      name={newPassword === confirmPassword ? 'checkmark' : 'warning'}
+                      size={12}
+                      color={newPassword === confirmPassword ? '#15803D' : '#DC2626'}
+                    />
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: newPassword === confirmPassword ? '#15803D' : '#DC2626' }}>
+                      {newPassword === confirmPassword ? 'Passwords match' : 'Passwords do not match'}
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              <AppButton
+                title={t('change_password_title')}
+                onPress={handleChangePassword}
+                loading={isChangingPassword}
+                disabled={isChangingPassword}
+              />
+            </View>
           </View>
         )}
       </View>
+      )}
 
       {/* PHOTO ACTION SHEET MODAL */}
       <Modal
@@ -1573,5 +1794,6 @@ export const ProfileScreen: React.FC = () => {
         </TouchableWithoutFeedback>
       </Modal>
     </AppScreenContainer>
+    </View>
   );
 };

@@ -609,7 +609,7 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
         <View style={uiStyles.loadingBox}>
           <ActivityIndicator size="large" color={brandColor} />
           <Text style={uiStyles.loadingText}>
-            {isHindi ? 'MySQL से कार्य फोटो प्राप्त किए जा रहे हैं...' : 'Fetching work photos from MySQL...'}
+            {isHindi ? 'कार्य फोटो प्राप्त किए जा रहे हैं...' : 'Fetching work photos...'}
           </Text>
         </View>
       ) : errorMsg ? (

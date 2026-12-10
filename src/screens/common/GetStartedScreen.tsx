@@ -21,6 +21,8 @@ import { styles } from './GetStartedScreen.styles';
 
 const WebViewComponent: any = WebView;
 const ngGlobalLogo = require('../../assests/ng_global_logo.png');
+const slide2Img = require('../../assests/leave_png.png');
+const slide3Img = require('../../assests/collab_png.png');
 
 interface GetStartedScreenProps {
   onGetStarted: () => void;
@@ -61,8 +63,8 @@ export const GetStartedScreen: React.FC<GetStartedScreenProps> = ({ onGetStarted
   const { width, height } = useWindowDimensions();
   const [activeSlide, setActiveSlide] = useState(0);
 
-  const svgWidth = Math.min(width - 24, 370);
-  const svgHeight = Math.min(height * 0.36, 285);
+  const svgWidth = width;
+  const svgHeight = Math.min(height * 0.52, 410);
 
   const trackWidth = Math.min(width - ms(48), 360);
   const thumbSize = ms(48);
@@ -137,10 +139,8 @@ export const GetStartedScreen: React.FC<GetStartedScreenProps> = ({ onGetStarted
       overflow: hidden;
     }
     svg {
-      width: 100%;
-      height: 100%;
-      max-width: 100%;
-      max-height: 100%;
+      width: 112%;
+      height: 112%;
       display: block;
     }
   </style>
@@ -162,16 +162,18 @@ export const GetStartedScreen: React.FC<GetStartedScreenProps> = ({ onGetStarted
     >
       <StatusBar
         barStyle="dark-content"
-        {...(Platform.OS === 'android' ? ({ backgroundColor: '#F8FAFC' } as any) : {})}
+        {...(Platform.OS === 'android' ? ({ backgroundColor: '#F4F6F9' } as any) : {})}
       />
+
+      {/* Subtle diagonal geometric stripes */}
+      <View style={styles.stripe1} pointerEvents="none" />
+      <View style={styles.stripe2} pointerEvents="none" />
 
       {/* Brand Header */}
       <View style={styles.brandSection}>
         <View style={styles.logoBadge}>
           <Image source={ngGlobalLogo} style={styles.logoImg} resizeMode="contain" />
         </View>
-        <Text style={styles.appTitle}>NG Global CRM</Text>
-        <Text style={styles.appSubtitle}>Smart Workforce Management</Text>
       </View>
 
       {/* Swipeable 3-Slide Carousel */}
@@ -184,11 +186,11 @@ export const GetStartedScreen: React.FC<GetStartedScreenProps> = ({ onGetStarted
         >
           {/* Slide 1: gemini-svg.svg */}
           <View style={[styles.slidePage, { width }]}>
-            <View style={{ width: svgWidth, height: svgHeight }} pointerEvents="none">
+            <View style={{ width: svgWidth, height: Math.min(height * 0.56, 440) }} pointerEvents="none">
               <WebViewComponent
                 originWhitelist={['*']}
                 source={{ html: svgHtml }}
-                style={{ width: svgWidth, height: svgHeight, backgroundColor: 'transparent' }}
+                style={{ width: svgWidth, height: Math.min(height * 0.56, 440), backgroundColor: 'transparent' }}
                 scrollEnabled={false}
                 showsHorizontalScrollIndicator={false}
                 showsVerticalScrollIndicator={false}
@@ -198,21 +200,21 @@ export const GetStartedScreen: React.FC<GetStartedScreenProps> = ({ onGetStarted
             </View>
           </View>
 
-          {/* Slide 2 & 3: Colorful Circular Icon Cards Grid */}
-          {SLIDES.slice(1).map((slide) => (
-            <View key={slide.key} style={[styles.slidePage, { width }]}>
-              <View style={styles.iconGrid}>
-                {slide.items?.map((item) => (
-                  <View key={item.label} style={styles.iconGridCard}>
-                    <View style={[styles.iconCircle, { backgroundColor: item.bg }]}>
-                      <AppIcon name={item.icon} size={22} color="#FFFFFF" />
-                    </View>
-                    <Text style={styles.iconCardLabel}>{item.label}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          ))}
+          {/* Slide 2 & 3: Uploaded Illustrations */}
+          <View style={[styles.slidePage, { width }]}>
+            <Image
+              source={slide2Img}
+              style={{ width: svgWidth, height: svgHeight, borderRadius: 20 }}
+              resizeMode="contain"
+            />
+          </View>
+          <View style={[styles.slidePage, { width }]}>
+            <Image
+              source={slide3Img}
+              style={{ width: svgWidth, height: svgHeight, borderRadius: 20 }}
+              resizeMode="contain"
+            />
+          </View>
         </ScrollView>
       </View>
 

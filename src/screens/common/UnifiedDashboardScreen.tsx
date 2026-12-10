@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,10 +9,18 @@ import {
   RefreshControl,
   Image,
   Linking,
+  PanResponder,
+  LayoutAnimation,
+  Animated,
   useWindowDimensions,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
+import { WebView } from 'react-native-webview';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { styles } from './UnifiedDashboardScreen.styles';
+
+const WebViewComponent: any = WebView;
 import {
   AppScreenContainer,
   AppIcon,
@@ -86,7 +94,7 @@ interface FeatureCardConfig {
 function parseDojDate(rawStr?: string | null): Date | null {
   if (!rawStr) return null;
   const s = String(rawStr).trim();
-  if (!s || s === '—' || s === '-' || s.toLowerCase() === 'null' || s.toLowerCase() === 'undefined') return null;
+  if (!s || s === 'â€”' || s === '-' || s.toLowerCase() === 'null' || s.toLowerCase() === 'undefined') return null;
 
   if (s.includes('/') || (s.includes('-') && s.split('-')[0].length <= 2)) {
     const delimiter = s.includes('/') ? '/' : '-';
@@ -233,7 +241,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
     title: '',
   });
 
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = '#C62828';
   const userRole = String(currentUser?.role || '').toUpperCase();
   const isCompanyAdmin =
     userRole === 'COMPANY_ADMIN' ||
@@ -260,6 +268,86 @@ export const UnifiedDashboardScreen: React.FC = () => {
     breakEnds: [],
   });
   const [breakLoading, setBreakLoading] = useState<boolean>(false);
+  const [activeDial, setActiveDial] = useState<'punch' | 'break'>('punch');
+  const activeDialRef = useRef<'punch' | 'break'>('punch');
+  const dialProgress = useRef(new Animated.Value(0)).current;
+
+  // Button Swipe State
+  const [activeButton, setActiveButton] = useState<'break' | 'shift'>('break');
+  const activeButtonRef = useRef<'break' | 'shift'>('break');
+  const buttonProgress = useRef(new Animated.Value(0)).current;
+
+  const switchDial = (target: 'punch' | 'break') => {
+    activeDialRef.current = target;
+    setActiveDial(target);
+    Animated.spring(dialProgress, {
+      toValue: target === 'break' ? 1 : 0,
+      useNativeDriver: true,
+      tension: 32,
+      friction: 10,
+    }).start();
+  };
+
+  const dialPanResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gs) =>
+        Math.abs(gs.dx) > 8 && Math.abs(gs.dx) > Math.abs(gs.dy) * 1.2,
+      onPanResponderMove: (_, gs) => {
+        const base = activeDialRef.current === 'break' ? 1 : 0;
+        const next = Math.max(0, Math.min(1, base + -gs.dx / 130));
+        dialProgress.setValue(next);
+      },
+      onPanResponderRelease: (_, gs) => {
+        const current = activeDialRef.current;
+        let target: 'punch' | 'break' = current;
+        if (gs.dx < -35 || gs.vx < -0.3) {
+          target = 'break';
+        } else if (gs.dx > 35 || gs.vx > 0.3) {
+          target = 'punch';
+        }
+        switchDial(target);
+      },
+      onPanResponderTerminate: () => {
+        switchDial(activeDialRef.current);
+      },
+    })
+  ).current;
+
+  const switchButton = (target: 'break' | 'shift') => {
+    activeButtonRef.current = target;
+    setActiveButton(target);
+    Animated.spring(buttonProgress, {
+      toValue: target === 'shift' ? 1 : 0,
+      useNativeDriver: true,
+      tension: 70,
+      friction: 9,
+    }).start();
+  };
+
+  const buttonPanResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gs) =>
+        Math.abs(gs.dx) > 8 && Math.abs(gs.dx) > Math.abs(gs.dy) * 1.2,
+      onPanResponderMove: (_, gs) => {
+        const base = activeButtonRef.current === 'shift' ? 1 : 0;
+        const next = Math.max(0, Math.min(1, base + -gs.dx / 130));
+        buttonProgress.setValue(next);
+      },
+      onPanResponderRelease: (_, gs) => {
+        const current = activeButtonRef.current;
+        let target: 'break' | 'shift' = current;
+        if (gs.dx < -35 || gs.vx < -0.3) {
+          target = 'shift';
+        } else if (gs.dx > 35 || gs.vx > 0.3) {
+          target = 'break';
+        }
+        switchButton(target);
+      },
+      onPanResponderTerminate: () => {
+        switchButton(activeButtonRef.current);
+      },
+    })
+  ).current;
   const [breakElapsedTimer, setBreakElapsedTimer] = useState<string>('00:00:00');
 
   /**
@@ -1791,6 +1879,100 @@ export const UnifiedDashboardScreen: React.FC = () => {
     companyState ||
     '';
 
+  // Expandable Bottom Features Drawer State + Smooth Slide Animation
+  const [isBottomDrawerOpen, setIsBottomDrawerOpen] = useState(false);
+  const drawerAnim = useRef(new Animated.Value(0)).current;
+  const toggleBottomDrawer = () => {
+    const next = !isBottomDrawerOpen;
+    setIsBottomDrawerOpen(next);
+    Animated.timing(drawerAnim, {
+      toValue: next ? 1 : 0,
+      duration: 260,
+      useNativeDriver: false,
+    }).start();
+  };
+
+  // Interactive Hero Scenes & Daily Quotes (Morning / Afternoon / Evening)
+  const [sceneIdx, setSceneIdx] = useState<number>(() => {
+    const h = new Date().getHours();
+    return h < 12 ? 0 : h < 17 ? 1 : 2;
+  });
+  const sceneScaleAnim = useRef(new Animated.Value(1)).current;
+
+  const dayOfMonth = new Date().getDate();
+  const HERO_SCENES = useMemo(() => {
+    const morningQuotesEn = [
+      'Keep up the good work. You are doing great today.',
+      'Fresh morning, fresh start. Make today count!',
+      'Consistency builds excellence. Have a productive shift!',
+    ];
+    const morningQuotesHi = [
+      'अच्छा काम जारी रखें। आप आज बहुत बढ़िया कर रहे हैं।',
+      'नई सुबह, नई शुरुआत। आज का दिन शानदार बनाएं!',
+      'निरंतरता ही सफलता की कुंजी है। शुभ दिन!',
+    ];
+    const afternoonQuotesEn = [
+      'Halfway through your shift. Stay focused and energized.',
+      'Keep the momentum going — you are making great progress!',
+      'Stay hydrated and steady through the afternoon.',
+    ];
+    const afternoonQuotesHi = [
+      'शिफ्ट का आधा समय पूरा हो चुका है। ऊर्जा बनाए रखें।',
+      'शानदार गति जारी रखें — आप बेहतरीन काम कर रहे हैं!',
+      'दोपहर में भी अपना ध्यान और उत्साह बनाए रखें।',
+    ];
+    const eveningQuotesEn = [
+      'Wrapping up for the day. Great effort on your shift!',
+      'Finish strong and review your tasks before punch out.',
+      'Another day of solid dedication. Well done today!',
+    ];
+    const eveningQuotesHi = [
+      'दिन का काम समेटने का समय। आज का प्रयास शानदार रहा!',
+      'पंच आउट से पहले अपने सभी कार्य जांच लें।',
+      'आज की आपकी मेहनत सराहनीय रही। शाबाश!',
+    ];
+    const qIdx = dayOfMonth % 3;
+    return [
+      {
+        greeting: isHindi ? 'सुप्रभात,' : 'Good Morning,',
+        motto: isHindi ? morningQuotesHi[qIdx] : morningQuotesEn[qIdx],
+        pill: isHindi ? 'सुबह की शिफ्ट • बदलने के लिए टैप करें' : 'Morning Shift • Tap to switch view',
+        orbColor: '#F59E0B',
+        haloColor: 'rgba(245, 158, 11, 0.18)',
+        bgTint: '#FFF7F7',
+        icon: 'sunny' as const,
+      },
+      {
+        greeting: isHindi ? 'नमस्कार,' : 'Good Afternoon,',
+        motto: isHindi ? afternoonQuotesHi[qIdx] : afternoonQuotesEn[qIdx],
+        pill: isHindi ? 'दोपहर सिंक • बदलने के लिए टैप करें' : 'Mid-Day Sync • Tap to switch view',
+        orbColor: '#EA580C',
+        haloColor: 'rgba(234, 88, 12, 0.18)',
+        bgTint: '#FFF5F2',
+        icon: 'partly-sunny' as const,
+      },
+      {
+        greeting: isHindi ? 'शुभ संध्या,' : 'Good Evening,',
+        motto: isHindi ? eveningQuotesHi[qIdx] : eveningQuotesEn[qIdx],
+        pill: isHindi ? 'शाम मोड • बदलने के लिए टैप करें' : 'Wrap-Up Mode • Tap to switch view',
+        orbColor: '#C62828',
+        haloColor: 'rgba(198, 40, 40, 0.18)',
+        bgTint: '#FCEAEA',
+        icon: 'moon' as const,
+      },
+    ];
+  }, [isHindi, dayOfMonth]);
+
+  const activeScene = HERO_SCENES[sceneIdx] || HERO_SCENES[0];
+
+  const cycleShiftScene = () => {
+    setSceneIdx((prev) => (prev + 1) % HERO_SCENES.length);
+    Animated.sequence([
+      Animated.timing(sceneScaleAnim, { toValue: 1.08, duration: 160, useNativeDriver: true }),
+      Animated.timing(sceneScaleAnim, { toValue: 1, duration: 180, useNativeDriver: true }),
+    ]).start();
+  };
+
   /**
    * CANONICAL FEATURE REGISTRY (Gated strictly by live MySQL menu permissions)
    */
@@ -1992,7 +2174,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
       targetScreen: 'ProfileTab',
       isAvailable: () => true,
     },
-    // ── ROOT ADMIN EXCLUSIVE OPERATIONS & TENANT RBAC CONTROLS ──
+    // â”€â”€ ROOT ADMIN EXCLUSIVE OPERATIONS & TENANT RBAC CONTROLS â”€â”€
     // 17. Site Units & Geofencing (Company Admin / Root Admin)
     {
       id: 'admin_site_units',
@@ -2092,7 +2274,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
       targetScreen: 'AdminSalarySlip',
       isAvailable: () => isCompanyAdmin,
     },
-    // 25. Document Verify — Company Admin ko hamesha, baaki roles ko sirf RBAC 'Document Verify' permission se
+    // 25. Document Verify â€” Company Admin ko hamesha, baaki roles ko sirf RBAC 'Document Verify' permission se
     {
       id: 'admin_doc_verify',
       title: 'Document Verify',
@@ -2173,7 +2355,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
     }
 
     return ALL_FEATURES.filter((card) => {
-      // These cards are strictly Company Admin only — never show to any other role
+      // These cards are strictly Company Admin only â€” never show to any other role
       if (card.id === 'admin_attendance_review') return false;
       if (card.id === 'admin_work_images_review') return false;
       if (card.id === 'admin_leave_policy') return false;
@@ -2183,7 +2365,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
       if (card.id === 'admin_create_role') return false;
       if (card.id === 'admin_role_rbac') return false;
       if (card.id === 'admin_salary_slips') return false;
-      // Document Verify: sirf RBAC 'Document Verify' permission se — koi bhi role
+      // Document Verify: sirf RBAC 'Document Verify' permission se â€” koi bhi role
       if (card.id === 'admin_doc_verify') {
         return hasMenuAccess('Document Verify');
       }
@@ -2204,95 +2386,320 @@ export const UnifiedDashboardScreen: React.FC = () => {
     (hasMenuAccess('Attendance Sheet') || hasMenuAccess('Android Attendance Logs'));
 
   return (
-    <AppScreenContainer
-      scrollable
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          colors={[brandColor, '#0F766E']}
-          tintColor={brandColor}
-          progressBackgroundColor="#FFFFFF"
-        />
-      }
-      contentContainerStyle={[styles.container, { paddingBottom: bottomInset + 30 }]}
-      backgroundColor={colors.background}
-    >
-      {/* Header Bar */}
-        <View style={styles.headerBar}>
-          <TouchableOpacity
-            style={styles.headerProfileGroup}
-            onPress={() => {
-              if (!isCompanyAdmin && !isSuperAdmin) {
-                navigate('ProfileTab');
+    <View style={{ flex: 1, backgroundColor: '#F8FAFC', overflow: 'hidden' }}>
+      <AppScreenContainer
+        scrollable
+        edges={['top', 'left', 'right']}
+        backgroundColor="transparent"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[brandColor, '#C62828']}
+            tintColor={brandColor}
+            progressBackgroundColor="#FFFFFF"
+          />
+        }
+        contentContainerStyle={[styles.container, { paddingBottom: Math.max(insets.bottom, ms(16)) + ms(96) }]}
+      >
+      {/* Balanced Light-Blush Hero Banner (Reference Design, Full Width Edge-to-Edge) */}
+      <View
+        style={{
+          position: 'relative',
+          marginHorizontal: -spacing.md,
+          marginTop: -spacing.xs,
+          backgroundColor: activeScene.bgTint,
+          borderTopWidth: 1.5,
+          borderTopColor: 'rgba(198, 40, 40, 0.18)',
+          paddingHorizontal: spacing.md,
+          paddingTop: ms(14),
+          paddingBottom: ms(34),
+          overflow: 'hidden',
+        }}
+      >
+        {/* Hero Foreground Content */}
+        <View style={{ position: 'relative', zIndex: 3 }}>
+          {/* Top Row: Larger Avatar (No Badge) + Greeting + Properly Aligned Bell & Logout */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: ms(10) }}>
+            <TouchableOpacity
+              style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: ms(10), gap: ms(12) }}
+              onPress={() => {
+                if (!isCompanyAdmin && !isSuperAdmin) {
+                  navigate('ProfileTab');
+                }
+              }}
+              activeOpacity={isCompanyAdmin || isSuperAdmin ? 1 : 0.75}
+              disabled={isCompanyAdmin || isSuperAdmin}
+              accessibilityLabel={
+                isSuperAdmin
+                  ? 'Super Administrator'
+                  : isCompanyAdmin
+                  ? 'Company Administrator'
+                  : 'View Profile'
               }
-            }}
-            activeOpacity={isCompanyAdmin || isSuperAdmin ? 1 : 0.75}
-            disabled={isCompanyAdmin || isSuperAdmin}
-            accessibilityLabel={
-              isSuperAdmin
-                ? 'Super Administrator'
-                : isCompanyAdmin
-                ? 'Company Administrator'
-                : 'View Profile'
-            }
-          >
-            <View style={[styles.avatarCircle, { backgroundColor: brandColor, overflow: 'hidden' }]}>
-              {currentUser?.avatarUrl && !dashboardAvatarError && apiClient.getImageSource(currentUser.avatarUrl) ? (
-                <Image
-                  source={apiClient.getImageSource(currentUser.avatarUrl)!}
-                  style={{ width: '100%', height: '100%' }}
-                  resizeMode="cover"
-                  onError={() => setDashboardAvatarError(true)}
-                />
-              ) : (
-                <Text style={styles.avatarInitials}>
-                  {employeeName.substring(0, 2).toUpperCase()}
-                </Text>
-              )}
-            </View>
-            <View style={styles.headerTextWrap}>
-              <Text style={styles.greetingTitle} numberOfLines={1}>
-                {employeeName}
-              </Text>
-            </View>
-          </TouchableOpacity>
-
-          <View style={styles.headerRightGroup}>
-            <LanguageToggle compact />
-            {/* Global Notification Bell Icon (Left of Logout) */}
-            <TouchableOpacity
-              style={styles.bellButton}
-              onPress={() => navigate('Notifications')}
-              activeOpacity={0.7}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="View Notifications"
             >
-              <AppIcon name="bell" size={19} color="#334155" />
-              {unreadCount > 0 && (
-                <View style={styles.bellBadge}>
-                  <Text style={styles.bellBadgeText}>
-                    {unreadCount > 9 ? '9+' : unreadCount}
+              <View
+                style={[
+                  styles.avatarCircle,
+                  {
+                    width: ms(54),
+                    height: ms(54),
+                    borderRadius: ms(27),
+                    backgroundColor: '#C62828',
+                    borderWidth: 2.5,
+                    borderColor: '#FFFFFF',
+                    overflow: 'hidden',
+                  },
+                ]}
+              >
+                {currentUser?.avatarUrl && !dashboardAvatarError && apiClient.getImageSource(currentUser.avatarUrl) ? (
+                  <Image
+                    source={apiClient.getImageSource(currentUser.avatarUrl)!}
+                    style={{ width: '100%', height: '100%' }}
+                    resizeMode="cover"
+                    onError={() => setDashboardAvatarError(true)}
+                  />
+                ) : (
+                  <Text style={[styles.avatarInitials, { fontSize: ms(18) }]}>
+                    {employeeName.substring(0, 2).toUpperCase()}
                   </Text>
-                </View>
-              )}
+                )}
+              </View>
+
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: ms(12), fontWeight: '700', color: '#C62828', lineHeight: ms(15) }}>
+                  {activeScene.greeting}
+                </Text>
+                <Text style={{ fontSize: ms(18), fontWeight: '800', fontFamily: Platform.select({ ios: 'AvenirNext-Bold', android: 'sans-serif-condensed' }), color: '#111827', lineHeight: ms(22) }} numberOfLines={1}>
+                  {employeeName}
+                </Text>
+                <Text style={{ fontSize: ms(11.5), fontWeight: '600', color: '#4B5563', marginTop: ms(2) }} numberOfLines={1}>
+                  {currentUser?.role || 'Staff'} • {currentUser?.empCode || currentUser?.username || ''}
+                </Text>
+              </View>
             </TouchableOpacity>
 
-            {/* Logout Button */}
-            <TouchableOpacity
-              style={styles.logoutButton}
-              onPress={() => setLogoutModalVisible(true)}
-              activeOpacity={0.7}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="Sign Out"
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(8), flexShrink: 0, zIndex: 5 }}>
+              <TouchableOpacity
+                style={[styles.bellButton, { width: ms(38), height: ms(38), borderRadius: ms(19), backgroundColor: '#FFFFFF', borderColor: '#F2C6C6' }]}
+                onPress={() => navigate('Notifications')}
+                activeOpacity={0.7}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="View Notifications"
+              >
+                <AppIcon name="bell" size={ms(18)} color="#334155" />
+                {unreadCount > 0 && (
+                  <View style={styles.bellBadge}>
+                    <Text style={styles.bellBadgeText}>
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.logoutButton, { width: ms(38), height: ms(38), borderRadius: ms(19), backgroundColor: '#FFFFFF', borderColor: '#F2C6C6' }]}
+                onPress={() => setLogoutModalVisible(true)}
+                activeOpacity={0.7}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Sign Out"
+              >
+                <AppIcon name="logout" size={ms(17)} color="#EF4444" />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Aligned Row: Motto + Shift Pill (Left) & Sunrise/Workspace Illustration (Right) */}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: ms(8),
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{
+                  fontSize: ms(11.5),
+                  fontWeight: '500',
+                  color: '#4B5563',
+                  lineHeight: ms(16),
+                  marginBottom: ms(8),
+                }}
+                numberOfLines={2}
+              >
+                {activeScene.motto}
+              </Text>
+
+              <TouchableOpacity
+                onPress={cycleShiftScene}
+                activeOpacity={0.8}
+                style={{
+                  alignSelf: 'flex-start',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: ms(6),
+                  backgroundColor: '#FFFFFF',
+                  borderWidth: 1,
+                  borderColor: '#F2C6C6',
+                  paddingVertical: ms(6),
+                  paddingHorizontal: ms(11),
+                  borderRadius: 999,
+                  elevation: 2,
+                  shadowColor: '#C62828',
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: 0.08,
+                  shadowRadius: 6,
+                }}
+              >
+                <Ionicons name={activeScene.icon} size={ms(14)} color={activeScene.orbColor} />
+                <Text style={{ fontSize: ms(11), fontWeight: '700', color: '#111827' }} numberOfLines={1}>
+                  {activeScene.pill}
+                  {latestPunch && !latestPunch.out_time ? (isHindi ? ' • पंच इन' : ' • Active') : ''}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Inline Right Sunrise & Workspace Illustration */}
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                width: ms(108),
+                height: ms(72),
+                flexShrink: 0,
+                transform: [{ scale: sceneScaleAnim }],
+              }}
             >
-              <AppIcon name="logout" size={18} color="#EF4444" />
-            </TouchableOpacity>
+              <View
+                style={{
+                  position: 'absolute',
+                  right: ms(10),
+                  top: 0,
+                  width: ms(46),
+                  height: ms(46),
+                  borderRadius: ms(23),
+                  backgroundColor: activeScene.haloColor,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <View
+                  style={{
+                    width: ms(26),
+                    height: ms(26),
+                    borderRadius: ms(13),
+                    backgroundColor: activeScene.orbColor,
+                    opacity: 0.92,
+                  }}
+                />
+              </View>
+              {/* Fluffy 3-Bump Cloud overlapping Sun (Compact, shifted left) */}
+              <View
+                style={{
+                  position: 'absolute',
+                  right: ms(34),
+                  top: ms(24),
+                  width: ms(34),
+                  height: ms(10),
+                  borderRadius: ms(5),
+                  backgroundColor: 'rgba(255, 255, 255, 0.96)',
+                }}
+              />
+              <View
+                style={{
+                  position: 'absolute',
+                  right: ms(50),
+                  top: ms(18),
+                  width: ms(14),
+                  height: ms(14),
+                  borderRadius: ms(7),
+                  backgroundColor: 'rgba(255, 255, 255, 0.96)',
+                }}
+              />
+              <View
+                style={{
+                  position: 'absolute',
+                  right: ms(41),
+                  top: ms(14),
+                  width: ms(16),
+                  height: ms(16),
+                  borderRadius: ms(8),
+                  backgroundColor: 'rgba(255, 255, 255, 0.96)',
+                }}
+              />
+              <View
+                style={{
+                  position: 'absolute',
+                  right: ms(33),
+                  top: ms(19),
+                  width: ms(11),
+                  height: ms(11),
+                  borderRadius: ms(5.5),
+                  backgroundColor: 'rgba(255, 255, 255, 0.96)',
+                }}
+              />
+              <View
+                style={{
+                  position: 'absolute',
+                  right: ms(2),
+                  bottom: ms(2),
+                  width: ms(84),
+                  height: ms(4),
+                  borderRadius: ms(2),
+                  backgroundColor: 'rgba(198, 40, 40, 0.22)',
+                }}
+              />
+              <View
+                style={{
+                  position: 'absolute',
+                  right: ms(30),
+                  bottom: ms(6),
+                  width: ms(32),
+                  height: ms(20),
+                  borderRadius: ms(3),
+                  backgroundColor: 'rgba(30, 41, 59, 0.85)',
+                  padding: ms(3),
+                }}
+              >
+                <View style={{ flex: 1, borderRadius: ms(1.5), backgroundColor: '#FFFFFF' }} />
+              </View>
+              <View
+                style={{
+                  position: 'absolute',
+                  right: ms(14),
+                  bottom: ms(6),
+                  width: ms(9),
+                  height: ms(11),
+                  borderRadius: ms(2),
+                  backgroundColor: 'rgba(198, 40, 40, 0.78)',
+                }}
+              />
+            </Animated.View>
           </View>
         </View>
 
-        {/* Sleek Compact Enterprise Info Card */}
-        <View style={styles.compactCompanyCard}>
+        {/* Soft Concave Bottom Curve (.hero-banner::after — exact arch across full width) */}
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: -winWidth * 1.7,
+            bottom: -(winWidth * 4.4 - ms(24)),
+            width: winWidth * 4.4,
+            height: winWidth * 4.4,
+            borderRadius: winWidth * 2.2,
+            backgroundColor: '#F8FAFC',
+            borderWidth: 1.5,
+            borderColor: 'rgba(198, 40, 40, 0.22)',
+            zIndex: 2,
+          }}
+        />
+      </View>
+
+        {/* Sleek Compact Enterprise Info Card (Admin only) */}
+        {isCompanyAdmin && (
+          <View style={styles.compactCompanyCard}>
           {/* Top Row: Company Icon, Name & Code */}
           <View style={styles.compactCompanyTopRow}>
             <View style={styles.compactLogoWrap}>
@@ -2313,11 +2720,11 @@ export const UnifiedDashboardScreen: React.FC = () => {
               <View style={styles.compactDetailLabelRow}>
                 <AppIcon name="location" size={11} color="#0D9488" />
                 <Text style={styles.compactDetailLabel}>
-                  {isCompanyAdmin ? (isHindi ? 'मुख्य कार्यालय' : 'HEAD OFFICE') : (isHindi ? 'यूनिट' : 'UNIT')}
+                  {isCompanyAdmin ? (isHindi ? 'à¤®à¥à¤–à¥à¤¯ à¤•à¤¾à¤°à¥à¤¯à¤¾à¤²à¤¯' : 'HEAD OFFICE') : (isHindi ? 'à¤¯à¥‚à¤¨à¤¿à¤Ÿ' : 'UNIT')}
                 </Text>
               </View>
               <Text style={styles.compactDetailVal} numberOfLines={1} ellipsizeMode="tail">
-                {isCompanyAdmin ? (companyLocation || '—') : (assignedUnitName || '—')}
+                {isCompanyAdmin ? (companyLocation || 'â€”') : (assignedUnitName || 'â€”')}
                 {companyPin ? ` (${companyPin})` : ''}
               </Text>
             </View>
@@ -2329,41 +2736,42 @@ export const UnifiedDashboardScreen: React.FC = () => {
             <View style={styles.compactDetailItem}>
               <View style={styles.compactDetailLabelRow}>
                 <AppIcon name="map-pin" size={11} color="#6366F1" />
-                <Text style={styles.compactDetailLabel}>{isHindi ? 'शहर और क्षेत्र' : 'CITY & REGION'}</Text>
+                <Text style={styles.compactDetailLabel}>{isHindi ? 'à¤¶à¤¹à¤° à¤”à¤° à¤•à¥à¤·à¥‡à¤¤à¥à¤°' : 'CITY & REGION'}</Text>
               </View>
               <Text style={styles.compactDetailVal} numberOfLines={1} ellipsizeMode="tail">
                 {isCompanyAdmin
-                  ? ([companyCity, companyState].filter(Boolean).join(', ') || '—')
-                  : ([assignedUnitCity, assignedUnitState].filter(Boolean).join(', ') || [companyCity, companyState].filter(Boolean).join(', ') || '—')}
+                  ? ([companyCity, companyState].filter(Boolean).join(', ') || 'â€”')
+                  : ([assignedUnitCity, assignedUnitState].filter(Boolean).join(', ') || [companyCity, companyState].filter(Boolean).join(', ') || 'â€”')}
               </Text>
             </View>
           </View>
         </View>
+        )}
 
         {/* Company Admin Enterprise Overview Tiles (Total Units & Total Workers) */}
         {isCompanyAdmin && (
           <>
-            <Text style={styles.sectionHeaderTitle}>{isHindi ? 'कंपनी सारांश' : 'ENTERPRISE OVERVIEW'}</Text>
+            <Text style={styles.sectionHeaderTitle}>{isHindi ? 'à¤•à¤‚à¤ªà¤¨à¥€ à¤¸à¤¾à¤°à¤¾à¤‚à¤¶' : 'ENTERPRISE OVERVIEW'}</Text>
             <View style={styles.kpiGrid}>
               {/* Total Units */}
               <TouchableOpacity
                 style={styles.kpiTile}
                 activeOpacity={0.8}
                 onPress={() => {
-                  console.log('[Dashboard] 🔘 KPI Tile Clicked: "Total Units" -> Navigating to: SiteUnits');
+                  console.log('[Dashboard] ðŸ”˜ KPI Tile Clicked: "Total Units" -> Navigating to: SiteUnits');
                   navigate('SiteUnits');
                 }}
               >
                 <View style={styles.kpiTop}>
                   <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>
-                    {isHindi ? 'कुल यूनिट्स' : 'Total Units'}
+                    {isHindi ? 'à¤•à¥à¤² à¤¯à¥‚à¤¨à¤¿à¤Ÿà¥à¤¸' : 'Total Units'}
                   </Text>
-                  <View style={[styles.kpiIconDot, { backgroundColor: '#CCFBF1' }]}>
-                    <AppIcon name="location" size={14} color="#0F766E" />
+                  <View style={[styles.kpiIconDot, { backgroundColor: '#FCE8E8' }]}>
+                    <AppIcon name="location" size={14} color="#C62828" />
                   </View>
                 </View>
                 <Text style={styles.kpiValue}>{adminUnitsCount}</Text>
-                <Text style={styles.kpiSubtext}>{isHindi ? 'सक्रिय साइट्स' : 'Active Sites'}</Text>
+                <Text style={styles.kpiSubtext}>{isHindi ? 'à¤¸à¤•à¥à¤°à¤¿à¤¯ à¤¸à¤¾à¤‡à¤Ÿà¥à¤¸' : 'Active Sites'}</Text>
               </TouchableOpacity>
 
               {/* Total Workers (Clickable to view Workers Directory) */}
@@ -2374,14 +2782,14 @@ export const UnifiedDashboardScreen: React.FC = () => {
               >
                 <View style={styles.kpiTop}>
                   <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>
-                    {isHindi ? 'कुल कर्मचारी' : 'Total Workers'}
+                    {isHindi ? 'à¤•à¥à¤² à¤•à¤°à¥à¤®à¤šà¤¾à¤°à¥€' : 'Total Workers'}
                   </Text>
-                  <View style={[styles.kpiIconDot, { backgroundColor: '#EDE9FE' }]}>
-                    <AppIcon name="users" size={14} color="#7C3AED" />
+                  <View style={[styles.kpiIconDot, { backgroundColor: '#FCE8E8' }]}>
+                    <AppIcon name="users" size={14} color="#C62828" />
                   </View>
                 </View>
                 <Text style={styles.kpiValue}>{adminWorkersCount}</Text>
-                <Text style={styles.kpiSubtext}>{isHindi ? 'तैनात स्टाफ (देखें)' : 'Deployed Staff (Tap)'}</Text>
+                <Text style={styles.kpiSubtext}>{isHindi ? 'à¤¤à¥ˆà¤¨à¤¾à¤¤ à¤¸à¥à¤Ÿà¤¾à¤« (à¤¦à¥‡à¤–à¥‡à¤‚)' : 'Deployed Staff (Tap)'}</Text>
               </TouchableOpacity>
             </View>
           </>
@@ -2392,13 +2800,369 @@ export const UnifiedDashboardScreen: React.FC = () => {
           <View style={styles.syncBanner}>
             <ActivityIndicator size="small" color={brandColor} />
             <Text style={styles.syncBannerText}>
-              {isHindi ? 'लाइव रिकॉर्ड अपडेट हो रहे हैं...' : 'Updating live records...'}
+              {isHindi ? 'à¤²à¤¾à¤‡à¤µ à¤°à¤¿à¤•à¥‰à¤°à¥à¤¡ à¤…à¤ªà¤¡à¥‡à¤Ÿ à¤¹à¥‹ à¤°à¤¹à¥‡ à¤¹à¥ˆà¤‚...' : 'Updating live records...'}
             </Text>
           </View>
         )}
 
-        {/* Shift Attendance Card (Shown if user has attendance menu access) */}
-        {canAccessPunch && (
+        {/* Employee Clock, Circular Punch Button & 3-Column Time Stats (No card box) */}
+        {canAccessPunch && !isCompanyAdmin && (
+          <View style={{ marginBottom: ms(14) }}>
+            <View style={styles.clockSection}>
+              <Text
+                style={[
+                  styles.digitalTime,
+                  {
+                    fontSize: ms(22),
+                    fontWeight: '900',
+                    fontFamily: Platform.select({ ios: 'AvenirNext-Bold', android: 'sans-serif-condensed' }),
+                    color: '#111827',
+                  },
+                ]}
+              >
+                {new Date().toLocaleTimeString('en-IN', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hour12: true,
+                })}
+              </Text>
+              <Text style={styles.dateText}>
+                {new Date().toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: '2-digit',
+                  year: 'numeric',
+                })}{' '}
+                {' \u2022 '}{new Date().toLocaleDateString('en-US', { weekday: 'long' })}
+              </Text>
+            </View>
+
+            {/* Center Stage: Both dials stay mounted; swipe morphs one down to the side and the other up to center */}
+            <Animated.View
+              {...(punchInfo.isDutyActive ? dialPanResponder.panHandlers : {})}
+              style={{
+                width: '100%',
+                height: ms(225),
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginBottom: ms(14),
+              }}
+            >
+              {/* PUNCH DIAL (morphs from center scale 1 -> left side scale 0.34) */}
+              <Animated.View
+                style={{
+                  position: 'absolute',
+                  transform: [
+                    {
+                      translateX: dialProgress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, -ms(136)],
+                      }),
+                    },
+                    {
+                      scale: dialProgress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [1, 0.34],
+                      }),
+                    },
+                  ],
+                  opacity: dialProgress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 0.88],
+                  }),
+                }}
+              >
+              {(() => {
+                const hMatch = String(workingHoursTimer || '').match(/(\d+)h\s*(\d+)m/);
+                const elapsedHrs = hMatch ? Number(hMatch[1]) + Number(hMatch[2]) / 60 : 0;
+                const filledCount = punchInfo.isDutyActive
+                  ? Math.min(12, Math.max(1, Math.ceil(elapsedHrs)))
+                  : 0;
+
+                let startSeg = 0;
+                const inMatch = String(punchInfo.inTime || '').match(/(\d{1,2}):(\d{2})/);
+                if (inMatch) {
+                  startSeg = Number(inMatch[1]) % 12;
+                }
+
+                const ringSize = ms(204);
+                const innerSize = ms(150);
+
+                const polarToCartesian = (cx: number, cy: number, r: number, deg: number) => {
+                  const rad = ((deg - 90) * Math.PI) / 180;
+                  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+                };
+                const describeArc = (cx: number, cy: number, r: number, sDeg: number, eDeg: number) => {
+                  const start = polarToCartesian(cx, cy, r, eDeg);
+                  const end = polarToCartesian(cx, cy, r, sDeg);
+                  const large = eDeg - sDeg <= 180 ? '0' : '1';
+                  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${large} 0 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+                };
+
+                let svgPaths = '';
+                const step = 360 / 12;
+                const gap = 3.5;
+                for (let i = 0; i < 12; i++) {
+                  const sDeg = i * step + gap / 2;
+                  const eDeg = (i + 1) * step - gap / 2;
+                  const d = describeArc(117, 117, 100, sDeg, eDeg);
+                  const offsetIdx = (i - startSeg + 12) % 12;
+                  const isFilled = punchInfo.isDutyActive && offsetIdx < filledCount;
+                  svgPaths += `<path d="${d}" fill="none" stroke="${isFilled ? '#C62828' : '#DCE2EC'}" stroke-width="14" stroke-linecap="butt" />`;
+                }
+
+                const ringHtml = `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/><style>*{margin:0;padding:0}html,body{width:100%;height:100%;background:transparent;overflow:hidden}svg{width:100%;height:100%;display:block}</style></head><body><svg viewBox="0 0 234 234">${svgPaths}</svg></body></html>`;
+
+                return (
+                  <View
+                    style={{
+                      width: ringSize,
+                      height: ringSize,
+                      borderRadius: ringSize / 2,
+                      backgroundColor: '#EEF1F6',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      position: 'relative',
+                    }}
+                  >
+                    <View
+                      pointerEvents="none"
+                      style={{ position: 'absolute', width: ringSize, height: ringSize }}
+                    >
+                      <WebViewComponent
+                        originWhitelist={['*']}
+                        source={{ html: ringHtml }}
+                        style={{ width: ringSize, height: ringSize, backgroundColor: 'transparent' }}
+                        scrollEnabled={false}
+                        androidLayerType="hardware"
+                      />
+                    </View>
+                    <TouchableOpacity
+                      style={[
+                        styles.innerPunchBtn,
+                        {
+                          width: innerSize,
+                          height: innerSize,
+                          borderRadius: innerSize / 2,
+                          gap: ms(5),
+                        },
+                      ]}
+                      activeOpacity={0.85}
+                      onPress={() => {
+                        if (punchInfo.isDutyActive && breakStatus.isOnBreak) {
+                          setAlertConfig({
+                            visible: true,
+                            type: 'warning',
+                            title: isHindi ? 'à¤¬à¥à¤°à¥‡à¤• à¤œà¤¾à¤°à¥€ à¤¹à¥ˆ' : 'Active Break in Progress',
+                            message: isHindi
+                              ? 'à¤†à¤ª à¤…à¤­à¥€ à¤¬à¥à¤°à¥‡à¤• à¤ªà¤° à¤¹à¥ˆà¤‚à¥¤ à¤ªà¤‚à¤š à¤†à¤‰à¤Ÿ à¤•à¤°à¤¨à¥‡ à¤¸à¥‡ à¤ªà¤¹à¤²à¥‡ à¤•à¥ƒà¤ªà¤¯à¤¾ à¤…à¤ªà¤¨à¤¾ à¤¬à¥à¤°à¥‡à¤• à¤¸à¤®à¤¾à¤ªà¥à¤¤ à¤•à¤°à¥‡à¤‚à¥¤'
+                              : 'You are currently on break. Please end your break before punching out.',
+                            buttons: [
+                              {
+                                text: isHindi ? 'à¤…à¤­à¥€ à¤¬à¥à¤°à¥‡à¤• à¤¸à¤®à¤¾à¤ªà¥à¤¤ à¤•à¤°à¥‡à¤‚' : 'End Break Now',
+                                style: 'default',
+                                onPress: () => {
+                                  setAlertConfig((prev) => ({ ...prev, visible: false }));
+                                  handleBreakAction();
+                                },
+                              },
+                              {
+                                text: 'Cancel',
+                                style: 'cancel',
+                                onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
+                              },
+                            ],
+                          });
+                          return;
+                        }
+                        navigate('GeofencePunch');
+                      }}
+                    >
+                      <MaterialCommunityIcons name="gesture-tap" size={42} color="#C62828" />
+                      <Text style={[styles.punchCircleLabel, punchInfo.isDutyActive && { color: '#C62828' }]}>
+                        {punchInfo.isPunchedOut
+                          ? isHindi ? 'à¤ªà¥‚à¤°à¥à¤£' : 'COMPLETED'
+                          : punchInfo.isDutyActive
+                          ? isHindi ? 'à¤ªà¤‚à¤š à¤†à¤‰à¤Ÿ' : 'PUNCH OUT'
+                          : isHindi ? 'à¤ªà¤‚à¤š à¤‡à¤¨' : 'PUNCH IN'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })()}
+              </Animated.View>
+
+              {/* BREAK DIAL (morphs from right side scale 0.34 -> center scale 1) */}
+              {punchInfo.isDutyActive && (
+              <Animated.View
+                style={{
+                  position: 'absolute',
+                  transform: [
+                    {
+                      translateX: dialProgress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [ms(136), 0],
+                      }),
+                    },
+                    {
+                      scale: dialProgress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.34, 1],
+                      }),
+                    },
+                  ],
+                  opacity: dialProgress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0.88, 1],
+                  }),
+                }}
+              >
+              {(() => {
+                const bhMatch = String(breakElapsedTimer || '').match(/(\d+)h/);
+                const bmMatch = String(breakElapsedTimer || '').match(/(\d+)m/);
+                const bMins = (bhMatch ? Number(bhMatch[1]) * 60 : 0) + (bmMatch ? Number(bmMatch[1]) : 0);
+                const bFilled = breakStatus.isOnBreak
+                  ? Math.min(12, Math.max(1, Math.ceil(bMins / 5)))
+                  : 0;
+
+                let bStartSeg = 0;
+                const bMatch = String(breakStatus.currentBreakStart || '').match(/(\d{1,2}):(\d{2})/);
+                if (bMatch) {
+                  bStartSeg = Math.floor(Number(bMatch[2]) / 5) % 12;
+                }
+
+                const ringSize = ms(204);
+                const innerSize = ms(150);
+
+                const polarToCartesian = (cx: number, cy: number, r: number, deg: number) => {
+                  const rad = ((deg - 90) * Math.PI) / 180;
+                  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+                };
+                const describeArc = (cx: number, cy: number, r: number, sDeg: number, eDeg: number) => {
+                  const start = polarToCartesian(cx, cy, r, eDeg);
+                  const end = polarToCartesian(cx, cy, r, sDeg);
+                  const large = eDeg - sDeg <= 180 ? '0' : '1';
+                  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${large} 0 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+                };
+
+                let bSvgPaths = '';
+                const step = 360 / 12;
+                const gap = 3.5;
+                for (let i = 0; i < 12; i++) {
+                  const sDeg = i * step + gap / 2;
+                  const eDeg = (i + 1) * step - gap / 2;
+                  const d = describeArc(117, 117, 100, sDeg, eDeg);
+                  const offsetIdx = (i - bStartSeg + 12) % 12;
+                  const isFilled = breakStatus.isOnBreak && offsetIdx < bFilled;
+                  bSvgPaths += `<path d="${d}" fill="none" stroke="${isFilled ? '#C62828' : '#DCE2EC'}" stroke-width="14" stroke-linecap="butt" />`;
+                }
+
+                const bRingHtml = `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/><style>*{margin:0;padding:0}html,body{width:100%;height:100%;background:transparent;overflow:hidden}svg{width:100%;height:100%;display:block}</style></head><body><svg viewBox="0 0 234 234">${bSvgPaths}</svg></body></html>`;
+
+                return (
+                  <View
+                    style={{
+                      width: ringSize,
+                      height: ringSize,
+                      borderRadius: ringSize / 2,
+                      backgroundColor: '#EEF1F6',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      position: 'relative',
+                    }}
+                  >
+                    <View
+                      pointerEvents="none"
+                      style={{ position: 'absolute', width: ringSize, height: ringSize }}
+                    >
+                      <WebViewComponent
+                        originWhitelist={['*']}
+                        source={{ html: bRingHtml }}
+                        style={{ width: ringSize, height: ringSize, backgroundColor: 'transparent' }}
+                        scrollEnabled={false}
+                        androidLayerType="hardware"
+                      />
+                    </View>
+                    <TouchableOpacity
+                      style={[
+                        styles.innerPunchBtn,
+                        {
+                          width: innerSize,
+                          height: innerSize,
+                          borderRadius: innerSize / 2,
+                          gap: ms(5),
+                        },
+                      ]}
+                      activeOpacity={0.85}
+                      onPress={handleBreakAction}
+                      disabled={breakLoading}
+                    >
+                      {breakLoading ? (
+                        <ActivityIndicator size="small" color="#C62828" />
+                      ) : (
+                        <>
+                          <Ionicons
+                            name={breakStatus.isOnBreak ? 'play-outline' : 'cafe-outline'}
+                            size={40}
+                            color="#C62828"
+                          />
+                          <Text style={[styles.punchCircleLabel, { color: '#C62828' }]}>
+                            {breakStatus.isOnBreak
+                              ? isHindi ? 'à¤¬à¥à¤°à¥‡à¤• à¤¸à¤®à¤¾à¤ªà¥à¤¤' : 'END BREAK'
+                              : isHindi ? 'à¤¬à¥à¤°à¥‡à¤• à¤¶à¥à¤°à¥‚' : 'START BREAK'}
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                );
+              })()}
+
+              </Animated.View>
+              )}
+            </Animated.View>
+
+            {punchInfo.isDutyActive && (
+              <Text
+                style={{
+                  fontSize: ms(10.5),
+                  fontWeight: '600',
+                  color: '#94A3B8',
+                  textAlign: 'center',
+                  marginBottom: ms(8),
+                }}
+              >
+                {activeDial === 'punch'
+                  ? isHindi ? '← ब्रेक के लिए स्वाइप करें →' : '← Swipe for Break →'
+                  : isHindi ? '← पंच के लिए स्वाइप करें →' : '← Swipe for Punch →'}
+              </Text>
+            )}
+
+            <View style={styles.timeStatsRow}>
+              <View style={styles.statItem}>
+                <Ionicons name="log-in-outline" size={24} color="#C62828" />
+                <Text style={styles.statValue}>{punchInfo.inTime}</Text>
+                <Text style={styles.statCaption}>{t('in_time')}</Text>
+              </View>
+              <View style={styles.statItem}>
+                <Ionicons name="log-out-outline" size={24} color="#C62828" />
+                <Text style={styles.statValue}>{punchInfo.outTime}</Text>
+                <Text style={styles.statCaption}>{t('out_time')}</Text>
+              </View>
+              <View style={styles.statItem}>
+                <Ionicons name="timer-outline" size={24} color="#C62828" />
+                <Text style={styles.statValue}>
+                  {breakStatus.isOnBreak ? breakElapsedTimer : workingHoursTimer}
+                </Text>
+                <Text style={styles.statCaption}>
+                  {isHindi ? 'à¤•à¥à¤² à¤˜à¤‚à¤Ÿà¥‡' : 'Total Hours'}
+                </Text>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* Shift Attendance Card (Admin only) */}
+        {canAccessPunch && isCompanyAdmin && (
           <View style={styles.compactPunchCard}>
             <TouchableOpacity
               style={styles.punchCardHeaderRow}
@@ -2406,8 +3170,8 @@ export const UnifiedDashboardScreen: React.FC = () => {
               onPress={() => navigate('GeofencePunch')}
             >
               <View style={styles.punchHeaderLeft}>
-                <View style={styles.punchIconCircle}>
-                  <AppIcon name="fingerprint" size={20} color="#0D9488" />
+                <View style={[styles.punchIconCircle, { backgroundColor: '#FCE8E8' }]}>
+                  <AppIcon name="fingerprint" size={20} color="#C62828" />
                 </View>
                 <View style={{ flex: 1, marginRight: ms(6) }}>
                   <View style={styles.punchCardTitleRow}>
@@ -2415,7 +3179,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                       style={styles.punchCardTitle}
                       numberOfLines={1}
                     >
-                      {isHindi ? 'शिफ्ट उपस्थिति' : 'Shift Attendance'}
+                      {isHindi ? 'à¤¶à¤¿à¤«à¥à¤Ÿ à¤‰à¤ªà¤¸à¥à¤¥à¤¿à¤¤à¤¿' : 'Shift Attendance'}
                     </Text>
                   </View>
                   <Text
@@ -2451,19 +3215,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    {breakStatus.isOnBreak ? (isHindi ? 'ब्रेक पर' : 'ON BREAK') : punchInfo.statusLabel}
-                  </Text>
-                </View>
-
-                <View style={styles.liveClockBadge}>
-                  <AppIcon name="clock" size={10} color={breakStatus.isOnBreak ? '#D97706' : '#0D9488'} />
-                  <Text
-                    style={[styles.liveClockText, breakStatus.isOnBreak && { color: '#D97706' }]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.85}
-                  >
-                    {breakStatus.isOnBreak ? breakElapsedTimer : workingHoursTimer}
+                    {breakStatus.isOnBreak ? (isHindi ? 'à¤¬à¥à¤°à¥‡à¤• à¤ªà¤°' : 'ON BREAK') : punchInfo.statusLabel}
                   </Text>
                 </View>
               </View>
@@ -2483,7 +3235,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                       adjustsFontSizeToFit
                       minimumFontScale={0.85}
                     >
-                      {isHindi ? `ब्रेक #${breakStatus.currentBreakNo || 1} जारी है` : `Break #${breakStatus.currentBreakNo || 1} in Progress`}
+                      {isHindi ? `à¤¬à¥à¤°à¥‡à¤• #${breakStatus.currentBreakNo || 1} à¤œà¤¾à¤°à¥€ à¤¹à¥ˆ` : `Break #${breakStatus.currentBreakNo || 1} in Progress`}
                     </Text>
                     <Text
                       style={styles.breakBannerSub}
@@ -2491,7 +3243,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                       adjustsFontSizeToFit
                       minimumFontScale={0.8}
                     >
-                      {isHindi ? 'शुरू' : 'Started at'} {breakStatus.currentBreakStart ? formatTime12h(breakStatus.currentBreakStart) : (isHindi ? 'अभी' : 'Recently')} • {breakElapsedTimer}
+                      {isHindi ? 'à¤¶à¥à¤°à¥‚' : 'Started at'} {breakStatus.currentBreakStart ? formatTime12h(breakStatus.currentBreakStart) : (isHindi ? 'à¤…à¤­à¥€' : 'Recently')} â€¢ {breakElapsedTimer}
                     </Text>
                   </View>
                 </View>
@@ -2503,7 +3255,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    {isHindi ? 'सक्रिय' : 'ACTIVE'}
+                    {isHindi ? 'à¤¸à¤•à¥à¤°à¤¿à¤¯' : 'ACTIVE'}
                   </Text>
                 </View>
               </View>
@@ -2604,7 +3356,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                         adjustsFontSizeToFit
                         minimumFontScale={0.85}
                       >
-                        {isHindi ? 'कुल ब्रेक' : 'TOTAL BREAKS'}
+                        {isHindi ? 'à¤•à¥à¤² à¤¬à¥à¤°à¥‡à¤•' : 'TOTAL BREAKS'}
                       </Text>
                     </View>
                     <View style={styles.timeValueWrap}>
@@ -2643,7 +3395,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                         adjustsFontSizeToFit
                         minimumFontScale={0.85}
                       >
-                        {isHindi ? 'कुल कार्य समय' : 'TOTAL WORKED'}
+                        {isHindi ? 'à¤•à¥à¤² à¤•à¤¾à¤°à¥à¤¯ à¤¸à¤®à¤¯' : 'TOTAL WORKED'}
                       </Text>
                     </View>
                     <View style={styles.timeValueWrap}>
@@ -2684,7 +3436,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                       adjustsFontSizeToFit
                       minimumFontScale={0.85}
                     >
-                      {isHindi ? `कुल ब्रेक संख्या: ${completedBreaks.length}` : `Total Break Count: ${completedBreaks.length}`}
+                      {isHindi ? `à¤•à¥à¤² à¤¬à¥à¤°à¥‡à¤• à¤¸à¤‚à¤–à¥à¤¯à¤¾: ${completedBreaks.length}` : `Total Break Count: ${completedBreaks.length}`}
                     </Text>
                   </View>
                   {totalBreakDurationMinutes > 0 && (
@@ -2743,87 +3495,141 @@ export const UnifiedDashboardScreen: React.FC = () => {
 
             {/* Action Buttons: Dual Action when Duty is Active, Single Action otherwise */}
             {punchInfo.isDutyActive ? (
-              <View style={styles.punchActionBtnRow}>
-                {/* Break Start / End Button */}
-                <TouchableOpacity
-                  style={[
-                    styles.breakActionBtn,
-                    breakStatus.isOnBreak ? styles.breakEndBtn : styles.breakStartBtn,
-                  ]}
-                  activeOpacity={0.85}
-                  onPress={handleBreakAction}
-                  disabled={breakLoading}
-                >
-                  {breakLoading ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <>
+              <Animated.View
+                {...buttonPanResponder.panHandlers}
+                style={{
+                  ...styles.punchActionBtnRow,
+                  transform: [
+                    {
+                      translateX: buttonProgress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, -ms(8)],
+                      }),
+                    },
+                  ],
+                }}
+              >
+                {/* Small Break button on Left (visible when Shift is centered) */}
+                {activeButton === 'shift' && (
+                  <Animated.View
+                    style={{
+                      flex: 0.3,
+                      opacity: buttonProgress.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0.5, 1] }),
+                      transform: [{ scale: buttonProgress.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }],
+                    }}
+                  >
+                    <TouchableOpacity
+                      style={[styles.breakActionBtn, breakStatus.isOnBreak ? styles.breakEndBtn : styles.breakStartBtn, { opacity: 0.75 }]}
+                      activeOpacity={0.85}
+                      onPress={() => switchButton('break')}
+                      disabled={breakLoading}
+                    >
                       <View style={styles.breakActionIconWrap}>
-                        <AppIcon
-                          name={breakStatus.isOnBreak ? 'play' : 'coffee'}
-                          size={13}
-                          color="#FFFFFF"
-                        />
+                        <AppIcon name={breakStatus.isOnBreak ? 'play' : 'coffee'} size={13} color="#FFFFFF" />
                       </View>
-                      <Text
-                        style={styles.breakActionBtnText}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.8}
-                      >
+                      <Text style={[styles.breakActionBtnText, { fontSize: ms(10) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                         {breakStatus.isOnBreak ? t('break_end') : t('break_start')}
                       </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
+                    </TouchableOpacity>
+                  </Animated.View>
+                )}
 
-                {/* Mark Shift OUT Button */}
-                <TouchableOpacity
-                  style={[styles.shiftPunchBtn, { backgroundColor: '#EF4444' }]}
-                  activeOpacity={0.88}
-                  onPress={() => {
-                    if (breakStatus.isOnBreak) {
-                      setAlertConfig({
-                        visible: true,
-                        type: 'warning',
-                        title: isHindi ? 'ब्रेक जारी है' : 'Active Break in Progress',
-                        message: isHindi
-                          ? 'आप अभी ब्रेक पर हैं। पंच आउट करने से पहले कृपया अपना ब्रेक समाप्त करें।'
-                          : 'You are currently on break. Please end your break before punching out.',
-                        buttons: [
-                          {
-                            text: isHindi ? 'अभी ब्रेक समाप्त करें' : 'End Break Now',
-                            style: 'default',
-                            onPress: () => {
-                              setAlertConfig((prev) => ({ ...prev, visible: false }));
-                              handleBreakAction();
-                            },
-                          },
-                          {
-                            text: 'Cancel',
-                            style: 'cancel',
-                            onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
-                          },
-                        ],
-                      });
-                      return;
-                    }
-                    navigate('GeofencePunch');
+                {/* BIG CENTER button — Break (default) or Shift OUT (when swiped) */}
+                <Animated.View
+                  style={{
+                    flex: activeButton === 'shift' ? 0.7 : 1,
+                    opacity: buttonProgress.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0.6, 0] }),
+                    transform: [{ scale: buttonProgress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.85] }) }],
                   }}
                 >
-                  <View style={styles.shiftPunchIconWrap}>
-                    <AppIcon name="fingerprint" size={14} color="#FFFFFF" />
-                  </View>
-                  <Text
-                    style={styles.shiftPunchBtnText}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
+                  {activeButton === 'break' ? (
+                    <TouchableOpacity
+                      style={[styles.breakActionBtn, breakStatus.isOnBreak ? styles.breakEndBtn : styles.breakStartBtn]}
+                      activeOpacity={0.85}
+                      onPress={handleBreakAction}
+                      disabled={breakLoading}
+                    >
+                      {breakLoading ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <>
+                          <View style={styles.breakActionIconWrap}>
+                            <AppIcon name={breakStatus.isOnBreak ? 'play' : 'coffee'} size={13} color="#FFFFFF" />
+                          </View>
+                          <Text style={styles.breakActionBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                            {breakStatus.isOnBreak ? t('break_end') : t('break_start')}
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      style={[styles.shiftPunchBtn, { backgroundColor: '#EF4444' }]}
+                      activeOpacity={0.88}
+                      onPress={() => {
+                        if (breakStatus.isOnBreak) {
+                          setAlertConfig({
+                            visible: true,
+                            type: 'warning',
+                            title: isHindi ? 'ब्रेक जारी है' : 'Active Break in Progress',
+                            message: isHindi
+                              ? 'आप अभी ब्रेक पर हैं। पंच आउट करने से पहले कृपया अपना ब्रेक समाप्त करें।'
+                              : 'You are currently on break. Please end your break before punching out.',
+                            buttons: [
+                              {
+                                text: isHindi ? 'अभी ब्रेक समाप्त करें' : 'End Break Now',
+                                style: 'default',
+                                onPress: () => {
+                                  setAlertConfig((prev) => ({ ...prev, visible: false }));
+                                  handleBreakAction();
+                                },
+                              },
+                              {
+                                text: 'Cancel',
+                                style: 'cancel',
+                                onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
+                              },
+                            ],
+                          });
+                          return;
+                        }
+                        navigate('GeofencePunch');
+                      }}
+                    >
+                      <View style={styles.shiftPunchIconWrap}>
+                        <AppIcon name="fingerprint" size={14} color="#FFFFFF" />
+                      </View>
+                      <Text style={styles.shiftPunchBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                        {isHindi ? 'शिफ्ट आउट (OUT)' : 'Shift OUT'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </Animated.View>
+
+                {/* Small Shift OUT button on Right (visible when Break is centered) */}
+                {activeButton === 'break' && (
+                  <Animated.View
+                    style={{
+                      flex: 0.3,
+                      opacity: buttonProgress.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0.5, 1] }),
+                      transform: [{ scale: buttonProgress.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }],
+                    }}
                   >
-                    {isHindi ? 'शिफ्ट आउट (OUT)' : 'Shift OUT'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
+                    <TouchableOpacity
+                      style={[styles.shiftPunchBtn, { backgroundColor: '#EF4444', opacity: 0.75 }]}
+                      activeOpacity={0.88}
+                      onPress={() => switchButton('shift')}
+                    >
+                      <View style={styles.shiftPunchIconWrap}>
+                        <AppIcon name="fingerprint" size={14} color="#FFFFFF" />
+                      </View>
+                      <Text style={[styles.shiftPunchBtnText, { fontSize: ms(10) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                        {isHindi ? 'आउट' : 'OUT'}
+                      </Text>
+                    </TouchableOpacity>
+                  </Animated.View>
+                )}
+              </Animated.View>
             ) : punchInfo.isPunchedOut ? (
               <TouchableOpacity
                 style={[styles.heroPunchBtn, { backgroundColor: '#64748B' }]}
@@ -2840,7 +3646,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    {isHindi ? 'देखें / पुनः पंच करें' : 'View / Re-punch'}
+                    {isHindi ? 'à¤¦à¥‡à¤–à¥‡à¤‚ / à¤ªà¥à¤¨à¤ƒ à¤ªà¤‚à¤š à¤•à¤°à¥‡à¤‚' : 'View / Re-punch'}
                   </Text>
                 </View>
                 <View style={styles.heroPunchArrowCircle}>
@@ -2863,7 +3669,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    {isHindi ? 'शिफ्ट इन (IN) दर्ज करें' : 'Mark Shift IN'}
+                    {isHindi ? 'à¤¶à¤¿à¤«à¥à¤Ÿ à¤‡à¤¨ (IN) à¤¦à¤°à¥à¤œ à¤•à¤°à¥‡à¤‚' : 'Mark Shift IN'}
                   </Text>
                 </View>
                 <View style={styles.heroPunchArrowCircle}>
@@ -2874,86 +3680,71 @@ export const UnifiedDashboardScreen: React.FC = () => {
           </View>
         )}
 
-        {/* DYNAMIC FEATURE CARDS GRID */}
-        <Text style={styles.sectionHeaderTitle}>
-          {isHindi ? 'त्वरित सुविधाएँ और सेवाएँ' : 'QUICK FEATURES & SERVICES'}
-        </Text>
-
-        <View style={styles.cardsGrid}>
-          {visibleCards.map((card) => {
-            const HI_CARD_TITLES: Record<string, string> = {
-              MonthlyCalendar: t('attendance_calendar'),
-              SalarySlip: t('salary_slip'),
-              LeaveApply: t('apply_leave'),
-              DocumentStatus: t('kyc_documents'),
-              WorkProofPhotos: t('work_proof_photos'),
-              SiteAudit: t('site_audit'),
-              MusterRoll: 'गार्ड मस्टर रोल',
-              GroomingChecklist: 'ग्रूमिंग चेकलिस्ट',
-              ServiceQualityRating: 'सेवा गुणवत्ता रेटिंग',
-              MaterialCheck: t('material_check'),
-              PettyCash: t('petty_cash'),
-              TravelExpense: t('travel_expense'),
-              SpotRecruitment: 'स्पॉट भर्ती',
-              EmergencyDirectory: t('emergency_directory'),
-              ProfileTab: t('my_profile'),
-              SiteUnits: 'साइट और यूनिट्स',
-              CreateRole: 'भूमिका बनाएँ',
-              RolePermissions: t('role_permissions'),
-              AddStaff: 'स्टाफ जोड़ें',
-              WorkersList: t('workers_list'),
-              LeavePolicy: t('leave_policy'),
-              LeaveApproval: t('leave_approvals'),
-              AdminSalarySlip: t('admin_salary_slip'),
-              DocumentVerify: 'दस्तावेज़ सत्यापन',
-              CompanyAttendanceReview: 'उपस्थिति समीक्षा',
-              CompanyWorkImagesReview: 'कार्य फ़ोटो समीक्षा',
-              GeofencePunch: t('mark_attendance'),
-            };
-            const displayTitle = isHindi ? (HI_CARD_TITLES[card.targetScreen] || card.title) : card.title;
-            const subtitle = card.getSubtitle({
-              attendanceRatio,
-              lastMonthName,
-              remainingLeaveBalance,
-              kycStatus,
-              pettyCashCount,
-              deployedGuardsCount,
-            });
-
-            return (
-              <TouchableOpacity
-                key={card.id}
-                style={[styles.featureCard, { width: dynamicCardWidth, minHeight: dynamicCardWidth + ms(10) }]}
-                activeOpacity={0.75}
-                onPress={() => {
-                  console.log(`[FEATURE CARD CLICK] 👆 Tapped: "${card.title}" (${card.id})`);
-                  console.log(`[FEATURE CARD INFO] ℹ️ Subtitle: "${subtitle}" | Screen: ${card.targetScreen} | Menus: ${JSON.stringify(card.requiredMenus || [])}`);
-                  navigate(card.targetScreen);
+        {/* Branch & Company Details Card (Just above Floating Bottom Tab) */}
+        {!isCompanyAdmin && (assignedUnitName || companyName) && (
+          <View
+            style={{
+              backgroundColor: '#FFFFFF',
+              borderWidth: 1,
+              borderColor: 'rgba(229, 231, 235, 0.95)',
+              borderRadius: ms(14),
+              paddingVertical: ms(10),
+              paddingHorizontal: ms(12),
+              marginTop: ms(8),
+              marginBottom: ms(6),
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: ms(8),
+              elevation: 2,
+              shadowColor: '#0F172A',
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.04,
+              shadowRadius: 6,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: ms(8) }}>
+              <View
+                style={{
+                  width: ms(30),
+                  height: ms(30),
+                  borderRadius: ms(9),
+                  backgroundColor: '#FCE8E8',
+                  alignItems: 'center',
+                  justifyContent: 'center',
                 }}
               >
-                <View style={[styles.cardIconWrap, { backgroundColor: card.bgColor }]}>
-                  <AppIcon name={card.icon} size={20} color={card.iconColor} />
-                </View>
-                <Text
-                  style={styles.cardTitle}
-                  numberOfLines={2}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.8}
-                >
-                  {displayTitle}
+                <Ionicons name="business-outline" size={ms(16)} color="#C62828" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: ms(12), fontWeight: '700', color: '#111827' }} numberOfLines={1}>
+                  {assignedUnitName || companyName}
                 </Text>
-                <Text
-                  style={[styles.cardBadgeValue, { color: card.badgeColor }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.85}
-                >
-                  {subtitle}
+                {([assignedUnitCity, assignedUnitState].filter(Boolean).join(', ') ||
+                  [companyCity, companyState].filter(Boolean).join(', ')) ? (
+                  <Text style={{ fontSize: ms(10.5), fontWeight: '500', color: '#6B7280', marginTop: ms(1) }} numberOfLines={1}>
+                    {[assignedUnitCity, assignedUnitState].filter(Boolean).join(', ') ||
+                      [companyCity, companyState].filter(Boolean).join(', ')}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+            {companyName && assignedUnitName && companyName !== assignedUnitName ? (
+              <View
+                style={{
+                  backgroundColor: '#FCE8E8',
+                  paddingVertical: ms(4),
+                  paddingHorizontal: ms(10),
+                  borderRadius: 999,
+                }}
+              >
+                <Text style={{ fontSize: ms(10), fontWeight: '800', color: '#C62828' }} numberOfLines={1}>
+                  {companyName}
                 </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+              </View>
+            ) : null}
+          </View>
+        )}
 
       {/* Global Custom Logout Alert Modal Card */}
       <CustomAlertModal
@@ -2989,5 +3780,218 @@ export const UnifiedDashboardScreen: React.FC = () => {
         onClose={() => setAlertConfig((prev) => ({ ...prev, visible: false }))}
       />
     </AppScreenContainer>
+
+    {/* EXPANDABLE LIGHT-THEME BOTTOM TABS BAR (3 Icons + Up/Down Expand Arrow) */}
+    {visibleCards.length > 0 && (() => {
+      const ION_MAP: Record<string, string> = {
+        MonthlyCalendar: 'calendar-outline',
+        SalarySlip: 'cash-outline',
+        LeaveApply: 'time-outline',
+        DocumentStatus: 'id-card-outline',
+        WorkProofPhotos: 'camera-outline',
+        SiteAudit: 'clipboard-outline',
+        EmergencyDirectory: 'call-outline',
+        Profile: 'person-outline',
+        ProfileTab: 'person-outline',
+        GeofencePunch: 'finger-print-outline',
+        LeaveApproval: 'checkmark-done-outline',
+        PettyCash: 'wallet-outline',
+        MusterRoll: 'people-outline',
+        TravelExpense: 'car-outline',
+        FireExtinguisher: 'flame-outline',
+        SpotRecruitment: 'person-add-outline',
+        MaterialCheck: 'cube-outline',
+        GroomingChecklist: 'shirt-outline',
+        ServiceQualityRating: 'star-outline',
+        AdminSalarySlip: 'cash-outline',
+        DocumentVerify: 'shield-checkmark-outline',
+        CompanyAttendanceReview: 'camera-outline',
+        CompanyWorkImagesReview: 'images-outline',
+        WorkersList: 'people-outline',
+        SiteUnits: 'location-outline',
+      };
+      const HI_CARD_TITLES: Record<string, string> = {
+        MonthlyCalendar: t('attendance_calendar'),
+        SalarySlip: t('salary_slip'),
+        LeaveApply: t('apply_leave'),
+        DocumentStatus: t('kyc_documents'),
+        WorkProofPhotos: t('work_proof_photos'),
+        SiteAudit: t('site_audit'),
+        MusterRoll: 'गार्ड मस्टर रोल',
+        GroomingChecklist: 'ग्रूमिंग चेकलिस्ट',
+        ServiceQualityRating: 'सेवा गुणवत्ता रेटिंग',
+        MaterialCheck: t('material_check'),
+        PettyCash: t('petty_cash'),
+        TravelExpense: t('travel_expense'),
+        SpotRecruitment: 'स्पॉट भर्ती',
+        EmergencyDirectory: t('emergency_directory'),
+        ProfileTab: t('my_profile'),
+        SiteUnits: 'साइट और यूनिट्स',
+        CreateRole: 'भूमिका बनाएं',
+        RolePermissions: t('role_permissions'),
+        AddStaff: 'स्टाफ जोड़ें',
+        WorkersList: t('workers_list'),
+        LeavePolicy: t('leave_policy'),
+        LeaveApproval: t('leave_approvals'),
+        AdminSalarySlip: t('admin_salary_slip'),
+        DocumentVerify: 'दस्तावेज़ सत्यापन',
+        CompanyAttendanceReview: 'उपस्थिति समीक्षा',
+        CompanyWorkImagesReview: 'कार्य फ़ोटो समीक्षा',
+        GeofencePunch: t('mark_attendance'),
+      };
+      const primaryCards = visibleCards.slice(0, 3);
+      const extraCards = visibleCards.slice(3);
+
+      const tileWidth = Math.min(ms(56), Math.floor((winWidth - ms(72)) / 4));
+      const tileHeight = Math.round(tileWidth * 0.92);
+      const tileRadius = Math.round(tileWidth * 0.3);
+      const tileIconSize = Math.min(ms(26), Math.round(tileWidth * 0.48));
+
+      return (
+        <View
+          style={{
+            position: 'absolute',
+            left: ms(14),
+            right: ms(14),
+            bottom: Math.max(insets.bottom + ms(8), ms(18)),
+            zIndex: 30,
+            backgroundColor: '#FFF5F5',
+            borderWidth: 1,
+            borderColor: 'rgba(198, 40, 40, 0.16)',
+            borderRadius: ms(24),
+            paddingVertical: ms(7),
+            paddingHorizontal: ms(6),
+          }}
+        >
+          {/* Primary Bottom Bar Row (Equal-spaced columns; stays at top when expanded) */}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+            }}
+          >
+            {primaryCards.map((card) => {
+              const ionIconName = ION_MAP[card.targetScreen] || 'apps-outline';
+              return (
+                <View key={card.id} style={{ flex: 1, alignItems: 'center' }}>
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      if (isBottomDrawerOpen) toggleBottomDrawer();
+                      navigate(card.targetScreen);
+                    }}
+                    accessibilityLabel={card.title}
+                    style={{
+                      width: tileWidth,
+                      height: tileHeight,
+                      borderRadius: tileRadius,
+                      backgroundColor: '#FCE8E8',
+                      borderWidth: 1,
+                      borderColor: 'rgba(198, 40, 40, 0.14)',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Ionicons name={ionIconName} size={tileIconSize} color="#C62828" />
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
+
+            {extraCards.length > 0 && (
+              <View style={{ flex: 1, alignItems: 'center' }}>
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={toggleBottomDrawer}
+                  accessibilityLabel={isBottomDrawerOpen ? 'Collapse features' : 'Expand more features'}
+                  style={{
+                    width: tileWidth,
+                    height: tileHeight,
+                    borderRadius: tileRadius,
+                    backgroundColor: isBottomDrawerOpen ? '#C62828' : '#FFFFFF',
+                    borderWidth: 1,
+                    borderColor: isBottomDrawerOpen ? '#C62828' : 'rgba(198, 40, 40, 0.25)',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Ionicons
+                    name={isBottomDrawerOpen ? 'chevron-down' : 'chevron-up'}
+                    size={tileIconSize}
+                    color={isBottomDrawerOpen ? '#FFFFFF' : '#C62828'}
+                  />
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+
+          {/* Smooth Sliding Expanded Drawer Grid (Appears BELOW the primary row) */}
+          {extraCards.length > 0 && (
+            <Animated.View
+              pointerEvents={isBottomDrawerOpen ? 'auto' : 'none'}
+              style={{
+                maxHeight: drawerAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, ms(220)],
+                }),
+                opacity: drawerAnim,
+                marginTop: drawerAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, ms(8)],
+                }),
+                overflow: 'hidden',
+              }}
+            >
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  paddingTop: ms(2),
+                  paddingBottom: ms(2),
+                }}
+              >
+                {extraCards.map((card) => {
+                  const ionIconName = ION_MAP[card.targetScreen] || 'apps-outline';
+                  return (
+                    <View
+                      key={card.id}
+                      style={{
+                        width: '25%',
+                        alignItems: 'center',
+                        marginBottom: ms(8),
+                      }}
+                    >
+                      <TouchableOpacity
+                        activeOpacity={0.78}
+                        onPress={() => {
+                          if (isBottomDrawerOpen) toggleBottomDrawer();
+                          navigate(card.targetScreen);
+                        }}
+                        accessibilityLabel={card.title}
+                        style={{
+                          width: tileWidth,
+                          height: tileHeight,
+                          borderRadius: tileRadius,
+                          backgroundColor: '#FCE8E8',
+                          borderWidth: 1,
+                          borderColor: 'rgba(198, 40, 40, 0.14)',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Ionicons name={ionIconName} size={tileIconSize} color="#C62828" />
+                      </TouchableOpacity>
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            </Animated.View>
+          )}
+        </View>
+      );
+    })()}
+    </View>
   );
 };
+

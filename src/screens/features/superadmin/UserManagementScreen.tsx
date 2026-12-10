@@ -171,8 +171,8 @@ export const UserManagementScreen: React.FC = () => {
           visible: true,
           title: isHindi ? 'अपडेट विफल' : 'Update Failed',
           message: isHindi
-            ? 'MySQL में उपयोगकर्ता की स्थिति बदली नहीं जा सकी।'
-            : 'Could not change user status in MySQL.',
+            ? 'उपयोगकर्ता की स्थिति बदली नहीं जा सकी।'
+            : 'Could not change user status.',
           type: 'danger',
         });
       }
@@ -324,7 +324,7 @@ export const UserManagementScreen: React.FC = () => {
               {isHindi ? 'उपयोगकर्ता प्रबंधन' : 'User Management'}
             </Text>
             <Text style={styles.headerSubtitle}>
-              {isHindi ? 'लाइव MySQL प्रमाणीकरण निर्देशिका' : 'Live MySQL Authentication Directory'}
+              {isHindi ? 'लाइव प्रमाणीकरण निर्देशिका' : 'Live Authentication Directory'}
             </Text>
           </View>
         </View>

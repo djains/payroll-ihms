@@ -108,6 +108,7 @@ export const LiveShiftTracker: React.FC = () => {
   const cachedAddrRef = useRef<string>('');
   const lastReverseGeoTimeRef = useRef<number>(0);
   const lastPingSentTimeRef = useRef<number>(0);
+  const loggedAnchorsRef = useRef<Array<{ lat: number; lon: number }>>([]);
 
   const empCode = currentUser?.empCode || currentUser?.username || '';
   const role = currentUser?.role;
@@ -174,8 +175,9 @@ export const LiveShiftTracker: React.FC = () => {
           if (found) {
             const uLat = parseFloat(found.unit_lattitude);
             const uLon = parseFloat(found.unit_longtitude);
+            const uRadius = parseFloat(found.allowed_radius || found.geofence_radius || found.radius || '0') || undefined;
             if (!isNaN(uLat) && !isNaN(uLon) && uLat !== 0 && uLon !== 0) {
-              setUnitCoords({ lat: uLat, lon: uLon });
+              setUnitCoords({ lat: uLat, lon: uLon, radius: uRadius });
             }
           }
         }
@@ -288,6 +290,8 @@ export const LiveShiftTracker: React.FC = () => {
       // Record this point and timestamp as the last logged position
       lastLoggedRef.current = { lat, lon };
       lastPingSentTimeRef.current = Date.now();
+      if (loggedAnchorsRef.current.length >= 200) loggedAnchorsRef.current.shift();
+      loggedAnchorsRef.current.push({ lat, lon });
     } catch {
       // Silent fail so tracking never disrupts UI
     } finally {
@@ -317,6 +321,16 @@ export const LiveShiftTracker: React.FC = () => {
       if (lastPingSentTimeRef.current > 0 && nowMs - lastPingSentTimeRef.current < 30_000) {
         return;
       }
+
+      // Dynamic radius fetched from unit config (or WFH 20m, fallback 50m only if unconfigured)
+      const dynamicRadius =
+        workMode === 'WFH'
+          ? 20
+          : unitCoords?.radius && unitCoords.radius > 0
+          ? unitCoords.radius
+          : currentUser?.assignedUnitRadiusMeters && currentUser.assignedUnitRadiusMeters > 0
+          ? currentUser.assignedUnitRadiusMeters
+          : 50;
 
       // 3. Check distance from Assigned Base (On-Site unit or WFH punch-in point)
       const activeBase = workMode === 'ONSITE' ? unitCoords : workMode === 'WFH' ? punchInCoords : null;
@@ -369,13 +383,25 @@ export const LiveShiftTracker: React.FC = () => {
               message: `You are ${distText}. Please return to your duty post immediately.`,
               duration: 4500,
             });
-            await sendPingToBackend(currentLat, currentLon, distText);
+            const nearExistingAnchor = loggedAnchorsRef.current.some(
+              (a) => getDistanceInMeters(currentLat, currentLon, a.lat, a.lon) <= dynamicRadius
+            );
+            if (!nearExistingAnchor) {
+              await sendPingToBackend(currentLat, currentLon, distText, data.accuracy);
+            }
           }
           return;
         }
       }
 
-      // CASE 3: Worker pehle se bahar hai -> Check if moved >= 20 meters from last logged location
+      // CASE 3: Worker pehle se bahar hai -> Dynamic radius anchor check (no duplicate close points)
+      const nearExistingAnchor = loggedAnchorsRef.current.some(
+        (a) => getDistanceInMeters(currentLat, currentLon, a.lat, a.lon) <= dynamicRadius
+      );
+      if (nearExistingAnchor) {
+        return;
+      }
+
       if (lastLoggedRef.current) {
         const distFromLastPing = getDistanceInMeters(
           currentLat,
@@ -384,13 +410,13 @@ export const LiveShiftTracker: React.FC = () => {
           lastLoggedRef.current.lon
         );
 
-        if (distFromLastPing >= 20) {
-          // Moved >= 20 meters further! Log next record
-          await sendPingToBackend(currentLat, currentLon, `Moved +${Math.round(distFromLastPing)}m`);
+        if (distFromLastPing >= dynamicRadius) {
+          // Moved >= dynamicRadius outside all existing anchors -> Log new point
+          await sendPingToBackend(currentLat, currentLon, `Moved +${Math.round(distFromLastPing)}m`, data.accuracy);
         }
       } else {
-        // Fallback if no unit coordinates were configured: log every 20 meters movement
-        await sendPingToBackend(currentLat, currentLon, 'On-field tracking');
+        // Fallback if no unit coordinates were configured
+        await sendPingToBackend(currentLat, currentLon, 'On-field tracking', data.accuracy);
       }
     } catch {
       // Ignore

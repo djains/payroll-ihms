@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { AppIcon } from '../../components/common';
 import { usePermissionStore } from '../../store/permissionStore';
 import { useAuthStore } from '../../store/authStore';
@@ -49,16 +50,16 @@ export const PermissionChecklistScreen: React.FC = () => {
       description: isHindi
         ? 'जियोफेंस उपस्थिति पंच-इन और पंच-आउट के लिए आवश्यक।'
         : 'Required for geofence attendance punch-in & punch-out.',
-      icon: 'location-on',
+      icon: 'location-outline',
       granted: Boolean(status?.location),
     },
     {
       key: 'background',
-      title: isHindi ? 'बैकग्राउंड लोकेशन (हर समय)' : 'Background Location (All the time)',
+      title: isHindi ? 'बैकग्राउंड लोकेशन' : 'Background Location',
       description: isHindi
-        ? 'ऐप मिनिमाइज़ होने पर शिफ्ट ट्रैकिंग के लिए आवश्यक।'
-        : 'Required for shift tracking when app is minimized.',
-      icon: 'my-location',
+        ? 'शिफ्ट ट्रैकिंग के लिए "हर समय अनुमति दें" (Allow all the time) चुनें।'
+        : 'Select "Allow all the time" for background shift tracking.',
+      icon: 'navigate-outline',
       granted: Boolean(isBackgroundGranted),
     },
     {
@@ -67,7 +68,7 @@ export const PermissionChecklistScreen: React.FC = () => {
       description: isHindi
         ? 'लाइव सेल्फी उपस्थिति और दस्तावेज़ अपलोड के लिए आवश्यक।'
         : 'Required for live selfie attendance & document upload.',
-      icon: 'camera-alt',
+      icon: 'camera-outline',
       granted: Boolean(status?.camera),
     },
     {
@@ -76,7 +77,7 @@ export const PermissionChecklistScreen: React.FC = () => {
       description: isHindi
         ? 'शिफ्ट रिमाइंडर और साइट-छोड़ने के अलर्ट के लिए आवश्यक।'
         : 'Required for shift reminders & site-leave alerts.',
-      icon: 'notifications-active',
+      icon: 'notifications-outline',
       granted: Boolean(status?.notifications),
     },
   ];
@@ -245,10 +246,10 @@ export const PermissionChecklistScreen: React.FC = () => {
                   },
                 ]}
               >
-                <AppIcon
-                  name={item.icon as any}
+                <Ionicons
+                  name={item.icon}
                   size={isCompact ? ms(18) : ms(20)}
-                  color={item.granted ? '#15803D' : '#D97706'}
+                  color={item.granted ? '#15803D' : '#C62828'}
                 />
               </View>
 
@@ -281,7 +282,7 @@ export const PermissionChecklistScreen: React.FC = () => {
                     { paddingHorizontal: ms(8), paddingVertical: ms(5) },
                   ]}
                 >
-                  <AppIcon name="check-circle" size={13} color="#15803D" />
+                  <Ionicons name="checkmark-circle" size={15} color="#15803D" />
                   <Text style={[styles.statusTextGranted, { fontSize: ms(11) }]}>
                     {isHindi ? 'स्वीकृत' : 'Allowed'}
                   </Text>

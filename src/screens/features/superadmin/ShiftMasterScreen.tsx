@@ -125,7 +125,7 @@ export const ShiftMasterScreen: React.FC = () => {
               {isHindi ? 'शिफ्ट मास्टर नीति' : 'Shift Master Policy'}
             </Text>
             <Text style={styles.headerSubtitle}>
-              {isHindi ? 'लाइव MySQL शिफ्ट शेड्यूल और नियम' : 'Live MySQL Shift Schedules & Rules'}
+              {isHindi ? 'लाइव शिफ्ट शेड्यूल और नियम' : 'Live Shift Schedules & Rules'}
             </Text>
           </View>
         </View>
@@ -135,7 +135,7 @@ export const ShiftMasterScreen: React.FC = () => {
         <View style={styles.emptyWrap}>
           <ActivityIndicator size="large" color={colors.primary} />
           <Text style={styles.emptyText}>
-            {isHindi ? 'MySQL से शिफ्ट विवरण लोड हो रहे हैं...' : 'Loading shift definitions from MySQL...'}
+            {isHindi ? 'शिफ्ट विवरण लोड हो रहे हैं...' : 'Loading shift definitions...'}
           </Text>
         </View>
       ) : (

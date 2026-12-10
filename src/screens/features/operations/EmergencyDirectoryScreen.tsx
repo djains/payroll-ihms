@@ -290,7 +290,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
         <View style={{ paddingVertical: 40, alignItems: 'center' }}>
           <ActivityIndicator size="small" color={brandColor} />
           <Text style={{ marginTop: 10, color: colors.textSecondary, fontSize: 13 }}>
-            {isHindi ? 'MySQL से लाइव संपर्क लोड हो रहे हैं...' : 'Loading live contacts from MySQL...'}
+            {isHindi ? 'लाइव संपर्क लोड हो रहे हैं...' : 'Loading live contacts...'}
           </Text>
         </View>
       ) : (

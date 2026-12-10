@@ -19,7 +19,7 @@ export const ImpersonateUserScreen: React.FC = () => {
     <AppScreenContainer scrollable contentContainerStyle={styles.container}>
       <AppHeader
         title={isHindi ? 'सक्रिय लाइव सत्र' : 'Active Live Session'}
-        subtitle={isHindi ? 'MySQL बैकएंड से जुड़ा हुआ' : 'Connected to MySQL Backend'}
+        subtitle={isHindi ? 'सर्वर से जुड़ा हुआ' : 'Connected to Backend'}
         onBack={goBack}
         transparent
       />
