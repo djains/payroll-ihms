@@ -10,10 +10,18 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.hardware.TriggerEvent
+import android.hardware.TriggerEventListener
 import android.location.Location
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
@@ -29,7 +37,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -51,11 +58,43 @@ class ShiftTrackingService : Service() {
         const val KEY_UNIT_NAME = "unit_name"
         const val KEY_UNIT_LAT = "unit_lat"
         const val KEY_UNIT_LON = "unit_lon"
-        const val KEY_ANCHORS = "logged_anchors"
-        private const val POINT_RADIUS_METERS = 50.0
+        const val KEY_UNIT_RADIUS = "unit_radius"
+        private const val KEY_ANCHORS = "logged_anchors"
+        private const val KEY_IS_OUTSIDE = "is_outside_unit"
+        private const val KEY_START_MS = "tracking_start_ms"
+        private const val KEY_SESSION_ID = "tracking_session_id"
 
         const val ACTION_START = "com.ngglobal.ACTION_START_TRACKING"
         const val ACTION_STOP = "com.ngglobal.ACTION_STOP_TRACKING"
+
+        // Same as backend all-points rule (tracking_views.py): no new point within 65m of any saved point
+        private const val POINT_RADIUS_METERS = 65.0
+        // Heartbeat only well inside the radius so the backend surely matches the last point and updates its time
+        private const val HEARTBEAT_RADIUS_METERS = 60.0
+        private const val HEARTBEAT_INTERVAL_MS = 120_000L
+        private const val MIN_POINT_GAP_MS = 30_000L
+        private const val MAX_ACCURACY_METERS = 18f
+        private const val BOUNDARY_HYSTERESIS_METERS = 10.0
+        private const val CONFIRM_CLUSTER_METERS = 25.0
+        private const val MOVING_SPEED_MPS = 0.8f
+        private const val MAX_TRACKING_MS = 15L * 3600L * 1000L
+
+        // Motion detection: a new point / site exit is only accepted while the phone is really moving.
+        // Linear acceleration above this (m/s^2) counts as a movement sample (walking peaks ~2-4 m/s^2).
+        private const val MOTION_ACCEL_THRESHOLD = 1.5f
+        // At least this many movement samples within MOTION_WINDOW_MS = the user is moving
+        private const val MOTION_MIN_HITS = 5
+        private const val MOTION_WINDOW_MS = 5_000L
+        // The phone counts as "moving" for this long after the last detected movement
+        private const val MOTION_HOLD_MS = 90_000L
+        // GPS speed at/above this is trusted as vehicle movement even if the accelerometer is quiet
+        private const val VEHICLE_SPEED_MPS = 2.5f
+
+        // Spike filter: a jump faster than this while the phone reports (almost) no speed is a bad fix
+        private const val MAX_JUMP_SPEED_MPS = 8.0
+        private const val SPIKE_REPORTED_SPEED_MPS = 2.0f
+        // After this many rejected jumps in a row the new place is accepted as real (e.g. after a tunnel)
+        private const val MAX_CONSECUTIVE_SPIKES = 3
     }
 
     private var fusedLocationClient: FusedLocationProviderClient? = null
@@ -70,23 +109,114 @@ class ShiftTrackingService : Service() {
     private var unitName: String = "Field Location"
     private var unitLat: Double = 0.0
     private var unitLon: Double = 0.0
+    // Geofence radius of the base: ONSITE = unit's registered radius, WFH = 20m, OFFSITE = 0 (no base)
+    private var unitRadius: Double = 0.0
 
-    private var lastLoggedLat: Double = 0.0
-    private var lastLoggedLon: Double = 0.0
     private var isOutsideUnit: Boolean = false
-    private var cachedAddress: String = ""
-    private var lastReverseGeoTimeMs: Long = 0L
-    private var lastPingSentTimeMs: Long = 0L
+    private var outsideStreak: Int = 0
+    @Volatile private var lastPingSentTimeMs: Long = 0L
     private var trackingStartTimeMs: Long = 0L
 
     private var kalmanLat: Double = 0.0
     private var kalmanLon: Double = 0.0
     private var kalmanVariance: Double = -1.0
     private var kalmanTsMs: Long = 0L
-    private var pendingJumpLat: Double = 0.0
-    private var pendingJumpLon: Double = 0.0
-    private var pendingJumpCount: Int = 0
+    private var pendingLat: Double = 0.0
+    private var pendingLon: Double = 0.0
+    private var pendingCount: Int = 0
+    // Points the backend actually created in this shift (status "ok"); only touched on the main thread
     private val loggedAnchors = ArrayList<Pair<Double, Double>>()
+    private var sessionId: Long = 0L
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    // ---- Motion detection (no extra permission needed) ----
+    private var sensorManager: SensorManager? = null
+    private var hasMotionSensor = false
+    @Volatile private var lastMotionElapsedMs: Long = 0L
+    private val gravity = FloatArray(3)
+    private var gravityReady = false
+    private val motionHitTimes = ArrayDeque<Long>()
+    private var consecutiveSpikes = 0
+
+    private val accelListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            if (event.values.size < 3) return
+            // Low-pass = gravity, remainder = linear acceleration
+            val alpha = 0.8f
+            if (!gravityReady) {
+                for (i in 0..2) gravity[i] = event.values[i]
+                gravityReady = true
+                return
+            }
+            var sum = 0f
+            for (i in 0..2) {
+                gravity[i] = alpha * gravity[i] + (1 - alpha) * event.values[i]
+                val lin = event.values[i] - gravity[i]
+                sum += lin * lin
+            }
+            if (sqrt(sum.toDouble()) < MOTION_ACCEL_THRESHOLD) return
+            val tMs = event.timestamp / 1_000_000L // elapsed-realtime clock
+            motionHitTimes.addLast(tMs)
+            while (motionHitTimes.isNotEmpty() && tMs - motionHitTimes.first() > MOTION_WINDOW_MS) {
+                motionHitTimes.removeFirst()
+            }
+            if (motionHitTimes.size >= MOTION_MIN_HITS) {
+                lastMotionElapsedMs = tMs
+            }
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+
+    // Wake-up sensor: fires on walking / driving even while the CPU sleeps (one-shot, re-armed each time)
+    private val significantMotionListener = object : TriggerEventListener() {
+        override fun onTrigger(event: TriggerEvent?) {
+            lastMotionElapsedMs = SystemClock.elapsedRealtime()
+            armSignificantMotion()
+        }
+    }
+
+    private fun armSignificantMotion() {
+        val sm = sensorManager ?: return
+        val sig = sm.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION) ?: return
+        try { sm.requestTriggerSensor(significantMotionListener, sig) } catch (_: Exception) {}
+    }
+
+    private fun startMotionDetection() {
+        val sm = sensorManager ?: return
+        stopMotionDetection()
+        val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val sig = sm.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)
+        hasMotionSensor = accel != null || sig != null
+        gravityReady = false
+        motionHitTimes.clear()
+        // Treat the first minutes after (re)start as moving, so a worker leaving right away is not missed
+        lastMotionElapsedMs = SystemClock.elapsedRealtime()
+        if (accel != null) {
+            try {
+                sm.registerListener(accelListener, accel, SensorManager.SENSOR_DELAY_NORMAL, mainHandler)
+            } catch (_: Exception) {}
+        }
+        armSignificantMotion()
+    }
+
+    private fun stopMotionDetection() {
+        val sm = sensorManager ?: return
+        try { sm.unregisterListener(accelListener) } catch (_: Exception) {}
+        val sig = sm.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)
+        if (sig != null) {
+            try { sm.cancelTriggerSensor(significantMotionListener, sig) } catch (_: Exception) {}
+        }
+    }
+
+    /** True while the phone is really moving (walking / vehicle). Without motion sensors: always true. */
+    private fun isDeviceMoving(location: Location): Boolean {
+        if (!hasMotionSensor) return true
+        if (location.hasSpeed() && location.speed >= VEHICLE_SPEED_MPS &&
+            location.hasAccuracy() && location.accuracy <= MAX_ACCURACY_METERS
+        ) return true
+        return (SystemClock.elapsedRealtime() - lastMotionElapsedMs) <= MOTION_HOLD_MS
+    }
 
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -97,6 +227,7 @@ class ShiftTrackingService : Service() {
     override fun onCreate() {
         super.onCreate()
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         createNotificationChannel()
     }
 
@@ -108,7 +239,13 @@ class ShiftTrackingService : Service() {
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (intent != null && intent.action == ACTION_START) {
-            empCode = intent.getStringExtra(KEY_EMP_CODE) ?: ""
+            val newEmpCode = intent.getStringExtra(KEY_EMP_CODE) ?: ""
+            // The app calls startTracking again on every launch / when the unit radius arrives.
+            // Same employee while tracking is still active = same shift: keep its points and state.
+            val sameShift = prefs.getBoolean(KEY_ACTIVE, false) &&
+                (prefs.getString(KEY_EMP_CODE, "") ?: "") == newEmpCode
+
+            empCode = newEmpCode
             empName = intent.getStringExtra(KEY_EMP_NAME) ?: empCode
             compCode = intent.getStringExtra(KEY_COMP_CODE) ?: ""
             baseUrl = intent.getStringExtra(KEY_BASE_URL) ?: ""
@@ -116,8 +253,18 @@ class ShiftTrackingService : Service() {
             unitName = intent.getStringExtra(KEY_UNIT_NAME) ?: "Field Location"
             unitLat = intent.getDoubleExtra(KEY_UNIT_LAT, 0.0)
             unitLon = intent.getDoubleExtra(KEY_UNIT_LON, 0.0)
-            trackingStartTimeMs = System.currentTimeMillis()
-            loggedAnchors.clear()
+            unitRadius = intent.getDoubleExtra(KEY_UNIT_RADIUS, 0.0)
+
+            if (sameShift) {
+                restoreShiftState(prefs)
+            } else {
+                trackingStartTimeMs = System.currentTimeMillis()
+                loggedAnchors.clear()
+                sessionId = 0L
+                isOutsideUnit = false
+                outsideStreak = 0
+                clearPending()
+            }
 
             prefs.edit()
                 .putBoolean(KEY_ACTIVE, true)
@@ -129,8 +276,10 @@ class ShiftTrackingService : Service() {
                 .putString(KEY_UNIT_NAME, unitName)
                 .putString(KEY_UNIT_LAT, unitLat.toString())
                 .putString(KEY_UNIT_LON, unitLon.toString())
-                .remove(KEY_ANCHORS)
+                .putString(KEY_UNIT_RADIUS, unitRadius.toString())
+                .putLong(KEY_START_MS, trackingStartTimeMs)
                 .apply()
+            if (!sameShift) persistShiftState()
         } else {
             // Restarted by OS after app kill / memory reclaim (START_STICKY)
             val isActive = prefs.getBoolean(KEY_ACTIVE, false)
@@ -139,25 +288,15 @@ class ShiftTrackingService : Service() {
                 return START_NOT_STICKY
             }
             empCode = prefs.getString(KEY_EMP_CODE, "") ?: ""
+            empName = prefs.getString(KEY_EMP_NAME, empCode) ?: empCode
+            compCode = prefs.getString(KEY_COMP_CODE, "") ?: ""
             baseUrl = prefs.getString(KEY_BASE_URL, "") ?: ""
             apiKey = prefs.getString(KEY_API_KEY, "") ?: ""
             unitName = prefs.getString(KEY_UNIT_NAME, "Field Location") ?: "Field Location"
             unitLat = prefs.getString(KEY_UNIT_LAT, "0.0")?.toDoubleOrNull() ?: 0.0
             unitLon = prefs.getString(KEY_UNIT_LON, "0.0")?.toDoubleOrNull() ?: 0.0
-            loggedAnchors.clear()
-            val savedAnchors = prefs.getString(KEY_ANCHORS, "") ?: ""
-            if (savedAnchors.isNotBlank()) {
-                savedAnchors.split(";").forEach { entry ->
-                    val parts = entry.split(",")
-                    if (parts.size == 2) {
-                        val aLat = parts[0].toDoubleOrNull()
-                        val aLon = parts[1].toDoubleOrNull()
-                        if (aLat != null && aLon != null) {
-                            loggedAnchors.add(Pair(aLat, aLon))
-                        }
-                    }
-                }
-            }
+            unitRadius = prefs.getString(KEY_UNIT_RADIUS, "0.0")?.toDoubleOrNull() ?: 0.0
+            restoreShiftState(prefs)
         }
 
         if (empCode.isBlank() || baseUrl.isBlank()) {
@@ -167,6 +306,7 @@ class ShiftTrackingService : Service() {
 
         startAsForeground()
         startLocationUpdates()
+        startMotionDetection()
         return START_STICKY
     }
 
@@ -289,14 +429,14 @@ class ShiftTrackingService : Service() {
 
         // 1b. Auto-stop after 15 hours (forgotten punch-out safety)
         val nowMs = System.currentTimeMillis()
-        if (trackingStartTimeMs > 0L && (nowMs - trackingStartTimeMs) > 15L * 3600L * 1000L) {
+        if (trackingStartTimeMs > 0L && (nowMs - trackingStartTimeMs) > MAX_TRACKING_MS) {
             Log.i(TAG, "15-hour tracking limit reached; stopping service")
             stopTrackingInternal()
             return
         }
 
-        // 2. Reject low-accuracy GPS/cell readings (> 18 meters) and stale fixes (> 10s)
-        if (location.hasAccuracy() && location.accuracy > 18f) {
+        // 2. Reject low-accuracy readings (> 18m: indoor Wi-Fi/cell fixes that cause drift) and stale fixes (> 10s)
+        if (location.hasAccuracy() && location.accuracy > MAX_ACCURACY_METERS) {
             return
         }
         if (location.time > 0L && (nowMs - location.time) > 10_000L) {
@@ -306,6 +446,25 @@ class ShiftTrackingService : Service() {
         val rawLat = location.latitude
         val rawLon = location.longitude
         if (rawLat == 0.0 || rawLon == 0.0) return
+
+        // 2a. Spike filter: a far jump in a few seconds while the phone itself reports no speed is a bad
+        //     Wi-Fi / cell fix (the long "lines" on the map). Accepted only if it repeats 3 times in a row.
+        if (kalmanVariance >= 0.0) {
+            val jump = getDistanceMeters(kalmanLat, kalmanLon, rawLat, rawLon)
+            val dtSec = ((nowMs - kalmanTsMs).coerceAtLeast(1_000L)) / 1000.0
+            val reportedSpeed = if (location.hasSpeed()) location.speed else 0f
+            if (jump / dtSec > MAX_JUMP_SPEED_MPS && reportedSpeed < SPIKE_REPORTED_SPEED_MPS) {
+                consecutiveSpikes += 1
+                if (consecutiveSpikes < MAX_CONSECUTIVE_SPIKES) {
+                    Log.d(TAG, "GPS spike rejected: ${jump.roundToInt()}m in ${dtSec.roundToInt()}s")
+                    return
+                }
+                // Same far place 3 times: it is real, restart the filter there
+                kalmanVariance = -1.0
+                clearPending()
+            }
+        }
+        consecutiveSpikes = 0
 
         // 2b. Adaptive 2D Kalman Filter to smooth indoor 5-15m GPS jitter
         val accMeters = if (location.hasAccuracy() && location.accuracy >= 3f) location.accuracy.toDouble() else 10.0
@@ -320,7 +479,8 @@ class ShiftTrackingService : Service() {
             currentLon = rawLon
         } else {
             val dtSec = ((nowMs - kalmanTsMs).coerceAtLeast(100L)) / 1000.0
-            val processNoise = if (location.hasSpeed() && location.speed >= 0.8f) 6.0 else 1.5
+            // Trust new readings less while standing still (drift), more while actually moving
+            val processNoise = if (location.hasSpeed() && location.speed >= MOVING_SPEED_MPS) 6.0 else 1.5
             val predVar = kalmanVariance + dtSec * processNoise
             val measVar = accMeters * accMeters
             val gain = predVar / (predVar + measVar)
@@ -332,119 +492,163 @@ class ShiftTrackingService : Service() {
             currentLon = kalmanLon
         }
 
-        // Enforce 30-second minimum cooldown to prevent repeated API spam
-        if (lastPingSentTimeMs > 0L && (nowMs - lastPingSentTimeMs) < 30_000L) {
+        val accuracyVal = if (location.hasAccuracy()) location.accuracy else 0f
+        val speedVal = if (location.hasSpeed()) location.speed else 0f
+        // Standing still: 3 matching readings needed (drift); actually moving: 2
+        val isMoving = location.hasSpeed() && location.speed >= MOVING_SPEED_MPS
+        val requiredSamples = if (isMoving) 2 else 3
+        // Phone lying still / person sitting: GPS drift must never create a point or a site exit
+        val deviceMoving = isDeviceMoving(location)
+
+        // 3. Base boundary (ONSITE unit registered radius / WFH 20m). Inside = no record at all.
+        var justExited = false
+        if (unitLat != 0.0 && unitLon != 0.0 && unitRadius > 0.0) {
+            val distFromUnit = getDistanceMeters(currentLat, currentLon, unitLat, unitLon)
+            if (distFromUnit <= unitRadius) {
+                if (isOutsideUnit) {
+                    isOutsideUnit = false
+                    persistShiftState()
+                }
+                outsideStreak = 0
+                clearPending()
+                return
+            }
+            if (!isOutsideUnit) {
+                // +10m band so a worker standing on the boundary does not flip in/out
+                if (distFromUnit <= unitRadius + BOUNDARY_HYSTERESIS_METERS) {
+                    outsideStreak = 0
+                    return
+                }
+                // Phone not moving = drift, not a real exit
+                if (!deviceMoving) {
+                    outsideStreak = 0
+                    return
+                }
+                // Exit must be confirmed by consecutive readings so drift never sends a false site-leave alert
+                outsideStreak += 1
+                if (outsideStreak < requiredSamples) return
+                outsideStreak = 0
+                isOutsideUnit = true
+                persistShiftState()
+                justExited = true
+                if (isOnsiteMode()) {
+                    sendSiteLeaveAlert(currentLat, currentLon, distFromUnit.roundToInt(), unitRadius.roundToInt())
+                }
+            }
+        }
+
+        // 4. Outside the base: one point per 65m area
+        val lastAnchor = loggedAnchors.lastOrNull()
+        val nearAnyAnchor = loggedAnchors.any {
+            getDistanceMeters(currentLat, currentLon, it.first, it.second) <= POINT_RADIUS_METERS
+        }
+        if (nearAnyAnchor) {
+            // Within 65m of an existing point: no new point. Near the latest point, refresh its time every 2 min
+            // (backend updates the latest point's recorded_at instead of inserting).
+            clearPending()
+            if (lastAnchor != null &&
+                getDistanceMeters(currentLat, currentLon, lastAnchor.first, lastAnchor.second) <= HEARTBEAT_RADIUS_METERS &&
+                (nowMs - lastPingSentTimeMs) >= HEARTBEAT_INTERVAL_MS
+            ) {
+                sendPingToBackend(currentLat, currentLon, accuracyVal, speedVal)
+            }
             return
         }
 
-        val accuracyVal = if (location.hasAccuracy()) location.accuracy else 0f
-        val speedVal = if (location.hasSpeed()) location.speed else 0f
-
-        // 3. Movement Tracker with Hysteresis (20m inside, >30m outside to prevent boundary flip-flop)
-        if (unitLat != 0.0 && unitLon != 0.0) {
-            val distFromUnit = getDistanceMeters(currentLat, currentLon, unitLat, unitLon)
-            if (distFromUnit <= 20.0) {
-                isOutsideUnit = false
-                lastLoggedLat = 0.0
-                lastLoggedLon = 0.0
-                return
-            }
-
-            if (!isOutsideUnit) {
-                if (distFromUnit > 30.0) {
-                    isOutsideUnit = true
-                    val distText = "${distFromUnit.roundToInt()}m from site"
-                    val nearExistingAnchor = loggedAnchors.any {
-                        getDistanceMeters(currentLat, currentLon, it.first, it.second) <= POINT_RADIUS_METERS
-                    }
-                    if (!nearExistingAnchor) {
-                        sendPingToBackend(currentLat, currentLon, distText, accuracyVal, speedVal)
-                    }
-                    if (!unitName.startsWith("[WFH]") && !unitName.startsWith("[OFFSITE]")) {
-                        sendSiteLeaveAlert(currentLat, currentLon, distFromUnit.roundToInt(), 50)
-                    }
-                }
-                return
-            }
+        // Not moving: the "new area" is GPS drift around the same spot, so no new point
+        if (!deviceMoving) {
+            clearPending()
+            return
         }
 
-        if (lastLoggedLat != 0.0) {
-            val distFromLast = getDistanceMeters(currentLat, currentLon, lastLoggedLat, lastLoggedLon)
-            val dtSec = (nowMs - lastPingSentTimeMs) / 1000L
-            // Speed / teleportation filter: reject > 25 m/s (90 km/h)
-            if (dtSec > 0L && (distFromLast / dtSec) > 25.0) {
-                return
-            }
-            val minStepMeters = maxOf(POINT_RADIUS_METERS, accuracyVal.toDouble() * 2.2)
-            val anchorRadius = maxOf(POINT_RADIUS_METERS, minStepMeters)
-            // Anti-drift A/B/C anchor check: skip if within anchorRadius of any recently logged point
-            if (loggedAnchors.any { getDistanceMeters(currentLat, currentLon, it.first, it.second) < anchorRadius }) {
-                pendingJumpLat = 0.0
-                pendingJumpLon = 0.0
-                pendingJumpCount = 0
-                return
-            }
-            // Same-route corridor check: skip if returning/bouncing along an already-travelled segment (< 40m)
-            if (loggedAnchors.size >= 2) {
-                var onExistingCorridor = false
-                for (i in 0 until loggedAnchors.size - 1) {
-                    val segDist = pointToSegmentMeters(
-                        currentLat, currentLon,
-                        loggedAnchors[i].first, loggedAnchors[i].second,
-                        loggedAnchors[i + 1].first, loggedAnchors[i + 1].second
-                    )
-                    if (segDist < 40.0) {
-                        onExistingCorridor = true
-                        break
-                    }
-                }
-                if (onExistingCorridor) {
-                    pendingJumpLat = 0.0
-                    pendingJumpLon = 0.0
-                    pendingJumpCount = 0
-                    return
-                }
-            }
-            if (distFromLast >= minStepMeters) {
-                // Multi-sample confirmation: 3 consistent samples when stationary/low-speed (Jio cell/Wi-Fi drift),
-                // 2 consistent samples when actively moving (speed >= 0.8 m/s)
-                val isStationary = !location.hasSpeed() || location.speed < 0.8f
-                val requiredSamples = if (isStationary) 3 else 2
-                if (pendingJumpLat == 0.0) {
-                    pendingJumpLat = currentLat
-                    pendingJumpLon = currentLon
-                    pendingJumpCount = 1
-                    return
-                }
-                val distPending = getDistanceMeters(currentLat, currentLon, pendingJumpLat, pendingJumpLon)
-                if (distPending > 25.0) {
-                    pendingJumpLat = currentLat
-                    pendingJumpLon = currentLon
-                    pendingJumpCount = 1
-                    return
-                }
-                pendingJumpCount += 1
-                if (pendingJumpCount < requiredSamples) {
-                    return
-                }
-                pendingJumpLat = 0.0
-                pendingJumpLon = 0.0
-                pendingJumpCount = 0
-                sendPingToBackend(currentLat, currentLon, "Moved +${distFromLast.roundToInt()}m", accuracyVal, speedVal)
-            }
-        } else {
-            sendPingToBackend(currentLat, currentLon, "On-field tracking", accuracyVal, speedVal)
+        if (lastPingSentTimeMs > 0L && (nowMs - lastPingSentTimeMs) < MIN_POINT_GAP_MS) {
+            return
         }
+
+        // 5. New area: confirm with 2-3 readings in the same spot (a single drift spike never makes a point).
+        //    The exit reading itself was already confirmed above.
+        if (!justExited) {
+            if (pendingCount == 0 ||
+                getDistanceMeters(currentLat, currentLon, pendingLat, pendingLon) > CONFIRM_CLUSTER_METERS
+            ) {
+                pendingLat = currentLat
+                pendingLon = currentLon
+                pendingCount = 1
+                return
+            }
+            pendingCount += 1
+            if (pendingCount < requiredSamples) return
+        }
+        clearPending()
+        sendPingToBackend(currentLat, currentLon, accuracyVal, speedVal)
+    }
+
+    private fun isOnsiteMode(): Boolean =
+        !unitName.startsWith("[WFH]") && !unitName.startsWith("[OFFSITE]")
+
+    private fun clearPending() {
+        pendingLat = 0.0
+        pendingLon = 0.0
+        pendingCount = 0
+    }
+
+    private fun persistShiftState() {
+        val serialized = loggedAnchors.joinToString(";") { "${it.first},${it.second}" }
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_ANCHORS, serialized)
+            .putBoolean(KEY_IS_OUTSIDE, isOutsideUnit)
+            .putLong(KEY_SESSION_ID, sessionId)
+            .apply()
+    }
+
+    private fun restoreShiftState(prefs: android.content.SharedPreferences) {
+        trackingStartTimeMs = prefs.getLong(KEY_START_MS, 0L).takeIf { it > 0L } ?: System.currentTimeMillis()
+        isOutsideUnit = prefs.getBoolean(KEY_IS_OUTSIDE, false)
+        sessionId = prefs.getLong(KEY_SESSION_ID, 0L)
+        loggedAnchors.clear()
+        val saved = prefs.getString(KEY_ANCHORS, "") ?: ""
+        if (saved.isNotBlank()) {
+            saved.split(";").forEach { entry ->
+                val parts = entry.split(",")
+                if (parts.size == 2) {
+                    val aLat = parts[0].toDoubleOrNull()
+                    val aLon = parts[1].toDoubleOrNull()
+                    if (aLat != null && aLon != null) loggedAnchors.add(Pair(aLat, aLon))
+                }
+            }
+        }
+        outsideStreak = 0
+        clearPending()
+    }
+
+    /** Called on the main thread with the backend's answer to a ping. */
+    private fun onPingResult(lat: Double, lon: Double, status: String, respSessionId: Long) {
+        var changed = false
+        // A new backend session (new punch-in) means the old points no longer exist there
+        if (respSessionId > 0L && respSessionId != sessionId) {
+            sessionId = respSessionId
+            loggedAnchors.clear()
+            changed = true
+        }
+        // Only a point the backend really created becomes an anchor ("skipped" = time update / filtered)
+        if (status == "ok") {
+            if (loggedAnchors.size >= 200) loggedAnchors.removeAt(0)
+            loggedAnchors.add(Pair(lat, lon))
+            changed = true
+        }
+        if (changed) persistShiftState()
     }
 
     private fun sendPingToBackend(
         lat: Double,
         lon: Double,
-        distanceInfo: String,
         accuracy: Float = 0f,
         speed: Float = 0f
     ) {
         if (!isSending.compareAndSet(false, true)) return
+        // Counted from the attempt, so a failing server is retried after the gap, not on every GPS reading
+        lastPingSentTimeMs = System.currentTimeMillis()
 
         executor.execute {
             try {
@@ -483,20 +687,24 @@ class ShiftTrackingService : Service() {
                 }
 
                 val code = conn.responseCode
+                val respText = try {
+                    (if (code in 200..299) conn.inputStream else conn.errorStream)
+                        ?.bufferedReader()?.use { it.readText() } ?: ""
+                } catch (_: Exception) {
+                    ""
+                }
                 conn.disconnect()
 
                 if (code in 200..299) {
-                    lastLoggedLat = lat
-                    lastLoggedLon = lon
-                    lastPingSentTimeMs = System.currentTimeMillis()
-                    if (loggedAnchors.size >= 200) loggedAnchors.removeAt(0)
-                    loggedAnchors.add(Pair(lat, lon))
-                    val serialized = loggedAnchors.joinToString(";") { "${it.first},${it.second}" }
-                    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                        .edit()
-                        .putString(KEY_ANCHORS, serialized)
-                        .apply()
-                    Log.d(TAG, "Background GPS ping sent ($code): $lat, $lon")
+                    var status = ""
+                    var respSessionId = 0L
+                    try {
+                        val json = JSONObject(respText)
+                        status = json.optString("status", "")
+                        respSessionId = json.optLong("session_id", 0L)
+                    } catch (_: Exception) {}
+                    mainHandler.post { onPingResult(lat, lon, status, respSessionId) }
+                    Log.d(TAG, "Background GPS ping ($code, $status): $lat, $lon")
                 } else {
                     Log.w(TAG, "Background GPS ping HTTP $code")
                 }
@@ -585,26 +793,6 @@ class ShiftTrackingService : Service() {
         return r * c
     }
 
-    private fun pointToSegmentMeters(
-        pLat: Double, pLon: Double,
-        aLat: Double, aLon: Double,
-        bLat: Double, bLon: Double
-    ): Double {
-        val avgLatRad = Math.toRadians((aLat + bLat) / 2.0)
-        val kx = 111320.0 * cos(avgLatRad)
-        val ky = 110540.0
-        val px = (pLon - aLon) * kx
-        val py = (pLat - aLat) * ky
-        val bx = (bLon - aLon) * kx
-        val by = (bLat - aLat) * ky
-        val lenSq = bx * bx + by * by
-        if (lenSq < 1e-6) return hypot(px, py)
-        val t = ((px * bx + py * by) / lenSq).coerceIn(0.0, 1.0)
-        val projX = t * bx
-        val projY = t * by
-        return hypot(px - projX, py - projY)
-    }
-
     private fun stopTrackingInternal() {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -614,6 +802,7 @@ class ShiftTrackingService : Service() {
         try {
             fusedLocationClient?.removeLocationUpdates(locationCallback)
         } catch (_: Exception) {}
+        stopMotionDetection()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -628,6 +817,7 @@ class ShiftTrackingService : Service() {
         try {
             fusedLocationClient?.removeLocationUpdates(locationCallback)
         } catch (_: Exception) {}
+        stopMotionDetection()
         executor.shutdownNow()
         super.onDestroy()
     }

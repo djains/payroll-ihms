@@ -3,7 +3,6 @@ import { View, Text, TouchableOpacity } from 'react-native';
 import { styles } from './FireExtinguisherScreen.styles';
 import { AppScreenContainer, AppHeader, AppButton, AppTextInput, AppIcon } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
-import { useTenantStore } from '../../../store/tenantStore';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
 import { useTranslation } from '../../../i18n';
@@ -27,8 +26,6 @@ export const FireExtinguisherScreen: React.FC = () => {
   const [cylinderNumber, setCylinderNumber] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
   const [hasPhoto, setHasPhoto] = useState(false);
-
-  const { currentCompany } = useTenantStore();
   const { goBack } = useNavigation();
   const { isHindi } = useTranslation();
 
@@ -52,7 +49,7 @@ export const FireExtinguisherScreen: React.FC = () => {
     goBack();
   };
 
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   return (
     <AppScreenContainer scrollable contentContainerStyle={styles.container}>

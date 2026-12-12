@@ -332,8 +332,8 @@ const generateRouteMapHtml = (
     if (baseFence && baseFence.lat && baseFence.lng && baseFence.radius) {
       L.circle([baseFence.lat, baseFence.lng], {
         radius: baseFence.radius,
-        color: '#0F766E',
-        fillColor: '#14B8A6',
+        color: '#C62828',
+        fillColor: '#C62828',
         fillOpacity: 0.12,
         weight: 1.5
       }).addTo(map);
@@ -1518,7 +1518,7 @@ NG GLOBAL Administration`,
               <View style={styles.workerNameRow}>
                 <Text style={styles.workerName}>{item.emp_name}</Text>
                 <View style={styles.unitPill}>
-                  <AppIcon name="unit" size={11} color="#0F766E" />
+                  <AppIcon name="unit" size={11} color="#C62828" />
                   <Text style={styles.unitPillText}>
                     {item.unit_code || (isHindi ? 'अनिर्दिष्ट' : 'Unassigned')}
                   </Text>
@@ -1566,7 +1566,7 @@ NG GLOBAL Administration`,
             <View style={styles.credsCard}>
               <View style={styles.credsHeader}>
                 <View style={styles.credsHeaderLeft}>
-                  <AppIcon name="lock" size={13} color="#0F766E" />
+                  <AppIcon name="lock" size={13} color="#C62828" />
                   <Text style={styles.credsHeaderText}>
                     {isHindi ? 'ऐप लॉगिन क्रेडेंशियल' : 'APP LOGIN CREDENTIALS'}
                   </Text>
@@ -1610,7 +1610,7 @@ NG GLOBAL Administration`,
                   onPress={() => handleOpenSendCredentials(item)}
                   activeOpacity={0.8}
                 >
-                  <AppIcon name="lock" size={12} color="#0F766E" />
+                  <AppIcon name="lock" size={12} color="#C62828" />
                   <Text style={styles.sendCredentialsBtnText}>
                     {isHindi ? 'लॉगिन आईडी भेजें' : 'Send Login ID'}
                   </Text>
@@ -1633,7 +1633,7 @@ NG GLOBAL Administration`,
             <View style={styles.detailsGrid}>
               <View style={styles.detailItem}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 }}>
-                  <AppIcon name="unit" size={13} color="#0F766E" />
+                  <AppIcon name="unit" size={13} color="#C62828" />
                   <Text style={styles.detailLabel}>{isHindi ? 'साइट यूनिट' : 'Site Unit'}</Text>
                 </View>
                 <Text style={styles.detailVal}>
@@ -1643,7 +1643,7 @@ NG GLOBAL Administration`,
 
               <View style={styles.detailItem}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 }}>
-                  <AppIcon name="map-pin" size={13} color="#0F766E" />
+                  <AppIcon name="map-pin" size={13} color="#C62828" />
                   <Text style={styles.detailLabel}>{isHindi ? 'स्थान' : 'Location'}</Text>
                 </View>
                 <Text style={styles.detailVal}>
@@ -1653,7 +1653,7 @@ NG GLOBAL Administration`,
 
               <View style={[styles.detailItem, styles.detailItemWide]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 }}>
-                  <AppIcon name="calendar" size={13} color="#0F766E" />
+                  <AppIcon name="calendar" size={13} color="#C62828" />
                   <Text style={styles.detailLabel}>
                     {isHindi ? 'शामिल होने की तिथि' : 'Joining Date'}
                   </Text>
@@ -1682,7 +1682,7 @@ NG GLOBAL Administration`,
                 onPress={() => handleToggleAttendance(item.emp_code)}
                 activeOpacity={0.7}
               >
-                <AppIcon name="calendar" size={12} color="#0F766E" />
+                <AppIcon name="calendar" size={12} color="#C62828" />
                 <Text style={styles.viewAttBtnText}>
                   {attInfo?.fetched
                     ? isHindi
@@ -1700,7 +1700,7 @@ NG GLOBAL Administration`,
               <View style={styles.attendanceLogsDrawer}>
                 {attInfo.loading ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
-                    <ActivityIndicator size="small" color="#0F766E" />
+                    <ActivityIndicator size="small" color="#C62828" />
                     <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>
                       {isHindi ? 'आज की उपस्थिति जाँची जा रही है...' : "Checking today's attendance..."}
                     </Text>
@@ -1766,7 +1766,7 @@ NG GLOBAL Administration`,
   return (
     <AppScreenContainer
       style={styles.container}
-      backgroundColor="#F8FAFC"
+      backgroundColor="#F4F6F9"
       header={
         <AppHeader
           title={isHindi ? 'कर्मचारी निर्देशिका' : 'Workers Directory'}
@@ -1830,7 +1830,7 @@ NG GLOBAL Administration`,
                   <AppIcon
                     name={opt.code === 'ALL' ? 'users' : 'unit'}
                     size={14}
-                    color={isSel ? '#FFFFFF' : '#0F766E'}
+                    color={isSel ? '#FFFFFF' : '#C62828'}
                   />
                   <Text style={[styles.unitChipText, isSel && styles.unitChipTextActive]}>
                     {opt.label}
@@ -1863,7 +1863,7 @@ NG GLOBAL Administration`,
       {/* Workers List */}
       {loading ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 40 }}>
-          <ActivityIndicator size="small" color="#0F766E" />
+          <ActivityIndicator size="small" color="#C62828" />
           <Text style={{ marginTop: 8, color: '#64748B', fontSize: 12 }}>
             {isHindi ? 'कंपनी कर्मचारी लाए जा रहे हैं...' : 'Fetching company workers...'}
           </Text>
@@ -1879,8 +1879,8 @@ NG GLOBAL Administration`,
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              colors={['#0F766E']}
-              tintColor="#0F766E"
+              colors={['#C62828']}
+              tintColor="#C62828"
             />
           }
           ListEmptyComponent={
@@ -1948,7 +1948,7 @@ NG GLOBAL Administration`,
               </Text>
 
               {loadingAvailableShifts ? (
-                <ActivityIndicator size="small" color="#0F766E" style={{ marginVertical: 20 }} />
+                <ActivityIndicator size="small" color="#C62828" style={{ marginVertical: 20 }} />
               ) : availableShifts.length > 0 ? (
                 availableShifts.map((shift: any) => {
                   const isSelected = selectedShiftId === shift.id;
@@ -1968,7 +1968,7 @@ NG GLOBAL Administration`,
                       <AppIcon
                         name={isSelected ? 'check-circle' : 'clock'}
                         size={18}
-                        color={isSelected ? '#0F766E' : '#94A3B8'}
+                        color={isSelected ? '#C62828' : '#94A3B8'}
                       />
                     </TouchableOpacity>
                   );
@@ -2052,7 +2052,7 @@ NG GLOBAL Administration`,
                   <Text style={styles.credsPreviewLabel}>
                     {isHindi ? 'लॉगिन आईडी:' : 'Login ID:'}
                   </Text>
-                  <Text style={[styles.credsPreviewVal, { color: '#0F766E', fontWeight: '800' }]}>
+                  <Text style={[styles.credsPreviewVal, { color: '#C62828', fontWeight: '800' }]}>
                     {selectedWorkerForCreds?.emp_code}
                   </Text>
                 </View>
@@ -2268,7 +2268,7 @@ NG GLOBAL Administration`,
                   onPress={() => setTrackingModalVisible(false)}
                   style={styles.modalCloseBtn}
                 >
-                  <AppIcon name="close" size={16} color="#0F766E" />
+                  <AppIcon name="close" size={16} color="#C62828" />
                 </TouchableOpacity>
               </View>
             </View>

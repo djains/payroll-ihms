@@ -175,7 +175,7 @@ export const AddCompanyScreen: React.FC = () => {
   return (
     <AppScreenContainer
       style={styles.container}
-      backgroundColor="#F8FAFC"
+      backgroundColor="#F4F6F9"
       header={
         <AppHeader
           title={isHindi ? 'कंपनी जोड़ें' : 'Add Company'}
@@ -384,8 +384,8 @@ export const AddCompanyScreen: React.FC = () => {
         {currentStep === 2 && (
           <View style={styles.formCard}>
             <View style={styles.cardHeader}>
-              <View style={[styles.cardIconCircle, { backgroundColor: '#CCFBF1' }]}>
-                <AppIcon name="map-pin" size={18} color="#0F766E" />
+              <View style={[styles.cardIconCircle, { backgroundColor: '#F2C6C6' }]}>
+                <AppIcon name="map-pin" size={18} color="#C62828" />
               </View>
               <View style={styles.cardHeaderTextWrap}>
                 <Text style={styles.cardSectionTitle}>{isHindi ? 'पंजीकृत कार्यालय पता' : 'Registered Office Address'}</Text>

@@ -50,7 +50,7 @@ export const styles = StyleSheet.create({
   },
   greetingSubtitle: {
     fontSize: fontSizes.xs,
-    color: '#0D9488',
+    color: '#C62828',
     fontWeight: '700',
     marginTop: ms(1),
   },
@@ -168,7 +168,7 @@ export const styles = StyleSheet.create({
   cardBadgeValue: {
     fontSize: fontSizes.xxs,
     fontWeight: '700',
-    color: '#0D9488',
+    color: '#C62828',
     marginTop: ms(3),
     textAlign: 'center',
   },

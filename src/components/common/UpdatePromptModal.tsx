@@ -54,7 +54,7 @@ export const UpdatePromptModal: React.FC = () => {
             <View style={styles.card}>
               {/* Play Store Rocket Badge */}
               <View style={styles.iconWrapper}>
-                <AppIcon name={isDownloaded ? 'check' : 'arrowUp'} size={28} color="#0F766E" />
+                <AppIcon name={isDownloaded ? 'check' : 'arrowUp'} size={28} color="#C62828" />
               </View>
 
               {/* Title & Subtitle */}
@@ -83,19 +83,19 @@ export const UpdatePromptModal: React.FC = () => {
                 <View style={styles.featureBox}>
                   <View style={styles.featureRow}>
                     <View style={styles.featureCheckBadge}>
-                      <AppIcon name="check" size={11} color="#059669" />
+                      <AppIcon name="check" size={11} color="#C62828" />
                     </View>
                     <Text style={styles.featureText}>Enhanced facial & geofence punch accuracy</Text>
                   </View>
                   <View style={styles.featureRow}>
                     <View style={styles.featureCheckBadge}>
-                      <AppIcon name="check" size={11} color="#059669" />
+                      <AppIcon name="check" size={11} color="#C62828" />
                     </View>
                     <Text style={styles.featureText}>Faster offline syncing & attendance reports</Text>
                   </View>
                   <View style={styles.featureRow}>
                     <View style={styles.featureCheckBadge}>
-                      <AppIcon name="check" size={11} color="#059669" />
+                      <AppIcon name="check" size={11} color="#C62828" />
                     </View>
                     <Text style={styles.featureText}>Critical security and stability updates</Text>
                   </View>
@@ -118,7 +118,7 @@ export const UpdatePromptModal: React.FC = () => {
               {isDownloaded && (
                 <View style={styles.restartNoticeBox}>
                   <View style={styles.restartNoticeRow}>
-                    <AppIcon name="check" size={14} color="#065F46" />
+                    <AppIcon name="check" size={14} color="#8E1B1B" />
                     <Text style={styles.restartNoticeText}>
                       Download Complete! Tap restart below.
                     </Text>

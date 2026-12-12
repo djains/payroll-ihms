@@ -344,7 +344,7 @@ export const LeaveApprovalScreen: React.FC = () => {
               {isHindi ? 'आईडी' : 'ID'}: {item.emp_code} • {isHindi ? 'प्रकार' : 'Type'}: {item.leave_type}
             </Text>
             <View style={styles.unitBadgeRow}>
-              <AppIcon name="location" size={10} color="#0F766E" />
+              <AppIcon name="location" size={10} color="#C62828" />
               <Text style={styles.unitBadgeRowText} numberOfLines={1}>
                 {isHindi ? 'यूनिट' : 'Unit'}: {workerUnit || (isHindi ? 'सामान्य साइट' : 'General Site')}
               </Text>
@@ -422,7 +422,7 @@ export const LeaveApprovalScreen: React.FC = () => {
         {isPending ? (
           <View style={styles.actionsRow}>
             {isBusy ? (
-              <ActivityIndicator size="small" color="#0F766E" style={{ flex: 1, paddingVertical: 8 }} />
+              <ActivityIndicator size="small" color="#C62828" style={{ flex: 1, paddingVertical: 8 }} />
             ) : (
               <>
                 <TouchableOpacity
@@ -453,7 +453,7 @@ export const LeaveApprovalScreen: React.FC = () => {
   return (
     <AppScreenContainer
       style={styles.container}
-      backgroundColor="#F8FAFC"
+      backgroundColor="#F4F6F9"
       header={
         <AppHeader
           title={isHindi ? 'अवकाश स्वीकृतियाँ' : 'Leave Approvals'}
@@ -481,7 +481,7 @@ export const LeaveApprovalScreen: React.FC = () => {
             <AppIcon
               name="building"
               size={12}
-              color={selectedUnitFilter === 'ALL' ? '#FFFFFF' : '#0F766E'}
+              color={selectedUnitFilter === 'ALL' ? '#FFFFFF' : '#C62828'}
             />
             <Text
               style={[
@@ -643,7 +643,7 @@ export const LeaveApprovalScreen: React.FC = () => {
       {/* Main List */}
       {loading ? (
         <View style={styles.emptyContainer}>
-          <ActivityIndicator size="large" color="#0F766E" />
+          <ActivityIndicator size="large" color="#C62828" />
           <Text style={styles.emptySubtitle}>
             {isHindi ? 'यूनिट अवकाश अनुरोध लोड हो रहे हैं...' : 'Loading unit leave requests...'}
           </Text>
@@ -654,7 +654,7 @@ export const LeaveApprovalScreen: React.FC = () => {
           keyExtractor={(item) => String(item.leave_id)}
           renderItem={renderLeaveCard}
           contentContainerStyle={styles.listContent}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#0F766E']} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#C62828']} />}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <AppIcon name="calendar" size={48} color="#CBD5E1" />

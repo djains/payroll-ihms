@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   Image,
   StatusBar,
-  Platform,
   ImageSourcePropType,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -73,10 +72,8 @@ export const CompanySelectScreen: React.FC<CompanySelectScreenProps> = ({
         },
       ]}
     >
-      <StatusBar
-        barStyle="dark-content"
-        {...(Platform.OS === 'android' ? ({ backgroundColor: '#F4F6F9' } as any) : {})}
-      />
+      {/* No backgroundColor: it calls the deprecated Window.setStatusBarColor (Android 15 edge-to-edge) */}
+      <StatusBar barStyle="dark-content" />
 
       {/* Subtle diagonal geometric stripes */}
       <View style={styles.stripe1} pointerEvents="none" />

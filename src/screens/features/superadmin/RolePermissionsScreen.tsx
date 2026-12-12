@@ -421,7 +421,7 @@ export const RolePermissionsScreen: React.FC = () => {
   return (
     <AppScreenContainer
       style={styles.container}
-      backgroundColor="#F8FAFC"
+      backgroundColor="#F4F6F9"
       header={
         <AppHeader
           title={isHindi ? 'भूमिका RBAC' : 'Role RBAC'}
@@ -456,14 +456,14 @@ export const RolePermissionsScreen: React.FC = () => {
         {/* Role Horizontal Selector Card */}
         <View style={styles.roleSelectorCard}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-            <AppIcon name="users" size={15} color="#0F766E" />
+            <AppIcon name="users" size={15} color="#C62828" />
             <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>
               {isHindi ? 'कार्यबल भूमिका चुनें' : 'Select Workforce Role'}
             </Text>
           </View>
 
           {loadingRoles ? (
-            <ActivityIndicator size="small" color="#0F766E" style={{ paddingVertical: 10 }} />
+            <ActivityIndicator size="small" color="#C62828" style={{ paddingVertical: 10 }} />
           ) : roles.length === 0 ? (
             <Text style={{ fontSize: 12, color: '#EF4444', fontStyle: 'italic', paddingVertical: 4 }}>
               {isHindi
@@ -484,7 +484,7 @@ export const RolePermissionsScreen: React.FC = () => {
                     <AppIcon
                       name="user"
                       size={13}
-                      color={isSel ? '#FFFFFF' : '#0F766E'}
+                      color={isSel ? '#FFFFFF' : '#C62828'}
                     />
                     <Text style={[styles.roleChipText, isSel && styles.roleChipTextActive]}>
                       {r.name}
@@ -500,13 +500,13 @@ export const RolePermissionsScreen: React.FC = () => {
         <View style={styles.statsCard}>
           <View style={styles.statsRow}>
             <View style={styles.statsBadge}>
-              <AppIcon name="id-card" size={12} color="#0F766E" />
+              <AppIcon name="id-card" size={12} color="#C62828" />
               <Text style={styles.statsBadgeText}>
                 {enabledCount} / {moduleFeatures.length} {isHindi ? 'सक्रिय' : 'Active'}
               </Text>
             </View>
             <Text style={styles.roleLabelText} numberOfLines={1}>
-              {isHindi ? 'भूमिका' : 'Role'}: <Text style={{ color: '#0F766E', fontWeight: '800' }}>{selectedRoleName}</Text>
+              {isHindi ? 'भूमिका' : 'Role'}: <Text style={{ color: '#C62828', fontWeight: '800' }}>{selectedRoleName}</Text>
             </Text>
           </View>
 
@@ -575,7 +575,7 @@ export const RolePermissionsScreen: React.FC = () => {
             <View key={mod.id} style={styles.moduleCard}>
               <View style={styles.moduleHeader}>
                 <View style={styles.moduleIconWrap}>
-                  <AppIcon name={mod.icon as any} size={16} color="#0F766E" />
+                  <AppIcon name={mod.icon as any} size={16} color="#C62828" />
                 </View>
                 <View style={styles.moduleTitleWrap}>
                   <Text style={styles.moduleName} numberOfLines={1} ellipsizeMode="tail">

@@ -92,7 +92,7 @@ export const CreateRoleScreen: React.FC = () => {
   return (
     <AppScreenContainer
       style={styles.container}
-      backgroundColor="#F8FAFC"
+      backgroundColor="#F4F6F9"
       header={
         <AppHeader
           title={isHindi ? 'भूमिका बनाएँ' : 'Create Role'}

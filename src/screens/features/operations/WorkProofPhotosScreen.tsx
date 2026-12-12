@@ -18,7 +18,6 @@ import {
   AppTextInput,
 } from '../../../components/common';
 import { useNavigation } from '../../../navigation';
-import { useTenantStore } from '../../../store/tenantStore';
 import { useAuthStore } from '../../../store/authStore';
 import { showToast } from '../../../store/toastStore';
 import { apiClient } from '../../../api/client';
@@ -112,10 +111,9 @@ const WorkImageThumb: React.FC<{ item: UploadedImageItem }> = ({ item }) => {
 
 export const WorkProofPhotosScreen: React.FC = () => {
   const { goBack } = useNavigation();
-  const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
   const { isHindi } = useTranslation();
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   const unitCode =
     (currentUser as any)?.scope?.unit_code ||
@@ -431,7 +429,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
               <AppIcon
                 name="camera"
                 size={16}
-                color={activeTab === 'submit' ? '#0D9488' : '#64748B'}
+                color={activeTab === 'submit' ? '#C62828' : '#64748B'}
               />
               <Text style={[styles.tabText, activeTab === 'submit' && styles.tabTextActive]}>
                 {isHindi ? 'प्रमाण सबमिट करें' : 'Submit Proof'}
@@ -446,7 +444,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
               <AppIcon
                 name="check"
                 size={16}
-                color={activeTab === 'recent' ? '#0D9488' : '#64748B'}
+                color={activeTab === 'recent' ? '#C62828' : '#64748B'}
               />
               <Text style={[styles.tabText, activeTab === 'recent' && styles.tabTextActive]} numberOfLines={1}>
                 {isHindi ? 'हाल के अपलोड' : 'Recent Uploads'}
@@ -499,7 +497,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
                   key={cat}
                   style={[
                     styles.categoryChip,
-                    active && { backgroundColor: '#0D9488', borderColor: '#0D9488' },
+                    active && { backgroundColor: '#C62828', borderColor: '#C62828' },
                   ]}
                   onPress={() => setSelectedCategory(cat)}
                   activeOpacity={0.75}
@@ -546,7 +544,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
             ) : (
               <>
                 <View style={styles.cameraIconCircle}>
-                  <AppIcon name="camera" size={28} color="#0D9488" />
+                  <AppIcon name="camera" size={28} color="#C62828" />
                 </View>
                 <Text style={styles.placeholderText}>
                   {isHindi ? 'कार्य फोटो लेने के लिए टैप करें' : 'Tap to Capture Work Photo'}
@@ -584,7 +582,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
           <View style={styles.historyHeader}>
             <View style={styles.historyHeaderLeft}>
               <View style={styles.historyIconBadge}>
-                <AppIcon name="check" size={15} color="#0D9488" />
+                <AppIcon name="check" size={15} color="#C62828" />
               </View>
               <Text style={styles.historyTitle} numberOfLines={1}>
                 {isHindi ? 'हाल के अपलोड' : 'Recent Uploads'}
@@ -618,7 +616,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
                     {/* Zone / Category Name prominent with Location Icon */}
                     <View style={styles.historyCategoryRow}>
                       <View style={styles.zoneIconWrap}>
-                        <AppIcon name="location" size={11} color="#0D9488" />
+                        <AppIcon name="location" size={11} color="#C62828" />
                       </View>
                       <Text style={styles.historyCategory}>
                         {item.category_name
@@ -649,7 +647,7 @@ export const WorkProofPhotosScreen: React.FC = () => {
                     {/* Service Type Tag */}
                     <View style={styles.historyDetailRow}>
                       <View style={styles.taskTypeTag}>
-                        <AppIcon name="cleaning" size={10} color="#0D9488" />
+                        <AppIcon name="cleaning" size={10} color="#C62828" />
                         <Text style={styles.taskTypeTagText}>
                           {item.image_type || (isHindi ? 'दैनिक सफाई' : 'Daily Cleaning')}
                         </Text>

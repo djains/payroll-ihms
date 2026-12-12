@@ -4,7 +4,7 @@ import { spacing, borderRadius, shadows, fontSizes, ms } from '../../../theme';
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F6F9',
   },
   contentWrap: {
     paddingHorizontal: spacing.md,
@@ -41,8 +41,8 @@ export const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   stepBadgeActive: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
     ...shadows.sm,
   },
   stepBadgeDone: {
@@ -63,7 +63,7 @@ export const styles = StyleSheet.create({
     color: '#64748B',
   },
   stepLabelActive: {
-    color: '#0F766E',
+    color: '#C62828',
     fontWeight: '800',
   },
   stepLine: {
@@ -79,7 +79,7 @@ export const styles = StyleSheet.create({
 
   // ── Hero Allocated ID Banner ──
   heroBanner: {
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     borderRadius: borderRadius.xl,
     padding: spacing.md,
     marginBottom: spacing.md,
@@ -95,7 +95,7 @@ export const styles = StyleSheet.create({
   heroSubtitle: {
     fontSize: fontSizes.xxs + 1,
     fontWeight: '700',
-    color: '#99F6E4',
+    color: '#F2C6C6',
     textTransform: 'uppercase',
     letterSpacing: 0.8,
     marginBottom: ms(2),
@@ -151,9 +151,9 @@ export const styles = StyleSheet.create({
     width: ms(36),
     height: ms(36),
     borderRadius: ms(10),
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: '#F2C6C6',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -198,7 +198,7 @@ export const styles = StyleSheet.create({
     ...shadows.sm,
   },
   photoAvatarWrapReady: {
-    borderColor: '#0F766E',
+    borderColor: '#C62828',
     borderStyle: 'solid',
   },
   photoImage: {
@@ -237,13 +237,13 @@ export const styles = StyleSheet.create({
     ...shadows.sm,
   },
   photoActionBtnActive: {
-    backgroundColor: '#F0FDFA',
-    borderColor: '#0F766E',
+    backgroundColor: '#FCE8E8',
+    borderColor: '#C62828',
   },
   photoActionBtnText: {
     fontSize: fontSizes.xxs + 1,
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#C62828',
   },
   removePhotoBtn: {
     marginTop: ms(8),
@@ -281,7 +281,7 @@ export const styles = StyleSheet.create({
     marginRight: ms(10),
   },
   docThumbnailWrapReady: {
-    borderColor: '#0F766E',
+    borderColor: '#C62828',
     borderStyle: 'solid',
   },
   docThumbImage: {
@@ -338,13 +338,13 @@ export const styles = StyleSheet.create({
     borderColor: '#CBD5E1',
   },
   docActionBtnActive: {
-    backgroundColor: '#F0FDFA',
-    borderColor: '#0F766E',
+    backgroundColor: '#FCE8E8',
+    borderColor: '#C62828',
   },
   docActionBtnText: {
     fontSize: fontSizes.xxs,
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#C62828',
   },
   docRemoveBtn: {
     paddingHorizontal: ms(8),
@@ -389,7 +389,7 @@ export const styles = StyleSheet.create({
     color: '#64748B',
   },
   genderBtnTextActive: {
-    color: '#0F766E',
+    color: '#C62828',
     fontWeight: '800',
   },
 
@@ -417,8 +417,8 @@ export const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   selectChipActive: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
   },
   selectChipText: {
     fontSize: fontSizes.xs,
@@ -443,8 +443,8 @@ export const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   checkboxRowActive: {
-    backgroundColor: '#F0FDFA',
-    borderColor: '#99F6E4',
+    backgroundColor: '#FCE8E8',
+    borderColor: '#F2C6C6',
   },
   checkboxBox: {
     width: ms(22),
@@ -457,8 +457,8 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkboxBoxActive: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
   },
   checkboxLabel: {
     fontSize: fontSizes.xs + 0.5,
@@ -506,7 +506,7 @@ export const styles = StyleSheet.create({
     borderRadius: borderRadius.lg,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     flexDirection: 'row',
     gap: ms(6),
     ...shadows.sm,
@@ -601,7 +601,7 @@ export const styles = StyleSheet.create({
     borderBottomColor: '#F1F5F9',
   },
   pickerItemActive: {
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderRadius: borderRadius.md,
   },
   pickerItemText: {

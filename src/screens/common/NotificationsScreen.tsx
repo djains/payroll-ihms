@@ -111,22 +111,20 @@ export const NotificationsScreen: React.FC = () => {
   });
   const myUnreadCount = visibleNotifications.filter((n) => !n.read).length;
 
-  const taskNotifications = visibleNotifications.filter((n) =>
-    n.category === 'GEOFENCE' ||
-    n.category === 'PUNCH_IN' ||
-    n.category === 'PUNCH_OUT' ||
-    Boolean(n.targetScreen)
-  );
-  const generalNotifications = visibleNotifications.filter(
-    (n) => n.category !== 'GEOFENCE' && n.category !== 'PUNCH_IN' && n.category !== 'PUNCH_OUT'
-  );
+  // Alerts & reminders (site-leave / geofence warnings, punch IN / OUT reminders) appear ONLY in the Alerts tab
+  const isAlertOrReminder = (n: { category: string }) =>
+    n.category === 'GEOFENCE' || n.category === 'PUNCH_IN' || n.category === 'PUNCH_OUT';
+
+  const alertNotifications = visibleNotifications.filter(isAlertOrReminder);
+  const inboxNotifications = visibleNotifications.filter((n) => !isAlertOrReminder(n));
+  const taskNotifications = inboxNotifications.filter((n) => Boolean(n.targetScreen));
 
   const displayedList =
     activeTab === 'inbox'
-      ? visibleNotifications
+      ? inboxNotifications
       : activeTab === 'tasks'
       ? taskNotifications
-      : generalNotifications;
+      : alertNotifications;
 
   useEffect(() => {
     syncNotifications(currentUser);
@@ -198,9 +196,10 @@ export const NotificationsScreen: React.FC = () => {
         >
           {(
             [
-              { key: 'inbox', label: isHindi ? 'इनबॉक्स' : 'Inbox', count: visibleNotifications.length },
-              { key: 'tasks', label: isHindi ? 'कार्य' : 'Tasks', count: taskNotifications.length },
-              { key: 'notifications', label: isHindi ? 'सूचनाएं' : 'Alerts', count: generalNotifications.length },
+              // Badge = UNREAD count only, so it disappears after the header tick (mark all read)
+              { key: 'inbox', label: isHindi ? 'इनबॉक्स' : 'Inbox', count: inboxNotifications.filter((n) => !n.read).length },
+              { key: 'tasks', label: isHindi ? 'कार्य' : 'Tasks', count: taskNotifications.filter((n) => !n.read).length },
+              { key: 'notifications', label: isHindi ? 'सूचनाएं' : 'Alerts', count: alertNotifications.filter((n) => !n.read).length },
             ] as const
           ).map((tab) => {
             const isActive = activeTab === tab.key;
@@ -223,8 +222,8 @@ export const NotificationsScreen: React.FC = () => {
               >
                 <Text
                   style={{
-                    fontSize: ms(11),
-                    fontWeight: isActive ? '800' : '600',
+                    fontSize: ms(11.5),
+                    fontWeight: '700',
                     color: isActive ? '#FFFFFF' : '#4B5563',
                   }}
                   numberOfLines={1}
@@ -246,7 +245,7 @@ export const NotificationsScreen: React.FC = () => {
                     <Text
                       style={{
                         fontSize: ms(9),
-                        fontWeight: '800',
+                        fontWeight: '700',
                         color: isActive ? '#FFFFFF' : '#C62828',
                       }}
                     >
@@ -263,7 +262,9 @@ export const NotificationsScreen: React.FC = () => {
           <TouchableOpacity
             onPress={markAllAsRead}
             activeOpacity={0.75}
-            accessibilityLabel="Mark all read"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole="button"
+            accessibilityLabel={isHindi ? 'सभी को पढ़ा हुआ चिह्नित करें' : 'Mark all as read'}
             style={{
               width: ms(36),
               height: ms(36),
@@ -383,47 +384,46 @@ export const NotificationsScreen: React.FC = () => {
             </Animated.View>
           </View>
 
-          <Text style={[styles.emptyTitle, { color: '#111827', fontWeight: '800' }]}>
+          <Text style={styles.emptyTitle}>
             {activeTab === 'inbox'
               ? isHindi ? 'इनबॉक्स खाली है' : 'Your Inbox is Clear'
               : activeTab === 'tasks'
               ? isHindi ? 'कोई लंबित कार्य नहीं' : 'No Pending Tasks'
               : isHindi ? 'कोई नई सूचना नहीं' : 'No New Alerts'}
           </Text>
-          <Text style={[styles.emptySubtitle, { color: '#6B7280' }]}>
+          <Text style={styles.emptySubtitle}>
             {activeTab === 'tasks'
               ? isHindi
-                ? 'आपके शिफ्ट पंच, जियोफेंस और ड्यूटी कार्य यहाँ दिखेंगे।'
-                : 'Your shift punches, geofence alerts, and duty tasks will appear here.'
+                ? 'वेतन पर्ची और अन्य कार्य जिन पर कार्रवाई करनी है, यहाँ दिखेंगे।'
+                : 'Salary slips and other items that need your action will appear here.'
+              : activeTab === 'inbox'
+              ? isHindi
+                ? 'वेतन पर्ची, अवकाश अपडेट और सूचनाएं यहाँ दिखाई देंगी।'
+                : 'Salary slips, leave updates, and notices will appear here.'
               : isHindi
-              ? 'नए शिफ्ट रिमाइंडर, वेतन पर्ची और ड्यूटी अलर्ट यहाँ दिखाई देंगे।'
-              : 'New shift reminders, salary slips, and duty alerts will appear here.'}
+              ? 'शिफ्ट रिमाइंडर, पंच रिमाइंडर और साइट/जियोफेंस अलर्ट यहाँ दिखाई देंगे।'
+              : 'Shift reminders, punch reminders, and site/geofence alerts will appear here.'}
           </Text>
         </View>
       ) : (
         displayedList.map((item) => {
           const isUnread = !item.read;
 
-          let iconName = 'bell';
-          let iconColor = '#0F766E';
-          let iconBg = '#CCFBF1';
+          // Profile-screen style icon: crimson outline icon in a soft-pink rounded box (one theme for all)
+          let iconName = 'notifications-outline';
           let actionLabel = isHindi ? 'विवरण देखें' : 'View Details';
 
           if (item.category === 'GEOFENCE') {
-            iconName = 'alert';
-            iconColor = '#DC2626';
-            iconBg = '#FEE2E2';
+            iconName = 'warning-outline';
             actionLabel = isHindi ? 'लोकेशन देखें' : 'View Location';
           } else if (item.category === 'PUNCH_IN' || item.category === 'PUNCH_OUT') {
-            iconName = 'clock';
-            iconColor = '#2563EB';
-            iconBg = '#DBEAFE';
+            iconName = 'time-outline';
             actionLabel = isHindi ? 'पंच पर जाएं' : 'Go to Punch';
           } else if (item.category === 'SALARY') {
-            iconName = 'document';
-            iconColor = '#16A34A';
-            iconBg = '#DCFCE7';
+            iconName = 'document-text-outline';
             actionLabel = isHindi ? 'वेतन पर्ची देखें' : 'View Salary Slip';
+          } else if (item.category === 'LEAVE') {
+            iconName = 'calendar-outline';
           }
 
           return (
@@ -436,10 +436,10 @@ export const NotificationsScreen: React.FC = () => {
               {/* Card Header */}
               <View style={styles.cardTopRow}>
                 <View style={styles.cardHeaderLeft}>
-                  <View style={[styles.cardIconWrap, { backgroundColor: iconBg }]}>
-                    <AppIcon name={iconName} size={18} color={iconColor} />
+                  <View style={styles.cardIconWrap}>
+                    <Ionicons name={iconName} size={18} color="#C62828" />
                   </View>
-                  <Text style={[styles.cardTitle, isUnread && styles.cardTitleBold]} numberOfLines={1}>
+                  <Text style={styles.cardTitle} numberOfLines={1}>
                     {item.title}
                   </Text>
                 </View>
@@ -468,7 +468,7 @@ export const NotificationsScreen: React.FC = () => {
                 )}
               </View>
 
-              {isUnread && <View style={[styles.unreadDot, { backgroundColor: '#C62828' }]} />}
+              {isUnread && <View style={styles.unreadDot} />}
             </TouchableOpacity>
           );
         })

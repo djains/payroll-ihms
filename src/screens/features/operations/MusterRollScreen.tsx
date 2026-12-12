@@ -4,7 +4,6 @@ import { launchCamera } from 'react-native-image-picker';
 import { styles } from './MusterRollScreen.styles';
 import { AppScreenContainer, AppHeader, AppButton, AppTextInput, AppIcon } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
-import { useTenantStore } from '../../../store/tenantStore';
 import { useAuthStore } from '../../../store/authStore';
 import { supervisorApi, apiClient, API_ENDPOINTS } from '../../../api';
 import { showToast } from '../../../store/toastStore';
@@ -35,8 +34,6 @@ export const MusterRollScreen: React.FC = () => {
   const [relieverName, setRelieverName] = useState('');
   const [relieverCode, setRelieverCode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
   const { goBack } = useNavigation();
   const { isHindi } = useTranslation();
@@ -184,7 +181,7 @@ export const MusterRollScreen: React.FC = () => {
     }
   };
 
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   return (
     <AppScreenContainer scrollable contentContainerStyle={styles.container}>

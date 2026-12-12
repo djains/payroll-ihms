@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
 import { colors } from '../../theme/colors';
-import { spacing, borderRadius, shadows } from '../../theme/spacing';
+import { spacing, borderRadius } from '../../theme/spacing';
 import { fontSizes } from '../../theme/typography';
 import { ms } from '../../theme/responsive';
 
@@ -10,21 +10,19 @@ export const styles = StyleSheet.create({
     padding: spacing.md,
     backgroundColor: '#F8FAFC',
   },
+  // Same clean white card as Profile screen (accordionCard): crimson hairline border, 12 radius, no shadow
   notifCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.md,
-    padding: ms(14),
-    marginBottom: ms(10),
+    borderRadius: ms(12),
+    paddingHorizontal: ms(16),
+    paddingVertical: ms(14),
+    marginBottom: ms(12),
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    ...shadows.sm,
+    borderColor: 'rgba(198, 40, 40, 0.16)',
     position: 'relative',
   },
   notifCardUnread: {
-    backgroundColor: '#F0FDFA',
-    borderColor: '#99F6E4',
-    borderLeftWidth: ms(4),
-    borderLeftColor: '#0F766E',
+    borderColor: 'rgba(198, 40, 40, 0.40)',
   },
   cardTopRow: {
     flexDirection: 'row',
@@ -35,44 +33,45 @@ export const styles = StyleSheet.create({
   cardHeaderLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: ms(8),
+    gap: ms(10),
     flex: 1,
     marginRight: ms(8),
   },
+  // Same as Profile iconBox
   cardIconWrap: {
-    width: ms(36),
-    height: ms(36),
-    borderRadius: ms(18),
+    width: ms(30),
+    height: ms(30),
+    borderRadius: ms(8),
+    backgroundColor: '#FCE8E8',
     alignItems: 'center',
     justifyContent: 'center',
   },
   cardTitle: {
-    fontSize: fontSizes.sm,
+    fontSize: ms(14),
     fontWeight: '700',
-    color: '#1E293B',
+    color: '#111827',
+    letterSpacing: -0.1,
     flex: 1,
   },
-  cardTitleBold: {
-    fontWeight: '800',
-    color: '#0F172A',
-  },
   cardTime: {
-    fontSize: fontSizes.xxs,
-    color: '#94A3B8',
-    fontWeight: '600',
+    fontSize: ms(11),
+    color: '#6B7280',
+    fontWeight: '500',
+    marginRight: ms(16),
   },
   cardMessage: {
-    fontSize: fontSizes.xs,
-    color: '#475569',
+    fontSize: ms(12.5),
+    color: '#6B7280',
+    fontWeight: '500',
     lineHeight: ms(18),
-    marginLeft: ms(44),
+    marginLeft: ms(40),
   },
   cardBottomRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: ms(10),
-    marginLeft: ms(44),
+    marginLeft: ms(40),
   },
   tagWrap: {
     flexDirection: 'row',
@@ -80,14 +79,14 @@ export const styles = StyleSheet.create({
     gap: ms(6),
   },
   distanceTag: {
-    backgroundColor: '#FEE2E2',
-    paddingHorizontal: ms(7),
+    backgroundColor: '#FCE8E8',
+    paddingHorizontal: ms(8),
     paddingVertical: ms(2),
-    borderRadius: borderRadius.sm,
+    borderRadius: ms(6),
   },
   distanceTagText: {
-    fontSize: ms(10),
-    color: '#DC2626',
+    fontSize: ms(10.5),
+    color: '#C62828',
     fontWeight: '700',
   },
   actionTextBtn: {
@@ -96,18 +95,18 @@ export const styles = StyleSheet.create({
     gap: ms(3),
   },
   actionText: {
-    fontSize: fontSizes.xs,
-    color: '#0F766E',
+    fontSize: ms(12),
+    color: '#C62828',
     fontWeight: '700',
   },
   unreadDot: {
     width: ms(8),
     height: ms(8),
     borderRadius: ms(4),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     position: 'absolute',
     top: ms(14),
-    right: ms(14),
+    right: ms(12),
   },
   emptyContainer: {
     alignItems: 'center',
@@ -124,15 +123,18 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: ms(16),
   },
+  // Same type scale as Profile screen: titles 700 #111827, secondary text 12.5 / 500 #6B7280
   emptyTitle: {
-    fontSize: fontSizes.md + 1,
-    fontWeight: '800',
-    color: '#334155',
+    fontSize: ms(16),
+    fontWeight: '700',
+    color: '#111827',
+    letterSpacing: -0.1,
     marginBottom: ms(6),
   },
   emptySubtitle: {
-    fontSize: fontSizes.xs,
-    color: '#64748B',
+    fontSize: ms(12.5),
+    fontWeight: '500',
+    color: '#6B7280',
     textAlign: 'center',
     lineHeight: ms(18),
     maxWidth: ms(260),
@@ -161,13 +163,13 @@ export const styles = StyleSheet.create({
     paddingVertical: ms(8),
     paddingHorizontal: ms(18),
     borderRadius: borderRadius.md,
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: 'rgba(198, 40, 40, 0.16)',
   },
   markReadBtnText: {
     fontSize: fontSizes.xs,
-    color: '#0F766E',
+    color: '#C62828',
     fontWeight: '700',
   },
 });

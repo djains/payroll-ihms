@@ -3,7 +3,6 @@ import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { styles } from './JoiningDossierScreen.styles';
 import { AppScreenContainer, AppHeader, AppButton, AppIcon, CustomAlertModal, StatusBadge } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
-import { useTenantStore } from '../../../store/tenantStore';
 import { useAuthStore } from '../../../store/authStore';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
@@ -37,8 +36,6 @@ export const JoiningDossierScreen: React.FC = () => {
   const [activeUploadDoc, setActiveUploadDoc] = useState<DossierStep | null>(null);
   const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-
-  const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
   const { goBack } = useNavigation();
 
@@ -157,7 +154,7 @@ export const JoiningDossierScreen: React.FC = () => {
     }, 250);
   };
 
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   const uploadedCount = DOSSIER_STEPS.filter((step) => {
     const rec = docMap[step.key];

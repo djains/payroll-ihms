@@ -8,7 +8,6 @@ import {
   AppButton,
 } from '../../../components/common';
 import { useNavigation } from '../../../navigation';
-import { useTenantStore } from '../../../store/tenantStore';
 import { staffApi } from '../../../api';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme';
@@ -20,8 +19,7 @@ const SHIFT_OPTIONS = ['General (09:00 - 18:00)', 'Morning (07:00 - 15:00)', 'Ev
 export const HKLeaveApplyScreen: React.FC = () => {
   const { isHindi } = useTranslation();
   const { goBack } = useNavigation();
-  const { currentCompany } = useTenantStore();
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   const todayStr = new Date().toISOString().substring(0, 10);
   const [selectedShift, setSelectedShift] = useState(SHIFT_OPTIONS[0]);

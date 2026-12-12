@@ -15,7 +15,6 @@ import {
   AppIcon,
 } from '../../../components/common';
 import { useNavigation } from '../../../navigation';
-import { useTenantStore } from '../../../store/tenantStore';
 import { useAuthStore } from '../../../store/authStore';
 import { apiClient } from '../../../api/client';
 import { API_ENDPOINTS } from '../../../api/config';
@@ -37,10 +36,9 @@ interface StockItem {
 
 export const MaterialCheckScreen: React.FC = () => {
   const { goBack } = useNavigation();
-  const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
   const { isHindi } = useTranslation();
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   const [inventory, setInventory] = useState<StockItem[]>([]);
   const [loadingItems, setLoadingItems] = useState(true);

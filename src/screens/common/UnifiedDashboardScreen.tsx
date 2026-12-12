@@ -13,6 +13,8 @@ import {
   LayoutAnimation,
   Animated,
   useWindowDimensions,
+  NativeModules,
+  PermissionsAndroid,
 } from 'react-native';
 import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -43,6 +45,7 @@ import { companyWorkImagesReviewCache } from '../features/superadmin/CompanyWork
 import { documentVerifyCache } from '../features/superadmin/DocumentVerifyScreen';
 import { colors, spacing } from '../../theme';
 import { ms } from '../../theme/responsive';
+import { HEADING_FONT } from '../../theme/brand';
 
 // Central In-Memory Cache with TTL for fast, zero-flicker transitions & lazy loading
 interface DashboardCacheRecord {
@@ -94,7 +97,7 @@ interface FeatureCardConfig {
 function parseDojDate(rawStr?: string | null): Date | null {
   if (!rawStr) return null;
   const s = String(rawStr).trim();
-  if (!s || s === 'â€”' || s === '-' || s.toLowerCase() === 'null' || s.toLowerCase() === 'undefined') return null;
+  if (!s || s === '—' || s === '-' || s.toLowerCase() === 'null' || s.toLowerCase() === 'undefined') return null;
 
   if (s.includes('/') || (s.includes('-') && s.split('-')[0].length <= 2)) {
     const delimiter = s.includes('/') ? '/' : '-';
@@ -139,7 +142,9 @@ export const UnifiedDashboardScreen: React.FC = () => {
   const { navigate } = useNavigation();
   const { currentRoute } = useNavigationState();
   const insets = useSafeAreaInsets();
-  const { width: winWidth } = useWindowDimensions();
+  const { width: winWidth, fontScale: winFontScale } = useWindowDimensions();
+  // Admin overview tiles: horizontal scroll position for the custom scroll indicator
+  const [overviewScroll, setOverviewScroll] = useState({ x: 0, content: 1, layout: 1 });
   const gridColCount = winWidth >= 600 ? 4 : 3;
   const gridGap = ms(10);
   const dynamicCardWidth = Math.floor((winWidth - spacing.md * 2 - gridGap * (gridColCount - 1) - 2) / gridColCount);
@@ -177,6 +182,15 @@ export const UnifiedDashboardScreen: React.FC = () => {
     initialCache?.kycStatus ?? 'Not Submitted'
   );
   const [dashboardAvatarError, setDashboardAvatarError] = useState<boolean>(false);
+  // Pre-warm GPS so the punch screen gets a fresh, accurate fix instantly (never prompts for permission)
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !NativeModules.LiveLocationModule?.warmUpLocation) return;
+    PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION)
+      .then((granted) => {
+        if (granted) NativeModules.LiveLocationModule.warmUpLocation();
+      })
+      .catch(() => {});
+  }, []);
   useEffect(() => {
     setDashboardAvatarError(false);
   }, [currentUser?.avatarUrl]);
@@ -236,6 +250,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
     message?: string;
     type?: 'info' | 'warning' | 'success' | 'danger';
     buttons?: CustomAlertButton[];
+    icon?: string;
   }>({
     visible: false,
     title: '',
@@ -1645,6 +1660,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
     setAlertConfig({
       visible: true,
       type: 'info',
+      icon: isStarting ? 'cafe-outline' : 'briefcase-outline',
       title: actionTitle,
       message: actionPrompt,
       buttons: [
@@ -1878,6 +1894,68 @@ export const UnifiedDashboardScreen: React.FC = () => {
     (currentUser as any)?.scope?.state_name ||
     companyState ||
     '';
+
+  // Branch details dropdown (shift & unit details, fetched once on first open)
+  const [isBranchOpen, setIsBranchOpen] = useState(false);
+  const [branchInfo, setBranchInfo] = useState<{
+    shift: string; time: string; hours: string; unitCode: string; clientCode: string; address: string;
+  } | null>(null);
+  const [branchLoading, setBranchLoading] = useState(false);
+  const loadBranchInfo = async () => {
+    if (branchInfo || branchLoading || !empCode) return;
+    setBranchLoading(true);
+    const scope = (currentUser as any)?.scope || {};
+    const info = {
+      shift: '', time: '', hours: '',
+      unitCode: scope.unit_code || (currentUser as any)?.unitCode || liveCompany?.unitCode || '',
+      clientCode: scope.client_code || '',
+      address: '',
+    };
+    const to12h = (v?: string) => {
+      const m = String(v || '').match(/(\d{1,2}):(\d{2})/);
+      if (!m) return v ? String(v) : '';
+      const h = parseInt(m[1], 10);
+      return `${String(h % 12 || 12).padStart(2, '0')}:${m[2]} ${h >= 12 ? 'PM' : 'AM'}`;
+    };
+    const diffHrs = (a?: string, b?: string) => {
+      const m1 = String(a || '').match(/(\d{1,2}):(\d{2})/);
+      const m2 = String(b || '').match(/(\d{1,2}):(\d{2})/);
+      if (!m1 || !m2) return '';
+      const x = +m1[1] * 60 + +m1[2];
+      let y = +m2[1] * 60 + +m2[2];
+      if (y < x) y += 1440;
+      return y > x ? `${((y - x) / 60).toFixed(1)} Hrs` : '';
+    };
+    try {
+      const now = new Date();
+      const [shiftRes, coordsRes] = await Promise.all([
+        staffApi.getEmployeeShift(empCode, now.getMonth() + 1, now.getFullYear()).catch(() => null),
+        staffApi.getUnitCoords(empCode).catch(() => null),
+      ]);
+      if (shiftRes?.success && shiftRes.data) {
+        const list: any[] = (shiftRes.data as any).shifts || [];
+        const today: any = (shiftRes.data as any).today;
+        const sh = (today?.shift_id && list.find((x: any) => String(x.id) === String(today.shift_id))) || list[0] || today;
+        if (sh) {
+          const from = sh.shift_from || today?.shift_from;
+          const to = sh.shift_to || today?.shift_to;
+          info.shift = sh.shift_name || today?.shift_name || '';
+          info.time = from && to ? `${to12h(from)} - ${to12h(to)}` : to12h(from);
+          info.hours = sh.working_hours ? `${sh.working_hours} Hrs` : diffHrs(from, to);
+        }
+      }
+      if (coordsRes?.success && coordsRes.data) {
+        const raw: any = coordsRes.data;
+        const c = (Array.isArray(raw) ? raw : raw.results || [raw])[0];
+        if (c) {
+          info.unitCode = c.UNIT_CODE || c.unit_code || info.unitCode;
+          info.address = c.UNIT_ADDRESS || c.unit_address || c.ADDRESS || c.address || '';
+        }
+      }
+    } catch {}
+    setBranchInfo(info);
+    setBranchLoading(false);
+  };
 
   // Expandable Bottom Features Drawer State + Smooth Slide Animation
   const [isBottomDrawerOpen, setIsBottomDrawerOpen] = useState(false);
@@ -2174,7 +2252,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
       targetScreen: 'ProfileTab',
       isAvailable: () => true,
     },
-    // â”€â”€ ROOT ADMIN EXCLUSIVE OPERATIONS & TENANT RBAC CONTROLS â”€â”€
+    // ── ROOT ADMIN EXCLUSIVE OPERATIONS & TENANT RBAC CONTROLS ──
     // 17. Site Units & Geofencing (Company Admin / Root Admin)
     {
       id: 'admin_site_units',
@@ -2274,7 +2352,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
       targetScreen: 'AdminSalarySlip',
       isAvailable: () => isCompanyAdmin,
     },
-    // 25. Document Verify â€” Company Admin ko hamesha, baaki roles ko sirf RBAC 'Document Verify' permission se
+    // 25. Document Verify — Company Admin ko hamesha, baaki roles ko sirf RBAC 'Document Verify' permission se
     {
       id: 'admin_doc_verify',
       title: 'Document Verify',
@@ -2355,7 +2433,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
     }
 
     return ALL_FEATURES.filter((card) => {
-      // These cards are strictly Company Admin only â€” never show to any other role
+      // These cards are strictly Company Admin only — never show to any other role
       if (card.id === 'admin_attendance_review') return false;
       if (card.id === 'admin_work_images_review') return false;
       if (card.id === 'admin_leave_policy') return false;
@@ -2365,7 +2443,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
       if (card.id === 'admin_create_role') return false;
       if (card.id === 'admin_role_rbac') return false;
       if (card.id === 'admin_salary_slips') return false;
-      // Document Verify: sirf RBAC 'Document Verify' permission se â€” koi bhi role
+      // Document Verify: sirf RBAC 'Document Verify' permission se — koi bhi role
       if (card.id === 'admin_doc_verify') {
         return hasMenuAccess('Document Verify');
       }
@@ -2697,110 +2775,400 @@ export const UnifiedDashboardScreen: React.FC = () => {
         />
       </View>
 
-        {/* Sleek Compact Enterprise Info Card (Admin only) */}
-        {isCompanyAdmin && (
-          <View style={styles.compactCompanyCard}>
-          {/* Top Row: Company Icon, Name & Code */}
-          <View style={styles.compactCompanyTopRow}>
-            <View style={styles.compactLogoWrap}>
-              <AppIcon name="building" size={15} color="#0F766E" />
-            </View>
-            <Text style={styles.compactCompanyName} numberOfLines={1}>
-              {companyName}
-            </Text>
-            <View style={styles.compactCodeBadge}>
-              <Text style={styles.compactCodeText}>Code: {companyCode}</Text>
-            </View>
-          </View>
-
-          {/* Details Row: Head Office & City / Region side-by-side */}
-          <View style={styles.compactDetailsRow}>
-            {/* Head Office (or Unit for worker) */}
-            <View style={styles.compactDetailItem}>
-              <View style={styles.compactDetailLabelRow}>
-                <AppIcon name="location" size={11} color="#0D9488" />
-                <Text style={styles.compactDetailLabel}>
-                  {isCompanyAdmin ? (isHindi ? 'à¤®à¥à¤–à¥à¤¯ à¤•à¤¾à¤°à¥à¤¯à¤¾à¤²à¤¯' : 'HEAD OFFICE') : (isHindi ? 'à¤¯à¥‚à¤¨à¤¿à¤Ÿ' : 'UNIT')}
-                </Text>
+        {/* Company identity card (Admin only) */}
+        {isCompanyAdmin && (() => {
+          const cityLine = [companyCity, companyState].filter(Boolean).join(', ');
+          const officeLine = `${companyLocation || '—'}${companyPin ? ` (${companyPin})` : ''}`;
+          return (
+            <View
+              style={{
+                backgroundColor: '#FFFFFF',
+                borderRadius: ms(22),
+                borderWidth: 1,
+                borderColor: 'rgba(198,40,40,0.16)',
+                padding: ms(14),
+                marginTop: ms(4),
+                overflow: 'hidden',
+                shadowColor: '#7F1D1D',
+                shadowOffset: { width: 0, height: 6 },
+                shadowOpacity: 0.09,
+                shadowRadius: 14,
+                elevation: 4,
+              }}
+            >
+              {/* decorative bubbles + building illustration */}
+              <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
+                <View style={{ position: 'absolute', top: -ms(46), right: -ms(36), width: ms(140), height: ms(140), borderRadius: ms(70), backgroundColor: '#FCE8E8' }} />
+                <View style={{ position: 'absolute', top: ms(70), right: ms(92), width: ms(12), height: ms(12), borderRadius: ms(6), backgroundColor: 'rgba(198,40,40,0.16)' }} />
+                <View style={{ position: 'absolute', bottom: -ms(22), left: -ms(18), width: ms(64), height: ms(64), borderRadius: ms(32), borderWidth: 1.5, borderColor: 'rgba(198,40,40,0.14)' }} />
+                <View style={{ position: 'absolute', top: ms(14), right: ms(14), alignItems: 'center' }}>
+                  <Ionicons name="business" size={ms(42)} color="rgba(198,40,40,0.22)" />
+                </View>
               </View>
-              <Text style={styles.compactDetailVal} numberOfLines={1} ellipsizeMode="tail">
-                {isCompanyAdmin ? (companyLocation || 'â€”') : (assignedUnitName || 'â€”')}
-                {companyPin ? ` (${companyPin})` : ''}
-              </Text>
-            </View>
 
-            {/* Vertical Divider */}
-            <View style={styles.compactVerticalDivider} />
-
-            {/* City & Region */}
-            <View style={styles.compactDetailItem}>
-              <View style={styles.compactDetailLabelRow}>
-                <AppIcon name="map-pin" size={11} color="#6366F1" />
-                <Text style={styles.compactDetailLabel}>{isHindi ? 'à¤¶à¤¹à¤° à¤”à¤° à¤•à¥à¤·à¥‡à¤¤à¥à¤°' : 'CITY & REGION'}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(12), paddingRight: ms(54) }}>
+                <View
+                  style={{
+                    width: ms(50),
+                    height: ms(50),
+                    borderRadius: ms(16),
+                    backgroundColor: '#C62828',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderWidth: 3,
+                    borderColor: '#FCE8E8',
+                  }}
+                >
+                  <Text style={{ fontSize: ms(18), fontWeight: '800', fontFamily: HEADING_FONT, color: '#FFFFFF' }}>
+                    {String(companyName || 'C').trim().charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={{ fontSize: ms(11), fontWeight: '700', color: '#6B7280', letterSpacing: 0.4, textTransform: 'uppercase' }}>
+                    {isHindi ? 'आपकी कंपनी' : 'Your Company'}
+                  </Text>
+                  <Text
+                    style={{ fontSize: ms(18), fontWeight: '800', fontFamily: HEADING_FONT, color: '#111827', lineHeight: ms(22) }}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.8}
+                  >
+                    {companyName}
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(6), marginTop: ms(4) }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(4), backgroundColor: '#FCE8E8', borderRadius: 999, paddingHorizontal: ms(8), paddingVertical: ms(3) }}>
+                      <Ionicons name="pricetag-outline" size={ms(10)} color="#C62828" />
+                      <Text style={{ fontSize: ms(10.5), fontWeight: '800', color: '#C62828' }}>{companyCode || '—'}</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(4), backgroundColor: '#DCFCE7', borderRadius: 999, paddingHorizontal: ms(8), paddingVertical: ms(3) }}>
+                      <View style={{ width: ms(6), height: ms(6), borderRadius: ms(3), backgroundColor: '#16A34A' }} />
+                      <Text style={{ fontSize: ms(10.5), fontWeight: '800', color: '#15803D' }}>{isHindi ? 'सक्रिय' : 'Active'}</Text>
+                    </View>
+                  </View>
+                </View>
               </View>
-              <Text style={styles.compactDetailVal} numberOfLines={1} ellipsizeMode="tail">
-                {isCompanyAdmin
-                  ? ([companyCity, companyState].filter(Boolean).join(', ') || 'â€”')
-                  : ([assignedUnitCity, assignedUnitState].filter(Boolean).join(', ') || [companyCity, companyState].filter(Boolean).join(', ') || 'â€”')}
-              </Text>
-            </View>
-          </View>
-        </View>
-        )}
 
-        {/* Company Admin Enterprise Overview Tiles (Total Units & Total Workers) */}
-        {isCompanyAdmin && (
-          <>
-            <Text style={styles.sectionHeaderTitle}>{isHindi ? 'à¤•à¤‚à¤ªà¤¨à¥€ à¤¸à¤¾à¤°à¤¾à¤‚à¤¶' : 'ENTERPRISE OVERVIEW'}</Text>
-            <View style={styles.kpiGrid}>
-              {/* Total Units */}
+              <View style={{ flexDirection: 'row', gap: ms(8), marginTop: ms(14) }}>
+                {[
+                  { icon: 'location-outline', label: isHindi ? 'मुख्य कार्यालय' : 'Head Office', value: officeLine },
+                  { icon: 'navigate-outline', label: isHindi ? 'शहर और क्षेत्र' : 'City & Region', value: cityLine || '—' },
+                ].map((it) => (
+                  <View
+                    key={it.label}
+                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: ms(8), backgroundColor: '#F6F7F9', borderRadius: ms(14), paddingHorizontal: ms(10), paddingVertical: ms(9) }}
+                  >
+                    <View style={{ width: ms(28), height: ms(28), borderRadius: ms(9), backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name={it.icon} size={ms(14)} color="#C62828" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={{ fontSize: ms(9.5), fontWeight: '700', color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: 0.3 }} numberOfLines={1}>
+                        {it.label}
+                      </Text>
+                      <Text style={{ fontSize: ms(12), fontWeight: '700', color: '#111827', marginTop: ms(1) }} numberOfLines={1}>
+                        {it.value}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </View>
+          );
+        })()}
+
+        {/* Enterprise overview: today's attendance strip + 4 stat tiles (Admin only) */}
+        {isCompanyAdmin && (() => {
+          const punched = adminTodayPunchedCount;
+          const attPct =
+            punched !== null && adminWorkersCount > 0
+              ? Math.min(100, Math.round((punched / adminWorkersCount) * 100))
+              : null;
+          const tiles = [
+            {
+              key: 'units',
+              icon: 'location-outline',
+              value: String(adminUnitsCount),
+              label: isHindi ? 'यूनिट्स' : 'Units',
+              sub: isHindi ? 'सक्रिय साइट्स' : 'Active Sites',
+              onPress: () => navigate('SiteUnits'),
+            },
+            {
+              key: 'workers',
+              icon: 'people-outline',
+              value: String(adminWorkersCount),
+              label: isHindi ? 'कर्मचारी' : 'Workers',
+              sub: isHindi ? 'तैनात स्टाफ' : 'Deployed Staff',
+              onPress: () => navigate('WorkersList'),
+            },
+            {
+              key: 'punched',
+              icon: 'finger-print-outline',
+              value: punched !== null ? String(punched) : '—',
+              label: isHindi ? 'आज पंच' : 'Punched',
+              sub: isHindi ? 'पंच फ़ोटो देखें' : 'View punch photos',
+              onPress: () => navigate('CompanyAttendanceReview'),
+            },
+            {
+              key: 'photos',
+              icon: 'images-outline',
+              value: adminTodayWorkPhotosCount !== null ? String(adminTodayWorkPhotosCount) : '—',
+              label: isHindi ? 'कार्य फ़ोटो' : 'Work Photos',
+              sub: isHindi ? 'प्रमाण देखें' : 'View proofs',
+              onPress: () => navigate('CompanyWorkImagesReview'),
+            },
+          ];
+          return (
+            <View style={{ marginTop: ms(16) }}>
+              <Text style={{ fontSize: ms(15), fontWeight: '800', fontFamily: HEADING_FONT, color: '#111827', marginBottom: ms(10) }}>
+                {isHindi ? 'कंपनी सारांश' : 'Enterprise Overview'}
+              </Text>
+
+              {/* Today's attendance strip */}
               <TouchableOpacity
-                style={styles.kpiTile}
-                activeOpacity={0.8}
-                onPress={() => {
-                  console.log('[Dashboard] ðŸ”˜ KPI Tile Clicked: "Total Units" -> Navigating to: SiteUnits');
-                  navigate('SiteUnits');
+                activeOpacity={0.85}
+                onPress={() => navigate('CompanyAttendanceReview')}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: ms(10),
+                  backgroundColor: '#C62828',
+                  borderRadius: ms(16),
+                  paddingHorizontal: ms(12),
+                  paddingVertical: ms(9),
+                  marginBottom: ms(8),
+                  overflow: 'hidden',
                 }}
               >
-                <View style={styles.kpiTop}>
-                  <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>
-                    {isHindi ? 'à¤•à¥à¤² à¤¯à¥‚à¤¨à¤¿à¤Ÿà¥à¤¸' : 'Total Units'}
+                <View pointerEvents="none" style={{ position: 'absolute', top: -ms(30), right: -ms(20), width: ms(100), height: ms(100), borderRadius: ms(50), backgroundColor: 'rgba(255,255,255,0.10)' }} />
+                <View pointerEvents="none" style={{ position: 'absolute', bottom: -ms(26), right: ms(70), width: ms(54), height: ms(54), borderRadius: ms(27), borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.18)' }} />
+                <View style={{ width: ms(40), height: ms(40), borderRadius: ms(20), backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ fontSize: ms(12), fontWeight: '800', fontFamily: HEADING_FONT, color: '#FFFFFF' }}>
+                    {attPct !== null ? `${attPct}%` : '—'}
                   </Text>
-                  <View style={[styles.kpiIconDot, { backgroundColor: '#FCE8E8' }]}>
-                    <AppIcon name="location" size={14} color="#C62828" />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={{ fontSize: ms(13.5), fontWeight: '800', color: '#FFFFFF' }} numberOfLines={1}>
+                    {isHindi ? 'आज की उपस्थिति' : "Today's Attendance"}
+                  </Text>
+                  <Text style={{ fontSize: ms(11), fontWeight: '600', color: 'rgba(255,255,255,0.85)', marginTop: ms(1) }} numberOfLines={1}>
+                    {punched !== null
+                      ? isHindi
+                        ? `${adminWorkersCount} में से ${punched} ने पंच किया`
+                        : `${punched} of ${adminWorkersCount} staff punched in`
+                      : isHindi
+                      ? 'लाइव पंच लोड हो रहे हैं'
+                      : 'Loading live punches'}
+                  </Text>
+                  <View style={{ height: ms(5), borderRadius: ms(3), backgroundColor: 'rgba(255,255,255,0.25)', marginTop: ms(7), overflow: 'hidden' }}>
+                    <View style={{ width: `${attPct ?? 0}%`, height: '100%', borderRadius: ms(3), backgroundColor: '#FFFFFF' }} />
                   </View>
                 </View>
-                <Text style={styles.kpiValue}>{adminUnitsCount}</Text>
-                <Text style={styles.kpiSubtext}>{isHindi ? 'à¤¸à¤•à¥à¤°à¤¿à¤¯ à¤¸à¤¾à¤‡à¤Ÿà¥à¤¸' : 'Active Sites'}</Text>
+                <Ionicons name="chevron-forward" size={ms(18)} color="#FFFFFF" />
               </TouchableOpacity>
 
-              {/* Total Workers (Clickable to view Workers Directory) */}
-              <TouchableOpacity
-                style={styles.kpiTile}
-                activeOpacity={0.8}
-                onPress={() => navigate('WorkersList')}
-              >
-                <View style={styles.kpiTop}>
-                  <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>
-                    {isHindi ? 'à¤•à¥à¤² à¤•à¤°à¥à¤®à¤šà¤¾à¤°à¥€' : 'Total Workers'}
-                  </Text>
-                  <View style={[styles.kpiIconDot, { backgroundColor: '#FCE8E8' }]}>
-                    <AppIcon name="users" size={14} color="#C62828" />
-                  </View>
-                </View>
-                <Text style={styles.kpiValue}>{adminWorkersCount}</Text>
-                <Text style={styles.kpiSubtext}>{isHindi ? 'à¤¤à¥ˆà¤¨à¤¾à¤¤ à¤¸à¥à¤Ÿà¤¾à¤« (à¤¦à¥‡à¤–à¥‡à¤‚)' : 'Deployed Staff (Tap)'}</Text>
-              </TouchableOpacity>
+              {/* 4 equal square stat tiles in one row (all grow together if text/number is large) */}
+              {(() => {
+                const GAP = ms(8);
+                // Width that shows exactly 3 tiles at a time (screen content padding = spacing.md on both sides)
+                const fitW = Math.floor((winWidth - spacing.md * 2 - GAP * 2) / 3);
+                // Width the content really needs: grows with system font size and the longest number
+                const longest = Math.max(...tiles.map((t) => t.value.length), 1);
+                const fs = Math.max(1, winFontScale || 1);
+                const needW = Math.ceil(Math.max(ms(74) * fs, ms(16) * fs * 0.62 * longest + ms(16)));
+                // All tiles share one size: square, and never squeezed below what the content needs
+                const tileW = Math.max(fitW, needW);
+                const trackW = ms(56);
+                const visibleRatio = Math.min(1, overviewScroll.layout / Math.max(overviewScroll.content, 1));
+                const thumbW = Math.max(ms(14), Math.round(trackW * visibleRatio));
+                const maxX = Math.max(overviewScroll.content - overviewScroll.layout, 1);
+                const thumbX = Math.round((trackW - thumbW) * Math.min(1, Math.max(0, overviewScroll.x / maxX)));
+                return (
+                  <>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    scrollEventThrottle={16}
+                    onScroll={(e) => {
+                      const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+                      setOverviewScroll({ x: contentOffset.x, content: contentSize.width, layout: layoutMeasurement.width });
+                    }}
+                    onContentSizeChange={(w) => setOverviewScroll((prev) => (prev.content === w ? prev : { ...prev, content: w }))}
+                    onLayout={(e) => {
+                      const w = e.nativeEvent.layout.width;
+                      setOverviewScroll((prev) => (prev.layout === w ? prev : { ...prev, layout: w }));
+                    }}
+                    contentContainerStyle={{ flexDirection: 'row', alignItems: 'stretch', gap: GAP, paddingBottom: ms(4) }}
+                  >
+                    {tiles.map((tile) => (
+                      <TouchableOpacity
+                        key={tile.key}
+                        activeOpacity={0.85}
+                        onPress={tile.onPress}
+                        accessibilityLabel={`${tile.label}: ${tile.value}`}
+                        style={{
+                          width: tileW,
+                          minHeight: tileW,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: '#FFFFFF',
+                          borderRadius: ms(14),
+                          borderWidth: 1,
+                          borderColor: 'rgba(198,40,40,0.14)',
+                          paddingHorizontal: ms(4),
+                          paddingVertical: ms(8),
+                          shadowColor: '#7F1D1D',
+                          shadowOffset: { width: 0, height: 3 },
+                          shadowOpacity: 0.06,
+                          shadowRadius: 8,
+                          elevation: 2,
+                        }}
+                      >
+                        <View
+                          style={{
+                            width: Math.round(tileW * 0.34),
+                            height: Math.round(tileW * 0.34),
+                            borderRadius: Math.round(tileW * 0.11),
+                            backgroundColor: '#FCE8E8',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Ionicons name={tile.icon} size={Math.round(tileW * 0.19)} color="#C62828" />
+                        </View>
+                        <Text
+                          style={{ fontSize: ms(16), fontWeight: '800', fontFamily: HEADING_FONT, color: '#111827', marginTop: ms(5), textAlign: 'center' }}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.6}
+                        >
+                          {tile.value}
+                        </Text>
+                        <Text
+                          style={{ fontSize: ms(9.5), fontWeight: '600', color: '#6B7280', textAlign: 'center', marginTop: ms(1) }}
+                          numberOfLines={2}
+                        >
+                          {tile.label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                  {/* Scroll indicator (crimson thumb moves with the swipe) */}
+                  {visibleRatio < 1 && (
+                    <View style={{ alignItems: 'center', marginTop: ms(6) }}>
+                      <View style={{ width: trackW, height: ms(4), borderRadius: ms(2), backgroundColor: '#F2C6C6', overflow: 'hidden' }}>
+                        <View style={{ position: 'absolute', left: thumbX, width: thumbW, height: '100%', borderRadius: ms(2), backgroundColor: '#C62828' }} />
+                      </View>
+                    </View>
+                  )}
+                  </>
+                );
+              })()}
             </View>
-          </>
-        )}
+          );
+        })()}
+
+        {/* Company Admin modules: red-theme icon cards (admins get no bottom tab bar) */}
+        {isCompanyAdmin && visibleCards.length > 0 && (() => {
+          const ADMIN_ICONS: Record<string, string> = {
+            SiteUnits: 'location-outline',
+            AddStaff: 'person-add-outline',
+            WorkersList: 'people-outline',
+            CompanyAttendanceReview: 'camera-outline',
+            CompanyWorkImagesReview: 'images-outline',
+            AdminSalarySlip: 'cash-outline',
+            DocumentVerify: 'shield-checkmark-outline',
+            CreateRole: 'key-outline',
+            RolePermissions: 'lock-closed-outline',
+            LeavePolicy: 'calendar-outline',
+            LeaveApproval: 'checkmark-done-outline',
+          };
+          const ADMIN_TITLES: Record<string, [string, string]> = {
+            SiteUnits: ['Site Units', 'साइट यूनिट्स'],
+            AddStaff: ['Add Worker', 'कर्मचारी जोड़ें'],
+            WorkersList: ['Workers', 'कर्मचारी सूची'],
+            CompanyAttendanceReview: ['Punch Photos', 'पंच फ़ोटो'],
+            CompanyWorkImagesReview: ['Work Photos', 'कार्य फ़ोटो'],
+            AdminSalarySlip: ['Salary Slip', 'सैलरी स्लिप'],
+            DocumentVerify: ['Doc Verify', 'दस्तावेज़ सत्यापन'],
+            CreateRole: ['Create Role', 'भूमिका बनाएं'],
+            RolePermissions: ['Permissions', 'अनुमतियाँ'],
+            LeavePolicy: ['Leave Policy', 'छुट्टी नीति'],
+            LeaveApproval: ['Approvals', 'छुट्टी स्वीकृति'],
+          };
+          // Same tile look as the employee bottom tab bar: pink rounded tile + crimson icon + label below
+          const COLS = 4;
+          const adminTile = Math.min(ms(58), Math.floor((winWidth - ms(32) - ms(24)) / COLS) - ms(14));
+          const adminTileH = Math.round(adminTile * 0.92);
+          const adminTileR = Math.round(adminTile * 0.3);
+          const adminIcon = Math.min(ms(26), Math.round(adminTile * 0.48));
+          return (
+            <View style={{ marginTop: ms(16), marginBottom: ms(8) }}>
+              <Text style={{ fontSize: ms(15), fontWeight: '800', fontFamily: HEADING_FONT, color: '#111827', marginBottom: ms(10) }}>
+                {isHindi ? 'एडमिन मॉड्यूल' : 'Admin Modules'}
+              </Text>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  backgroundColor: '#FFF5F5',
+                  borderWidth: 1,
+                  borderColor: 'rgba(198, 40, 40, 0.16)',
+                  borderRadius: ms(24),
+                  paddingVertical: ms(10),
+                  paddingHorizontal: ms(6),
+                  rowGap: ms(12),
+                }}
+              >
+                {visibleCards.map((card) => {
+                  const ttl = ADMIN_TITLES[card.targetScreen];
+                  return (
+                    <TouchableOpacity
+                      key={`admin-card-${card.id}`}
+                      activeOpacity={0.75}
+                      onPress={() => navigate(card.targetScreen)}
+                      accessibilityLabel={card.title}
+                      style={{ width: `${100 / COLS}%`, alignItems: 'center' }}
+                    >
+                      <View
+                        style={{
+                          width: adminTile,
+                          height: adminTileH,
+                          borderRadius: adminTileR,
+                          backgroundColor: '#FCE8E8',
+                          borderWidth: 1,
+                          borderColor: 'rgba(198, 40, 40, 0.14)',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Ionicons name={ADMIN_ICONS[card.targetScreen] || 'apps-outline'} size={adminIcon} color="#C62828" />
+                      </View>
+                      <Text
+                        style={{
+                          fontSize: ms(10.5),
+                          fontWeight: '700',
+                          color: '#4B5563',
+                          marginTop: ms(5),
+                          textAlign: 'center',
+                          paddingHorizontal: ms(2),
+                        }}
+                        numberOfLines={2}
+                      >
+                        {ttl ? (isHindi ? ttl[1] : ttl[0]) : card.title}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          );
+        })()}
 
         {/* Syncing indicator */}
         {loading && !refreshing && (
           <View style={styles.syncBanner}>
             <ActivityIndicator size="small" color={brandColor} />
             <Text style={styles.syncBannerText}>
-              {isHindi ? 'à¤²à¤¾à¤‡à¤µ à¤°à¤¿à¤•à¥‰à¤°à¥à¤¡ à¤…à¤ªà¤¡à¥‡à¤Ÿ à¤¹à¥‹ à¤°à¤¹à¥‡ à¤¹à¥ˆà¤‚...' : 'Updating live records...'}
+              {isHindi ? 'लाइव रिकॉर्ड अपडेट हो रहे हैं...' : 'Updating live records...'}
             </Text>
           </View>
         )}
@@ -2952,13 +3320,13 @@ export const UnifiedDashboardScreen: React.FC = () => {
                           setAlertConfig({
                             visible: true,
                             type: 'warning',
-                            title: isHindi ? 'à¤¬à¥à¤°à¥‡à¤• à¤œà¤¾à¤°à¥€ à¤¹à¥ˆ' : 'Active Break in Progress',
+                            title: isHindi ? 'ब्रेक जारी है' : 'Active Break in Progress',
                             message: isHindi
-                              ? 'à¤†à¤ª à¤…à¤­à¥€ à¤¬à¥à¤°à¥‡à¤• à¤ªà¤° à¤¹à¥ˆà¤‚à¥¤ à¤ªà¤‚à¤š à¤†à¤‰à¤Ÿ à¤•à¤°à¤¨à¥‡ à¤¸à¥‡ à¤ªà¤¹à¤²à¥‡ à¤•à¥ƒà¤ªà¤¯à¤¾ à¤…à¤ªà¤¨à¤¾ à¤¬à¥à¤°à¥‡à¤• à¤¸à¤®à¤¾à¤ªà¥à¤¤ à¤•à¤°à¥‡à¤‚à¥¤'
+                              ? 'आप अभी ब्रेक पर हैं। पंच आउट करने से पहले कृपया अपना ब्रेक समाप्त करें।'
                               : 'You are currently on break. Please end your break before punching out.',
                             buttons: [
                               {
-                                text: isHindi ? 'à¤…à¤­à¥€ à¤¬à¥à¤°à¥‡à¤• à¤¸à¤®à¤¾à¤ªà¥à¤¤ à¤•à¤°à¥‡à¤‚' : 'End Break Now',
+                                text: isHindi ? 'अभी ब्रेक समाप्त करें' : 'End Break Now',
                                 style: 'default',
                                 onPress: () => {
                                   setAlertConfig((prev) => ({ ...prev, visible: false }));
@@ -2980,10 +3348,10 @@ export const UnifiedDashboardScreen: React.FC = () => {
                       <MaterialCommunityIcons name="gesture-tap" size={42} color="#C62828" />
                       <Text style={[styles.punchCircleLabel, punchInfo.isDutyActive && { color: '#C62828' }]}>
                         {punchInfo.isPunchedOut
-                          ? isHindi ? 'à¤ªà¥‚à¤°à¥à¤£' : 'COMPLETED'
+                          ? isHindi ? 'पूर्ण' : 'COMPLETED'
                           : punchInfo.isDutyActive
-                          ? isHindi ? 'à¤ªà¤‚à¤š à¤†à¤‰à¤Ÿ' : 'PUNCH OUT'
-                          : isHindi ? 'à¤ªà¤‚à¤š à¤‡à¤¨' : 'PUNCH IN'}
+                          ? isHindi ? 'पंच आउट' : 'PUNCH OUT'
+                          : isHindi ? 'पंच इन' : 'PUNCH IN'}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -3107,8 +3475,8 @@ export const UnifiedDashboardScreen: React.FC = () => {
                           />
                           <Text style={[styles.punchCircleLabel, { color: '#C62828' }]}>
                             {breakStatus.isOnBreak
-                              ? isHindi ? 'à¤¬à¥à¤°à¥‡à¤• à¤¸à¤®à¤¾à¤ªà¥à¤¤' : 'END BREAK'
-                              : isHindi ? 'à¤¬à¥à¤°à¥‡à¤• à¤¶à¥à¤°à¥‚' : 'START BREAK'}
+                              ? isHindi ? 'ब्रेक समाप्त' : 'END BREAK'
+                              : isHindi ? 'ब्रेक शुरू' : 'START BREAK'}
                           </Text>
                         </>
                       )}
@@ -3154,7 +3522,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                   {breakStatus.isOnBreak ? breakElapsedTimer : workingHoursTimer}
                 </Text>
                 <Text style={styles.statCaption}>
-                  {isHindi ? 'à¤•à¥à¤² à¤˜à¤‚à¤Ÿà¥‡' : 'Total Hours'}
+                  {isHindi ? 'कुल घंटे' : 'Total Hours'}
                 </Text>
               </View>
             </View>
@@ -3179,7 +3547,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                       style={styles.punchCardTitle}
                       numberOfLines={1}
                     >
-                      {isHindi ? 'à¤¶à¤¿à¤«à¥à¤Ÿ à¤‰à¤ªà¤¸à¥à¤¥à¤¿à¤¤à¤¿' : 'Shift Attendance'}
+                      {isHindi ? 'शिफ्ट उपस्थिति' : 'Shift Attendance'}
                     </Text>
                   </View>
                   <Text
@@ -3215,7 +3583,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    {breakStatus.isOnBreak ? (isHindi ? 'à¤¬à¥à¤°à¥‡à¤• à¤ªà¤°' : 'ON BREAK') : punchInfo.statusLabel}
+                    {breakStatus.isOnBreak ? (isHindi ? 'ब्रेक पर' : 'ON BREAK') : punchInfo.statusLabel}
                   </Text>
                 </View>
               </View>
@@ -3235,7 +3603,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                       adjustsFontSizeToFit
                       minimumFontScale={0.85}
                     >
-                      {isHindi ? `à¤¬à¥à¤°à¥‡à¤• #${breakStatus.currentBreakNo || 1} à¤œà¤¾à¤°à¥€ à¤¹à¥ˆ` : `Break #${breakStatus.currentBreakNo || 1} in Progress`}
+                      {isHindi ? `ब्रेक #${breakStatus.currentBreakNo || 1} जारी है` : `Break #${breakStatus.currentBreakNo || 1} in Progress`}
                     </Text>
                     <Text
                       style={styles.breakBannerSub}
@@ -3243,7 +3611,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                       adjustsFontSizeToFit
                       minimumFontScale={0.8}
                     >
-                      {isHindi ? 'à¤¶à¥à¤°à¥‚' : 'Started at'} {breakStatus.currentBreakStart ? formatTime12h(breakStatus.currentBreakStart) : (isHindi ? 'à¤…à¤­à¥€' : 'Recently')} â€¢ {breakElapsedTimer}
+                      {isHindi ? 'शुरू' : 'Started at'} {breakStatus.currentBreakStart ? formatTime12h(breakStatus.currentBreakStart) : (isHindi ? 'अभी' : 'Recently')} • {breakElapsedTimer}
                     </Text>
                   </View>
                 </View>
@@ -3255,7 +3623,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    {isHindi ? 'à¤¸à¤•à¥à¤°à¤¿à¤¯' : 'ACTIVE'}
+                    {isHindi ? 'सक्रिय' : 'ACTIVE'}
                   </Text>
                 </View>
               </View>
@@ -3356,7 +3724,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                         adjustsFontSizeToFit
                         minimumFontScale={0.85}
                       >
-                        {isHindi ? 'à¤•à¥à¤² à¤¬à¥à¤°à¥‡à¤•' : 'TOTAL BREAKS'}
+                        {isHindi ? 'कुल ब्रेक' : 'TOTAL BREAKS'}
                       </Text>
                     </View>
                     <View style={styles.timeValueWrap}>
@@ -3395,7 +3763,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                         adjustsFontSizeToFit
                         minimumFontScale={0.85}
                       >
-                        {isHindi ? 'à¤•à¥à¤² à¤•à¤¾à¤°à¥à¤¯ à¤¸à¤®à¤¯' : 'TOTAL WORKED'}
+                        {isHindi ? 'कुल कार्य समय' : 'TOTAL WORKED'}
                       </Text>
                     </View>
                     <View style={styles.timeValueWrap}>
@@ -3436,7 +3804,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                       adjustsFontSizeToFit
                       minimumFontScale={0.85}
                     >
-                      {isHindi ? `à¤•à¥à¤² à¤¬à¥à¤°à¥‡à¤• à¤¸à¤‚à¤–à¥à¤¯à¤¾: ${completedBreaks.length}` : `Total Break Count: ${completedBreaks.length}`}
+                      {isHindi ? `कुल ब्रेक संख्या: ${completedBreaks.length}` : `Total Break Count: ${completedBreaks.length}`}
                     </Text>
                   </View>
                   {totalBreakDurationMinutes > 0 && (
@@ -3646,7 +4014,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    {isHindi ? 'à¤¦à¥‡à¤–à¥‡à¤‚ / à¤ªà¥à¤¨à¤ƒ à¤ªà¤‚à¤š à¤•à¤°à¥‡à¤‚' : 'View / Re-punch'}
+                    {isHindi ? 'देखें / पुनः पंच करें' : 'View / Re-punch'}
                   </Text>
                 </View>
                 <View style={styles.heroPunchArrowCircle}>
@@ -3669,7 +4037,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    {isHindi ? 'à¤¶à¤¿à¤«à¥à¤Ÿ à¤‡à¤¨ (IN) à¤¦à¤°à¥à¤œ à¤•à¤°à¥‡à¤‚' : 'Mark Shift IN'}
+                    {isHindi ? 'शिफ्ट इन (IN) दर्ज करें' : 'Mark Shift IN'}
                   </Text>
                 </View>
                 <View style={styles.heroPunchArrowCircle}>
@@ -3680,76 +4048,205 @@ export const UnifiedDashboardScreen: React.FC = () => {
           </View>
         )}
 
-        {/* Branch & Company Details Card (Just above Floating Bottom Tab) */}
-        {!isCompanyAdmin && (assignedUnitName || companyName) && (
-          <View
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderWidth: 1,
-              borderColor: 'rgba(229, 231, 235, 0.95)',
-              borderRadius: ms(14),
-              paddingVertical: ms(10),
-              paddingHorizontal: ms(12),
-              marginTop: ms(8),
-              marginBottom: ms(6),
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: ms(8),
-              elevation: 2,
-              shadowColor: '#0F172A',
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.04,
-              shadowRadius: 6,
-            }}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: ms(8) }}>
-              <View
+        {/* Branch & Company Details Card (dropdown: shift & unit details) */}
+        {!isCompanyAdmin && (assignedUnitName || companyName) && (() => {
+          const cityLine =
+            [assignedUnitCity, assignedUnitState].filter(Boolean).join(', ') ||
+            [companyCity, companyState].filter(Boolean).join(', ');
+          const dash = '—';
+          const cells = [
+            { icon: 'briefcase-outline', label: isHindi ? 'शिफ्ट' : 'Shift', value: branchInfo?.shift || dash },
+            { icon: 'log-in-outline', label: isHindi ? 'शिफ्ट समय' : 'Shift Time', value: branchInfo?.time || dash },
+            { icon: 'hourglass-outline', label: isHindi ? 'ड्यूटी घंटे' : 'Duty Hours', value: branchInfo?.hours || dash },
+            { icon: 'people-outline', label: isHindi ? 'पद' : 'Designation', value: currentUser?.designation || (currentUser as any)?.role || dash },
+            { icon: 'pricetag-outline', label: isHindi ? 'यूनिट कोड' : 'Unit Code', value: branchInfo?.unitCode || dash },
+            { icon: 'navigate-outline', label: isHindi ? 'शहर / क्षेत्र' : 'City / Region', value: cityLine || dash },
+          ];
+          return (
+            <View
+              style={{
+                backgroundColor: '#FFFFFF',
+                borderWidth: 1,
+                borderColor: isBranchOpen ? 'rgba(198,40,40,0.30)' : 'rgba(229, 231, 235, 0.95)',
+                borderRadius: ms(14),
+                marginTop: ms(8),
+                marginBottom: ms(6),
+                elevation: 2,
+                shadowColor: '#0F172A',
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.04,
+                shadowRadius: 6,
+                position: 'relative',
+                zIndex: 50,
+              }}
+            >
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => {
+                  const next = !isBranchOpen;
+                  setIsBranchOpen(next);
+                  if (next) loadBranchInfo();
+                }}
                 style={{
-                  width: ms(30),
-                  height: ms(30),
-                  borderRadius: ms(9),
-                  backgroundColor: '#FCE8E8',
+                  paddingVertical: ms(10),
+                  paddingHorizontal: ms(12),
+                  flexDirection: 'row',
                   alignItems: 'center',
-                  justifyContent: 'center',
+                  gap: ms(8),
                 }}
               >
-                <Ionicons name="business-outline" size={ms(16)} color="#C62828" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: ms(12), fontWeight: '700', color: '#111827' }} numberOfLines={1}>
-                  {assignedUnitName || companyName}
-                </Text>
-                {([assignedUnitCity, assignedUnitState].filter(Boolean).join(', ') ||
-                  [companyCity, companyState].filter(Boolean).join(', ')) ? (
-                  <Text style={{ fontSize: ms(10.5), fontWeight: '500', color: '#6B7280', marginTop: ms(1) }} numberOfLines={1}>
-                    {[assignedUnitCity, assignedUnitState].filter(Boolean).join(', ') ||
-                      [companyCity, companyState].filter(Boolean).join(', ')}
+                <View
+                  style={{
+                    width: ms(30),
+                    height: ms(30),
+                    borderRadius: ms(9),
+                    backgroundColor: '#FCE8E8',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Ionicons name="business-outline" size={ms(16)} color="#C62828" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: ms(12), fontWeight: '700', color: '#111827' }} numberOfLines={1}>
+                    {assignedUnitName || companyName}
                   </Text>
+                  {cityLine ? (
+                    <Text style={{ fontSize: ms(10.5), fontWeight: '500', color: '#6B7280', marginTop: ms(1) }} numberOfLines={1}>
+                      {cityLine}
+                    </Text>
+                  ) : null}
+                </View>
+                {companyName && assignedUnitName && companyName !== assignedUnitName ? (
+                  <View
+                    style={{
+                      backgroundColor: '#FCE8E8',
+                      paddingVertical: ms(4),
+                      paddingHorizontal: ms(10),
+                      borderRadius: 999,
+                      maxWidth: '38%',
+                    }}
+                  >
+                    <Text style={{ fontSize: ms(10), fontWeight: '800', color: '#C62828' }} numberOfLines={1}>
+                      {companyName}
+                    </Text>
+                  </View>
                 ) : null}
-              </View>
+                <View
+                  style={{
+                    width: ms(22),
+                    height: ms(22),
+                    borderRadius: ms(11),
+                    backgroundColor: '#FCE8E8',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Ionicons name={isBranchOpen ? 'chevron-down' : 'chevron-up'} size={ms(14)} color="#C62828" />
+                </View>
+              </TouchableOpacity>
+
+              {/* Drop-up panel: opens above the card, so nothing below moves */}
+              {isBranchOpen && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    bottom: '100%',
+                    marginBottom: ms(6),
+                    backgroundColor: '#FFFFFF',
+                    borderWidth: 1,
+                    borderColor: 'rgba(198,40,40,0.30)',
+                    borderRadius: ms(14),
+                    paddingHorizontal: ms(8),
+                    paddingTop: ms(8),
+                    paddingBottom: ms(10),
+                    elevation: 14,
+                    shadowColor: '#7F1D1D',
+                    shadowOffset: { width: 0, height: -6 },
+                    shadowOpacity: 0.14,
+                    shadowRadius: 14,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(6), paddingHorizontal: ms(4), paddingBottom: ms(6), marginBottom: ms(2), borderBottomWidth: 1, borderBottomColor: '#F3F4F6' }}>
+                    <Ionicons name="information-circle-outline" size={ms(14)} color="#C62828" />
+                    <Text style={{ flex: 1, fontSize: ms(11.5), fontWeight: '800', color: '#111827' }} numberOfLines={1}>
+                      {isHindi ? 'शाखा और शिफ्ट विवरण' : 'Branch & Shift Details'}
+                    </Text>
+                  </View>
+                  {branchLoading && !branchInfo ? (
+                    <View style={{ paddingVertical: ms(14), alignItems: 'center' }}>
+                      <ActivityIndicator size="small" color="#C62828" />
+                    </View>
+                  ) : (
+                    <>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                        {cells.map((cell) => (
+                          <View
+                            key={cell.label}
+                            style={{ width: '50%', flexDirection: 'row', alignItems: 'center', gap: ms(7), paddingHorizontal: ms(4), paddingVertical: ms(6) }}
+                          >
+                            <View
+                              style={{
+                                width: ms(26),
+                                height: ms(26),
+                                borderRadius: ms(8),
+                                backgroundColor: '#FCE8E8',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Ionicons name={cell.icon} size={ms(13)} color="#C62828" />
+                            </View>
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                              <Text style={{ fontSize: ms(9.5), fontWeight: '600', color: '#9CA3AF' }} numberOfLines={1}>
+                                {cell.label}
+                              </Text>
+                              <Text
+                                style={{ fontSize: ms(12), fontWeight: '700', color: '#262B36', marginTop: ms(1) }}
+                                numberOfLines={1}
+                                adjustsFontSizeToFit
+                                minimumFontScale={0.75}
+                              >
+                                {cell.value}
+                              </Text>
+                            </View>
+                          </View>
+                        ))}
+                      </View>
+                      {branchInfo?.address ? (
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: ms(6),
+                            backgroundColor: '#F6F7F9',
+                            borderRadius: ms(10),
+                            paddingHorizontal: ms(10),
+                            paddingVertical: ms(7),
+                            marginTop: ms(4),
+                          }}
+                        >
+                          <Ionicons name="location-outline" size={ms(13)} color="#C62828" />
+                          <Text style={{ flex: 1, fontSize: ms(11), fontWeight: '500', color: '#4B5563' }} numberOfLines={2}>
+                            {branchInfo.address}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </>
+                  )}
+                </View>
+              )}
             </View>
-            {companyName && assignedUnitName && companyName !== assignedUnitName ? (
-              <View
-                style={{
-                  backgroundColor: '#FCE8E8',
-                  paddingVertical: ms(4),
-                  paddingHorizontal: ms(10),
-                  borderRadius: 999,
-                }}
-              >
-                <Text style={{ fontSize: ms(10), fontWeight: '800', color: '#C62828' }} numberOfLines={1}>
-                  {companyName}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        )}
+          );
+        })()}
 
       {/* Global Custom Logout Alert Modal Card */}
       <CustomAlertModal
         visible={logoutModalVisible}
         type="warning"
+        icon="log-out-outline"
         title="Sign Out"
         message="Are you sure you want to disconnect from your active session?"
         buttons={[
@@ -3774,6 +4271,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
       <CustomAlertModal
         visible={alertConfig.visible}
         type={alertConfig.type || 'info'}
+        icon={alertConfig.icon}
         title={alertConfig.title}
         message={alertConfig.message}
         buttons={alertConfig.buttons}
@@ -3782,7 +4280,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
     </AppScreenContainer>
 
     {/* EXPANDABLE LIGHT-THEME BOTTOM TABS BAR (3 Icons + Up/Down Expand Arrow) */}
-    {visibleCards.length > 0 && (() => {
+    {!isCompanyAdmin && visibleCards.length > 0 && (() => {
       const ION_MAP: Record<string, string> = {
         MonthlyCalendar: 'calendar-outline',
         SalarySlip: 'cash-outline',
@@ -3839,6 +4337,39 @@ export const UnifiedDashboardScreen: React.FC = () => {
         CompanyWorkImagesReview: 'कार्य फ़ोटो समीक्षा',
         GeofencePunch: t('mark_attendance'),
       };
+      // Short labels under the bottom-bar icons (full titles are too long for a tab)
+      const SHORT_LABELS: Record<string, [string, string]> = {
+        MonthlyCalendar: ['Attendance', 'उपस्थिति'],
+        SalarySlip: ['Salary', 'सैलरी'],
+        LeaveApply: ['Leave', 'छुट्टी'],
+        DocumentStatus: ['KYC', 'KYC'],
+        WorkProofPhotos: ['Work Proof', 'कार्य फ़ोटो'],
+        SiteAudit: ['Audit', 'ऑडिट'],
+        EmergencyDirectory: ['Emergency', 'आपातकाल'],
+        Profile: ['Profile', 'प्रोफ़ाइल'],
+        ProfileTab: ['Profile', 'प्रोफ़ाइल'],
+        GeofencePunch: ['Punch', 'पंच'],
+        LeaveApproval: ['Approvals', 'स्वीकृति'],
+        PettyCash: ['Petty Cash', 'पेटी कैश'],
+        MusterRoll: ['Muster', 'मस्टर'],
+        TravelExpense: ['Travel', 'यात्रा'],
+        FireExtinguisher: ['Fire Safety', 'अग्नि सुरक्षा'],
+        SpotRecruitment: ['Recruit', 'भर्ती'],
+        MaterialCheck: ['Material', 'सामग्री'],
+        GroomingChecklist: ['Grooming', 'ग्रूमिंग'],
+        ServiceQualityRating: ['Rating', 'रेटिंग'],
+        AdminSalarySlip: ['Salary', 'सैलरी'],
+        DocumentVerify: ['Verify', 'सत्यापन'],
+        CompanyAttendanceReview: ['Attendance', 'उपस्थिति'],
+        CompanyWorkImagesReview: ['Work Photos', 'कार्य फ़ोटो'],
+        WorkersList: ['Workers', 'कर्मचारी'],
+        SiteUnits: ['Sites', 'साइट्स'],
+      };
+      const tabLabel = (card: { targetScreen: string; title: string }) => {
+        const short = SHORT_LABELS[card.targetScreen];
+        if (short) return isHindi ? short[1] : short[0];
+        return isHindi ? HI_CARD_TITLES[card.targetScreen] || card.title : card.title;
+      };
       const primaryCards = visibleCards.slice(0, 3);
       const extraCards = visibleCards.slice(3);
 
@@ -3846,6 +4377,14 @@ export const UnifiedDashboardScreen: React.FC = () => {
       const tileHeight = Math.round(tileWidth * 0.92);
       const tileRadius = Math.round(tileWidth * 0.3);
       const tileIconSize = Math.min(ms(26), Math.round(tileWidth * 0.48));
+      const labelStyle = {
+        fontSize: ms(10),
+        fontWeight: '700' as const,
+        color: '#4B5563',
+        marginTop: ms(4),
+        textAlign: 'center' as const,
+        maxWidth: tileWidth + ms(18),
+      };
 
       return (
         <View
@@ -3873,14 +4412,17 @@ export const UnifiedDashboardScreen: React.FC = () => {
             {primaryCards.map((card) => {
               const ionIconName = ION_MAP[card.targetScreen] || 'apps-outline';
               return (
-                <View key={card.id} style={{ flex: 1, alignItems: 'center' }}>
-                  <TouchableOpacity
-                    activeOpacity={0.75}
-                    onPress={() => {
-                      if (isBottomDrawerOpen) toggleBottomDrawer();
-                      navigate(card.targetScreen);
-                    }}
-                    accessibilityLabel={card.title}
+                <TouchableOpacity
+                  key={card.id}
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    if (isBottomDrawerOpen) toggleBottomDrawer();
+                    navigate(card.targetScreen);
+                  }}
+                  accessibilityLabel={card.title}
+                  style={{ flex: 1, alignItems: 'center' }}
+                >
+                  <View
                     style={{
                       width: tileWidth,
                       height: tileHeight,
@@ -3893,17 +4435,22 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     }}
                   >
                     <Ionicons name={ionIconName} size={tileIconSize} color="#C62828" />
-                  </TouchableOpacity>
-                </View>
+                  </View>
+                  <Text style={labelStyle} numberOfLines={1}>
+                    {tabLabel(card)}
+                  </Text>
+                </TouchableOpacity>
               );
             })}
 
             {extraCards.length > 0 && (
-              <View style={{ flex: 1, alignItems: 'center' }}>
-                <TouchableOpacity
-                  activeOpacity={0.75}
-                  onPress={toggleBottomDrawer}
-                  accessibilityLabel={isBottomDrawerOpen ? 'Collapse features' : 'Expand more features'}
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={toggleBottomDrawer}
+                accessibilityLabel={isBottomDrawerOpen ? 'Collapse features' : 'Expand more features'}
+                style={{ flex: 1, alignItems: 'center' }}
+              >
+                <View
                   style={{
                     width: tileWidth,
                     height: tileHeight,
@@ -3920,8 +4467,11 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     size={tileIconSize}
                     color={isBottomDrawerOpen ? '#FFFFFF' : '#C62828'}
                   />
-                </TouchableOpacity>
-              </View>
+                </View>
+                <Text style={[labelStyle, isBottomDrawerOpen && { color: '#C62828' }]} numberOfLines={1}>
+                  {isBottomDrawerOpen ? (isHindi ? 'कम' : 'Less') : (isHindi ? 'और' : 'More')}
+                </Text>
+              </TouchableOpacity>
             )}
           </View>
 
@@ -3932,7 +4482,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
               style={{
                 maxHeight: drawerAnim.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [0, ms(220)],
+                  outputRange: [0, ms(270)],
                 }),
                 opacity: drawerAnim,
                 marginTop: drawerAnim.interpolate({
@@ -3954,21 +4504,21 @@ export const UnifiedDashboardScreen: React.FC = () => {
                 {extraCards.map((card) => {
                   const ionIconName = ION_MAP[card.targetScreen] || 'apps-outline';
                   return (
-                    <View
+                    <TouchableOpacity
                       key={card.id}
+                      activeOpacity={0.78}
+                      onPress={() => {
+                        if (isBottomDrawerOpen) toggleBottomDrawer();
+                        navigate(card.targetScreen);
+                      }}
+                      accessibilityLabel={card.title}
                       style={{
                         width: '25%',
                         alignItems: 'center',
                         marginBottom: ms(8),
                       }}
                     >
-                      <TouchableOpacity
-                        activeOpacity={0.78}
-                        onPress={() => {
-                          if (isBottomDrawerOpen) toggleBottomDrawer();
-                          navigate(card.targetScreen);
-                        }}
-                        accessibilityLabel={card.title}
+                      <View
                         style={{
                           width: tileWidth,
                           height: tileHeight,
@@ -3981,8 +4531,11 @@ export const UnifiedDashboardScreen: React.FC = () => {
                         }}
                       >
                         <Ionicons name={ionIconName} size={tileIconSize} color="#C62828" />
-                      </TouchableOpacity>
-                    </View>
+                      </View>
+                      <Text style={labelStyle} numberOfLines={1}>
+                        {tabLabel(card)}
+                      </Text>
+                    </TouchableOpacity>
                   );
                 })}
               </ScrollView>

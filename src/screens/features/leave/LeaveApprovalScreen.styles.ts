@@ -4,7 +4,7 @@ import { spacing, borderRadius, shadows, fontSizes, ms } from '../../../theme';
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F6F9',
   },
   searchSection: {
     paddingHorizontal: spacing.md,
@@ -59,8 +59,8 @@ export const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   unitChipActive: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
   },
   unitChipText: {
     fontSize: fontSizes.xs,
@@ -102,8 +102,8 @@ export const styles = StyleSheet.create({
     marginRight: ms(8),
   },
   tabChipActive: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
   },
   tabChipText: {
     fontSize: fontSizes.xs,
@@ -154,16 +154,16 @@ export const styles = StyleSheet.create({
     width: ms(40),
     height: ms(40),
     borderRadius: ms(20),
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#F2C6C6',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: '#F2C6C6',
   },
   workerAvatarText: {
     fontSize: fontSizes.md,
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#C62828',
   },
   workerMeta: {
     flex: 1,
@@ -183,9 +183,9 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: ms(3),
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: '#F2C6C6',
     borderRadius: borderRadius.sm,
     paddingHorizontal: ms(6),
     paddingVertical: ms(2),
@@ -195,7 +195,7 @@ export const styles = StyleSheet.create({
   unitBadgeRowText: {
     fontSize: fontSizes.xxs,
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#C62828',
   },
   statusBadge: {
     paddingHorizontal: ms(9),

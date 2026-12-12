@@ -6,7 +6,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: ms(14),
     paddingTop: ms(12),
     paddingBottom: ms(100),
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F6F9',
   },
 
   // ── Tab Navigation ──

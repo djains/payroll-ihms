@@ -27,7 +27,7 @@ const CATEGORY_META: Record<FeatureCategory, { label: string; labelHi: string; i
   SECURITY: { label: 'Security & Audits', labelHi: 'सुरक्षा और ऑडिट', icon: 'shield', bg: '#D1FAE5' },
   HOUSEKEEPING: { label: 'Housekeeping', labelHi: 'हाउसकीपिंग', icon: 'cleaning', bg: '#E0F2FE' },
   RECRUITMENT: { label: 'Recruitment', labelHi: 'भर्ती', icon: 'people', bg: '#FEF3C7' },
-  INSURANCE: { label: 'VIN Insurance', labelHi: 'वीआईएन बीमा', icon: 'car', bg: '#CCFBF1' },
+  INSURANCE: { label: 'VIN Insurance', labelHi: 'वीआईएन बीमा', icon: 'car', bg: '#F2C6C6' },
 };
 
 export const FeatureSwitchboardScreen: React.FC = () => {

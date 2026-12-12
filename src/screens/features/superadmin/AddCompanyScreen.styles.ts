@@ -4,7 +4,7 @@ import { spacing, borderRadius, shadows, fontSizes, ms } from '../../../theme';
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F6F9',
   },
   contentWrap: {
     paddingHorizontal: spacing.md,

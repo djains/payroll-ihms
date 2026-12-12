@@ -17,7 +17,6 @@ import {
   CustomAlertModal,
 } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
-import { useTenantStore } from '../../../store/tenantStore';
 import { useAuthStore } from '../../../store/authStore';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
@@ -63,7 +62,6 @@ interface PastClaim {
 }
 
 export const TravelExpenseScreen: React.FC = () => {
-  const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
   const { goBack } = useNavigation();
   const { isHindi } = useTranslation();
@@ -109,7 +107,7 @@ export const TravelExpenseScreen: React.FC = () => {
   const [pastClaims, setPastClaims] = useState<PastClaim[]>([]);
 
   // Organization & Context Info
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
   const supervisorCode = currentUser?.username || currentUser?.empCode || 'sup_demo';
   const unitCode = currentUser?.branchOrUnit || 'U2256';
 

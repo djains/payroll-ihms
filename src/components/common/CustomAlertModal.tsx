@@ -6,16 +6,18 @@ import {
   TouchableOpacity,
   StyleSheet,
   TouchableWithoutFeedback,
-  Platform,
 } from 'react-native';
 import { AppIcon } from './AppIcon';
 import { showToast } from '../../store/toastStore';
 import { useLanguageStore } from '../../store/languageStore';
 import { autoTranslateUiText } from '../../i18n/autoTranslate';
-import { colors } from '../../theme/colors';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { ms } from '../../theme/responsive';
-import { borderRadius, shadows, spacing } from '../../theme/spacing';
-import { fontSizes } from '../../theme/typography';
+import { brand, HEADING_FONT } from '../../theme/brand';
+
+const CRIMSON = brand.crimson;
+const SOFT_PINK = brand.softPink;
+const TEXT_DARK = brand.textDark;
 
 export interface CustomAlertButton {
   text: string;
@@ -33,6 +35,8 @@ export interface CustomAlertModalProps {
   onClose?: () => void;
   children?: React.ReactNode;
   verticalButtons?: boolean;
+  /** Optional Ionicons name for the header icon (defaults by type) */
+  icon?: string;
 }
 
 export const CustomAlertModal: React.FC<CustomAlertModalProps> = ({
@@ -44,6 +48,7 @@ export const CustomAlertModal: React.FC<CustomAlertModalProps> = ({
   onClose,
   children,
   verticalButtons,
+  icon,
 }) => {
   // If the modal has custom interactive children, a camera/photo picker ('choose'),
   // or is a critical confirmation dialog (e.g. Logout, Delete with 2 buttons where user must confirm/cancel),
@@ -92,20 +97,30 @@ export const CustomAlertModal: React.FC<CustomAlertModalProps> = ({
   const getIconConfig = () => {
     switch (type) {
       case 'success':
-        return { name: 'check-circle', color: '#15803D', bg: '#DCFCE7' };
+        return { name: 'checkmark', color: '#16A34A', halo: '#DCFCE7' };
       case 'warning':
-        return { name: 'alert-circle', color: '#D97706', bg: '#FEF3C7' };
+        return { name: 'alert', color: '#E59B25', halo: '#FEF3C7' };
       case 'danger':
-        return { name: 'alert-circle', color: '#DC2626', bg: '#FEE2E2' };
+        return { name: 'alert-circle-outline', color: '#DC2626', halo: '#FEE2E2' };
       case 'choose':
-        return { name: 'camera', color: '#0F172A', bg: '#F1F5F9' };
+        return { name: 'camera-outline', color: CRIMSON, halo: SOFT_PINK };
       default:
-        return { name: 'info', color: '#0F766E', bg: '#F0FDFA' };
+        return { name: 'information', color: CRIMSON, halo: SOFT_PINK };
     }
   };
 
   const iconCfg = getIconConfig();
-  const isVertical = verticalButtons || type === 'choose' || buttons.length > 2;
+  const headerIcon = icon || iconCfg.name;
+  const isChoose = type === 'choose';
+  const isVertical = verticalButtons || isChoose || buttons.length > 2;
+  // In 'choose' mode, options render as list rows and the cancel button stays at the bottom
+  const optionButtons = isChoose ? buttons.filter((b) => b.style !== 'cancel') : [];
+  const footerButtons = isChoose ? buttons.filter((b) => b.style === 'cancel') : buttons;
+
+  const pressButton = (btn: CustomAlertButton) => {
+    if (btn.onPress) btn.onPress();
+    if (onClose) onClose();
+  };
 
   return (
     <Modal
@@ -119,8 +134,18 @@ export const CustomAlertModal: React.FC<CustomAlertModalProps> = ({
         <View style={styles.backdrop}>
           <TouchableWithoutFeedback>
             <View style={styles.cardContainer}>
-              <View style={[styles.iconCircle, { backgroundColor: iconCfg.bg }]}>
-                <AppIcon name={iconCfg.name} size={28} color={iconCfg.color} />
+              {/* Decorative bubbles */}
+              <View pointerEvents="none" style={styles.decorWrap}>
+                <View style={[styles.decorBubble, { width: ms(120), height: ms(120), borderRadius: ms(60), top: -ms(56), right: -ms(40), backgroundColor: `${iconCfg.color}14` }]} />
+                <View style={[styles.decorBubble, { width: ms(70), height: ms(70), borderRadius: ms(35), top: -ms(22), left: -ms(26), borderWidth: 1.5, borderColor: `${iconCfg.color}26` }]} />
+                <View style={[styles.decorBubble, { width: ms(12), height: ms(12), borderRadius: ms(6), top: ms(18), left: ms(46), backgroundColor: `${iconCfg.color}30` }]} />
+                <View style={[styles.decorBubble, { width: ms(8), height: ms(8), borderRadius: ms(4), top: ms(64), right: ms(34), backgroundColor: `${iconCfg.color}38` }]} />
+              </View>
+
+              <View style={[styles.iconHalo, { backgroundColor: iconCfg.halo }]}>
+                <View style={[styles.iconCircle, { backgroundColor: iconCfg.color }]}>
+                  <Ionicons name={headerIcon} size={ms(26)} color="#FFFFFF" />
+                </View>
               </View>
 
               <Text style={styles.titleText}>{autoTranslateUiText(title, language)}</Text>
@@ -128,50 +153,69 @@ export const CustomAlertModal: React.FC<CustomAlertModalProps> = ({
 
               {children}
 
-              <View style={[styles.buttonRow, isVertical && styles.buttonColumn]}>
-                {buttons.map((btn, idx) => {
-                  const isCancel = btn.style === 'cancel';
-                  const isDestructive = btn.style === 'destructive';
-                  return (
-                    <TouchableOpacity
-                      key={idx}
-                      style={[
-                        styles.btn,
-                        isVertical && styles.btnFullWidth,
-                        isCancel && styles.btnCancel,
-                        isDestructive && styles.btnDestructive,
-                        !isCancel && !isDestructive && styles.btnPrimary,
-                      ]}
-                      activeOpacity={0.75}
-                      onPress={() => {
-                        if (btn.onPress) btn.onPress();
-                        if (onClose) onClose();
-                      }}
-                    >
-                      {btn.icon ? (
-                        <AppIcon
-                          name={btn.icon}
-                          size={18}
-                          color={isCancel ? '#475569' : '#FFFFFF'}
-                        />
-                      ) : null}
-                      <Text
-                        style={[
-                          styles.btnText,
-                          isCancel && styles.btnTextCancel,
-                          isDestructive && styles.btnTextDestructive,
-                          !isCancel && !isDestructive && styles.btnTextPrimary,
-                        ]}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.8}
+              {optionButtons.length > 0 && (
+                <View style={styles.optionList}>
+                  {optionButtons.map((btn, idx) => {
+                    const isDestructive = btn.style === 'destructive';
+                    const tint = isDestructive ? '#DC2626' : CRIMSON;
+                    return (
+                      <TouchableOpacity
+                        key={`opt-${idx}`}
+                        style={[styles.optionRow, isDestructive && styles.optionRowDanger]}
+                        activeOpacity={0.75}
+                        onPress={() => pressButton(btn)}
                       >
-                        {autoTranslateUiText(btn.text, language)}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+                        <View style={[styles.optionIcon, { backgroundColor: isDestructive ? '#FEE2E2' : SOFT_PINK }]}>
+                          <AppIcon name={btn.icon || 'check'} size={ms(18)} color={tint} />
+                        </View>
+                        <Text style={[styles.optionText, { color: isDestructive ? '#DC2626' : TEXT_DARK }]} numberOfLines={1}>
+                          {autoTranslateUiText(btn.text, language)}
+                        </Text>
+                        <Ionicons name="chevron-forward" size={ms(16)} color="#9CA3AF" />
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+
+              {footerButtons.length > 0 && (
+                <View style={[styles.buttonRow, isVertical && styles.buttonColumn]}>
+                  {footerButtons.map((btn, idx) => {
+                    const isCancel = btn.style === 'cancel';
+                    const isDestructive = btn.style === 'destructive';
+                    return (
+                      <TouchableOpacity
+                        key={idx}
+                        style={[
+                          styles.btn,
+                          isVertical && styles.btnFullWidth,
+                          isCancel && styles.btnCancel,
+                          isDestructive && styles.btnDestructive,
+                          !isCancel && !isDestructive && styles.btnPrimary,
+                        ]}
+                        activeOpacity={0.8}
+                        onPress={() => pressButton(btn)}
+                      >
+                        {btn.icon ? (
+                          <AppIcon name={btn.icon} size={ms(17)} color={isCancel ? '#4B5563' : '#FFFFFF'} />
+                        ) : null}
+                        <Text
+                          style={[
+                            styles.btnText,
+                            isCancel && styles.btnTextCancel,
+                            !isCancel && styles.btnTextPrimary,
+                          ]}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.8}
+                        >
+                          {autoTranslateUiText(btn.text, language)}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
             </View>
           </TouchableWithoutFeedback>
         </View>
@@ -183,54 +227,111 @@ export const CustomAlertModal: React.FC<CustomAlertModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    backgroundColor: 'rgba(17, 24, 39, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: ms(22),
   },
   cardContainer: {
     width: '100%',
     maxWidth: ms(360),
     backgroundColor: '#FFFFFF',
-    borderRadius: ms(22),
-    paddingHorizontal: spacing.lg,
+    borderRadius: ms(24),
+    paddingHorizontal: ms(20),
     paddingTop: ms(24),
-    paddingBottom: ms(20),
+    paddingBottom: ms(18),
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    ...shadows.lg,
+    borderColor: 'rgba(198,40,40,0.16)',
+    overflow: 'hidden',
+    shadowColor: '#7F1D1D',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.2,
+    shadowRadius: 24,
+    elevation: 18,
   },
-  iconCircle: {
-    width: ms(56),
-    height: ms(56),
-    borderRadius: ms(28),
+  decorWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  decorBubble: {
+    position: 'absolute',
+  },
+  iconHalo: {
+    width: ms(76),
+    height: ms(76),
+    borderRadius: ms(38),
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: ms(14),
   },
+  iconCircle: {
+    width: ms(54),
+    height: ms(54),
+    borderRadius: ms(27),
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
+  },
   titleText: {
-    fontSize: fontSizes.md + 1,
+    fontSize: ms(18),
     fontWeight: '800',
-    color: '#0F172A',
+    fontFamily: HEADING_FONT,
+    color: TEXT_DARK,
     textAlign: 'center',
-    letterSpacing: -0.2,
     marginBottom: ms(6),
   },
   messageText: {
-    fontSize: fontSizes.xs + 1,
-    color: '#64748B',
+    fontSize: ms(13),
+    fontWeight: '500',
+    color: '#6B7280',
     textAlign: 'center',
     lineHeight: ms(19),
-    marginBottom: ms(18),
-    paddingHorizontal: ms(8),
+    marginBottom: ms(16),
+    paddingHorizontal: ms(6),
+  },
+  optionList: {
+    width: '100%',
+    gap: ms(8),
+    marginBottom: ms(10),
+  },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: ms(10),
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#F2C6C6',
+    borderRadius: ms(14),
+    paddingHorizontal: ms(10),
+    paddingVertical: ms(9),
+  },
+  optionRowDanger: {
+    borderColor: '#FECACA',
+  },
+  optionIcon: {
+    width: ms(38),
+    height: ms(38),
+    borderRadius: ms(12),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionText: {
+    flex: 1,
+    fontSize: ms(14),
+    fontWeight: '700',
   },
   buttonRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: ms(10),
     width: '100%',
-    marginTop: ms(6),
+    marginTop: ms(4),
   },
   buttonColumn: {
     flexDirection: 'column',
@@ -243,38 +344,35 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: ms(8),
-    paddingVertical: ms(13),
+    minHeight: ms(48),
+    paddingVertical: ms(12),
     paddingHorizontal: ms(14),
-    borderRadius: ms(12),
+    borderRadius: ms(14),
   },
   btnFullWidth: {
     flex: 0,
     width: '100%',
   },
   btnPrimary: {
-    backgroundColor: '#0F172A',
+    backgroundColor: CRIMSON,
   },
   btnCancel: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#F6F7F9',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E5E7EB',
   },
   btnDestructive: {
-    backgroundColor: '#EF4444',
+    backgroundColor: '#DC2626',
   },
   btnText: {
-    fontSize: fontSizes.xs + 0.5,
-    fontWeight: '700',
+    fontSize: ms(14),
+    fontWeight: '800',
     letterSpacing: 0.2,
   },
   btnTextPrimary: {
     color: '#FFFFFF',
   },
   btnTextCancel: {
-    color: '#475569',
-  },
-  btnTextDestructive: {
-    color: '#FFFFFF',
+    color: '#4B5563',
   },
 });
-

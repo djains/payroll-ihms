@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, Animated, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useToast, ToastType, ToastConfig } from '../../store/toastStore';
 import { styles } from './AppToast.styles';
-import { AppIcon } from './AppIcon';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { ms } from '../../theme';
 import { useLanguageStore } from '../../store/languageStore';
 import { autoTranslateUiText } from '../../i18n/autoTranslate';
@@ -11,26 +11,14 @@ import { autoTranslateUiText } from '../../i18n/autoTranslate';
 const getToastConfig = (type: ToastType) => {
   switch (type) {
     case 'success':
-      return {
-        pillBg: '#15803D',
-        iconName: 'checkmark',
-      };
+      return { color: '#16A34A', soft: '#DCFCE7', iconName: 'checkmark-circle', label: 'Success' };
     case 'error':
-      return {
-        pillBg: '#DC2626',
-        iconName: 'close',
-      };
+      return { color: '#DC2626', soft: '#FEE2E2', iconName: 'close-circle', label: 'Error' };
     case 'warning':
-      return {
-        pillBg: '#D97706',
-        iconName: 'warning',
-      };
+      return { color: '#E59B25', soft: '#FEF3C7', iconName: 'warning', label: 'Warning' };
     case 'info':
     default:
-      return {
-        pillBg: '#0F172A',
-        iconName: 'info',
-      };
+      return { color: '#C62828', soft: '#FCE8E8', iconName: 'information-circle', label: 'Info' };
   }
 };
 
@@ -85,9 +73,12 @@ export const AppToast: React.FC = () => {
     return null;
   }
 
-  const { pillBg, iconName } = getToastConfig(displayedToast.type);
+  const { color, soft, iconName, label } = getToastConfig(displayedToast.type);
+  const rawTitle = displayedToast.title && displayedToast.message ? displayedToast.title : '';
   const rawText = displayedToast.message || displayedToast.title || '';
+  const displayTitle = autoTranslateUiText(rawTitle || label, language);
   const displayText = autoTranslateUiText(rawText, language);
+  const showText = displayText && displayText !== displayTitle;
 
   return (
     <Animated.View
@@ -101,18 +92,24 @@ export const AppToast: React.FC = () => {
       ]}
       pointerEvents="box-none"
     >
-      <TouchableOpacity
-        activeOpacity={0.9}
-        onPress={hideToast}
-        style={[styles.toastPill, { backgroundColor: pillBg }]}
-      >
-        <View style={styles.iconCircle}>
-          <AppIcon name={iconName} size={11} color="#FFFFFF" />
+      <TouchableOpacity activeOpacity={0.92} onPress={hideToast} style={[styles.toastCard, { borderColor: `${color}40` }]}>
+        <View style={[styles.accentBar, { backgroundColor: color }]} />
+        <View style={[styles.iconCircle, { backgroundColor: soft }]}>
+          <Ionicons name={iconName} size={ms(20)} color={color} />
         </View>
-
-        <Text style={styles.toastText}>
-          {displayText}
-        </Text>
+        <View style={styles.textCol}>
+          <Text style={[styles.toastTitle, { color }]} numberOfLines={1}>
+            {displayTitle}
+          </Text>
+          {showText ? (
+            <Text style={styles.toastText} numberOfLines={3}>
+              {displayText}
+            </Text>
+          ) : null}
+        </View>
+        <View style={styles.closeBtn}>
+          <Ionicons name="close" size={ms(14)} color="#9CA3AF" />
+        </View>
       </TouchableOpacity>
     </Animated.View>
   );

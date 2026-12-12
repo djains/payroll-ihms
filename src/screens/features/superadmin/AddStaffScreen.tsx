@@ -958,7 +958,7 @@ export const AddStaffScreen: React.FC = () => {
   return (
     <AppScreenContainer
       style={styles.container}
-      backgroundColor="#F8FAFC"
+      backgroundColor="#F4F6F9"
       header={
         <AppHeader
           title={isHindi ? 'कर्मचारी जोड़ें' : 'Add Worker'}
@@ -974,7 +974,7 @@ export const AddStaffScreen: React.FC = () => {
       >
         {loadingData ? (
           <View style={{ paddingVertical: 40, alignItems: 'center' }}>
-            <ActivityIndicator size="small" color="#0F766E" />
+            <ActivityIndicator size="small" color="#C62828" />
           </View>
         ) : (
           <>
@@ -1113,7 +1113,7 @@ export const AddStaffScreen: React.FC = () => {
               <View style={styles.formCard}>
                 <View style={styles.cardHeader}>
                   <View style={styles.cardIconBox}>
-                    <AppIcon name="person" size={18} color="#0F766E" />
+                    <AppIcon name="person" size={18} color="#C62828" />
                   </View>
                   <View style={styles.cardHeaderTextWrap}>
                     <Text style={styles.sectionTitle}>{isHindi ? 'कर्मचारी पहचान और विवरण' : 'Personnel Identity & Details'}</Text>
@@ -1295,7 +1295,7 @@ export const AddStaffScreen: React.FC = () => {
               <View style={styles.formCard}>
                 <View style={styles.cardHeader}>
                   <View style={styles.cardIconBox}>
-                    <AppIcon name="shield" size={18} color="#0F766E" />
+                    <AppIcon name="shield" size={18} color="#C62828" />
                   </View>
                   <View style={styles.cardHeaderTextWrap}>
                     <Text style={styles.sectionTitle}>{isHindi ? 'सत्यापन और केवाईसी दस्तावेज़' : 'Verification & KYC Documents'}</Text>
@@ -1337,7 +1337,7 @@ export const AddStaffScreen: React.FC = () => {
                       onPress={() => handleCaptureCamera('photo')}
                       activeOpacity={0.8}
                     >
-                      <AppIcon name="camera" size={14} color="#0F766E" />
+                      <AppIcon name="camera" size={14} color="#C62828" />
                       <Text style={styles.photoActionBtnText}>{isHindi ? 'कैमरा' : 'Camera'}</Text>
                     </TouchableOpacity>
 
@@ -1346,7 +1346,7 @@ export const AddStaffScreen: React.FC = () => {
                       onPress={() => handlePickGallery('photo')}
                       activeOpacity={0.8}
                     >
-                      <AppIcon name="image" size={14} color="#0F766E" />
+                      <AppIcon name="image" size={14} color="#C62828" />
                       <Text style={styles.photoActionBtnText}>{isHindi ? 'गैलरी' : 'Gallery'}</Text>
                     </TouchableOpacity>
                   </View>
@@ -1389,7 +1389,7 @@ export const AddStaffScreen: React.FC = () => {
                         onPress={() => handleCaptureCamera('aadhar')}
                         activeOpacity={0.8}
                       >
-                        <AppIcon name="camera" size={11} color="#0F766E" />
+                        <AppIcon name="camera" size={11} color="#C62828" />
                         <Text style={styles.docActionBtnText}>{isHindi ? 'कैमरा' : 'Camera'}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -1397,7 +1397,7 @@ export const AddStaffScreen: React.FC = () => {
                         onPress={() => handlePickGallery('aadhar')}
                         activeOpacity={0.8}
                       >
-                        <AppIcon name="image" size={11} color="#0F766E" />
+                        <AppIcon name="image" size={11} color="#C62828" />
                         <Text style={styles.docActionBtnText}>{isHindi ? 'गैलरी' : 'Gallery'}</Text>
                       </TouchableOpacity>
                       {aadharDoc ? (
@@ -1440,7 +1440,7 @@ export const AddStaffScreen: React.FC = () => {
                         onPress={() => handleCaptureCamera('pan')}
                         activeOpacity={0.8}
                       >
-                        <AppIcon name="camera" size={11} color="#0F766E" />
+                        <AppIcon name="camera" size={11} color="#C62828" />
                         <Text style={styles.docActionBtnText}>{isHindi ? 'कैमरा' : 'Camera'}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -1448,7 +1448,7 @@ export const AddStaffScreen: React.FC = () => {
                         onPress={() => handlePickGallery('pan')}
                         activeOpacity={0.8}
                       >
-                        <AppIcon name="image" size={11} color="#0F766E" />
+                        <AppIcon name="image" size={11} color="#C62828" />
                         <Text style={styles.docActionBtnText}>{isHindi ? 'गैलरी' : 'Gallery'}</Text>
                       </TouchableOpacity>
                       {panDoc ? (
@@ -1471,7 +1471,7 @@ export const AddStaffScreen: React.FC = () => {
               <View style={styles.formCard}>
                 <View style={styles.cardHeader}>
                   <View style={styles.cardIconBox}>
-                    <AppIcon name="pin" size={18} color="#0F766E" />
+                    <AppIcon name="pin" size={18} color="#C62828" />
                   </View>
                   <View style={styles.cardHeaderTextWrap}>
                     <Text style={styles.sectionTitle}>{isHindi ? 'तैनाती और असाइनमेंट' : 'Deployment & Assignment'}</Text>
@@ -1679,7 +1679,7 @@ export const AddStaffScreen: React.FC = () => {
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity
-                  style={[styles.nextButton, { backgroundColor: '#0F766E' }]}
+                  style={[styles.nextButton, { backgroundColor: '#C62828' }]}
                   activeOpacity={0.8}
                   onPress={handleRegisterEmployee}
                   disabled={submitting}
@@ -1774,7 +1774,7 @@ export const AddStaffScreen: React.FC = () => {
                 style={styles.modalCloseBtn}
                 onPress={() => setStatePickerVisible(false)}
               >
-                <AppIcon name="close" size={16} color="#0F766E" />
+                <AppIcon name="close" size={16} color="#C62828" />
               </TouchableOpacity>
             </View>
 
@@ -1788,7 +1788,7 @@ export const AddStaffScreen: React.FC = () => {
 
             {loadingStates ? (
               <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-                <ActivityIndicator size="small" color="#0F766E" />
+                <ActivityIndicator size="small" color="#C62828" />
               </View>
             ) : (
               <FlatList
@@ -1819,7 +1819,7 @@ export const AddStaffScreen: React.FC = () => {
                       }}
                     >
                       <Text style={styles.pickerItemText}>{item.sName}</Text>
-                      {isSelected ? <AppIcon name="check" size={16} color="#0F766E" /> : null}
+                      {isSelected ? <AppIcon name="check" size={16} color="#C62828" /> : null}
                     </TouchableOpacity>
                   );
                 }}
@@ -1854,7 +1854,7 @@ export const AddStaffScreen: React.FC = () => {
                 style={styles.modalCloseBtn}
                 onPress={() => setCityPickerVisible(false)}
               >
-                <AppIcon name="close" size={16} color="#0F766E" />
+                <AppIcon name="close" size={16} color="#C62828" />
               </TouchableOpacity>
             </View>
 
@@ -1868,7 +1868,7 @@ export const AddStaffScreen: React.FC = () => {
 
             {loadingCities && availableCities.length === 0 ? (
               <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-                <ActivityIndicator size="small" color="#0F766E" />
+                <ActivityIndicator size="small" color="#C62828" />
               </View>
             ) : (
               <FlatList
@@ -1894,7 +1894,7 @@ export const AddStaffScreen: React.FC = () => {
                       }}
                     >
                       <Text style={styles.pickerItemText}>{item}</Text>
-                      {isSelected ? <AppIcon name="check" size={16} color="#0F766E" /> : null}
+                      {isSelected ? <AppIcon name="check" size={16} color="#C62828" /> : null}
                     </TouchableOpacity>
                   );
                 }}
@@ -1912,7 +1912,7 @@ export const AddStaffScreen: React.FC = () => {
                     {citySearch.trim() ? (
                       <TouchableOpacity
                         style={{
-                          backgroundColor: '#0F766E',
+                          backgroundColor: '#C62828',
                           paddingHorizontal: 14,
                           paddingVertical: 8,
                           borderRadius: 8,

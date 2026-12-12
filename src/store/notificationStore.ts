@@ -1,6 +1,34 @@
+import * as Keychain from 'react-native-keychain';
 import { create } from './createStore';
 import { apiClient, staffApi } from '../api';
 import { ANDROID_API_KEY, API_ENDPOINTS } from '../api/config';
+
+// Notifications (with their read state) are saved on the phone so that after an app restart
+// already-read reminders do not come back as unread and the badge count does not reappear.
+// Nothing is ever removed automatically (no size limit, not on logout, not on user switch):
+// old alerts stay until the user presses "Clear All".
+const NOTIF_STORAGE_SERVICE = 'ihms_notifications';
+let hydratePromise: Promise<void> | null = null;
+
+// Who is looking: staff see only their own (or un-addressed) notifications, admins see all.
+// null = nobody logged in / not synced yet.
+let activeScope: { empCode: string; isAdmin: boolean } | null = null;
+
+function isInScope(n: NotificationItem): boolean {
+  if (!activeScope) return true;
+  if (activeScope.isAdmin) return true;
+  return !n.empCode || n.empCode.toLowerCase() === activeScope.empCode;
+}
+
+function countUnread(list: NotificationItem[]): number {
+  return list.filter((n) => !n.read && isInScope(n)).length;
+}
+
+function saveNotifications(list: NotificationItem[]): void {
+  Keychain.setGenericPassword('notifications', JSON.stringify(list), {
+    service: NOTIF_STORAGE_SERVICE,
+  }).catch(() => {});
+}
 
 function parseShiftTime(
   timeStr?: string,
@@ -98,7 +126,10 @@ interface NotificationState {
   addNotification: (item: Omit<NotificationItem, 'id' | 'createdAt' | 'read'>) => void;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
+  hydrateNotifications: () => Promise<void>;
   clearNotifications: () => void;
+  /** Logout: hide the badge but keep every saved notification. */
+  resetScope: () => void;
   syncNotifications: (currentUser: any) => Promise<void>;
 }
 
@@ -133,24 +164,61 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       read: false,
     };
 
-    const updated = [newNotif, ...currentList].slice(0, 50); // Keep latest 50
-    const unread = updated.filter((n) => !n.read).length;
-    set({ notifications: updated, unreadCount: unread });
+    const updated = [newNotif, ...currentList]; // no limit: old alerts stay until cleared
+    set({ notifications: updated, unreadCount: countUnread(updated) });
+    saveNotifications(updated);
   },
 
   markAsRead: (id: string) => {
     const updated = get().notifications.map((n) => (n.id === id ? { ...n, read: true } : n));
-    const unread = updated.filter((n) => !n.read).length;
-    set({ notifications: updated, unreadCount: unread });
+    set({ notifications: updated, unreadCount: countUnread(updated) });
+    saveNotifications(updated);
   },
 
   markAllAsRead: () => {
-    const updated = get().notifications.map((n) => ({ ...n, read: true }));
-    set({ notifications: updated, unreadCount: 0 });
+    // Only the current user's notifications (another employee's on a shared phone stay as they are)
+    const updated = get().notifications.map((n) => (isInScope(n) ? { ...n, read: true } : n));
+    set({ notifications: updated, unreadCount: countUnread(updated) });
+    saveNotifications(updated);
   },
 
   clearNotifications: () => {
-    set({ notifications: [], unreadCount: 0 });
+    // The ONLY place notifications are removed: the user's own "Clear All"
+    const remaining = get().notifications.filter((n) => !isInScope(n));
+    set({ notifications: remaining, unreadCount: countUnread(remaining) });
+    saveNotifications(remaining);
+  },
+
+  resetScope: () => {
+    activeScope = null;
+    set({ unreadCount: 0, isOpen: false });
+  },
+
+  /**
+   * Load saved notifications once per app start and merge them with any that arrived meanwhile (e.g. FCM).
+   */
+  hydrateNotifications: () => {
+    if (!hydratePromise) {
+      hydratePromise = Keychain.getGenericPassword({ service: NOTIF_STORAGE_SERVICE })
+        .then((creds) => {
+          if (!creds) return;
+          let saved: NotificationItem[] = [];
+          try {
+            const parsed = JSON.parse(creds.password);
+            if (Array.isArray(parsed)) saved = parsed;
+          } catch {
+            return;
+          }
+          const current = get().notifications;
+          const ids = new Set(current.map((n) => n.id));
+          const merged = [...current, ...saved.filter((n) => n && n.id && !ids.has(n.id))].sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+          set({ notifications: merged, unreadCount: countUnread(merged) });
+        })
+        .catch(() => {});
+    }
+    return hydratePromise;
   },
 
   /**
@@ -158,6 +226,8 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
    */
   syncNotifications: async (currentUser: any) => {
     if (!currentUser) return;
+    // Restore saved notifications first, so reminders already shown today are not re-created as unread
+    await get().hydrateNotifications();
 
     const role = currentUser.role;
     const isCompanyAdmin =
@@ -170,21 +240,19 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     const currentHour = now.getHours();
     const currentMinute = now.getMinutes();
 
+    // Show / count only this user's notifications (others' are kept, just not shown or counted)
+    activeScope = {
+      empCode: String(currentUser.empCode || currentUser.username || '').trim().toLowerCase(),
+      isAdmin: isCompanyAdmin,
+    };
+    set({ unreadCount: countUnread(get().notifications) });
+
     // -------------------------------------------------------------
     // A. STAFF NOTIFICATIONS
     // -------------------------------------------------------------
     if (!isCompanyAdmin) {
       const empCode = String(currentUser.empCode || currentUser.username || '').trim();
       if (!empCode) return;
-
-      // Ensure notifications only contain items for THIS logged in employee
-      const currentNotifications = get().notifications;
-      const sanitized = currentNotifications.filter(
-        (n) => !n.empCode || n.empCode.toLowerCase() === empCode.toLowerCase()
-      );
-      if (sanitized.length !== currentNotifications.length) {
-        set({ notifications: sanitized, unreadCount: sanitized.filter((n) => !n.read).length });
-      }
 
       // 1. Fetch employee's assigned shift timing dynamically (Priority: Employee Master -> Policy -> UserDetails)
       let shiftInHour = 9; // Default 09:00 AM
@@ -408,16 +476,19 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
         if (salRes.success && salRes.data) {
           const list = Array.isArray(salRes.data) ? salRes.data : (salRes.data as any).results || [];
           if (list.length > 0) {
+            // One salary notification per month. (Earlier check looked for the year in the title, which never
+            // contains it, so a new unread notification was created on every sync and the badge kept coming back.)
+            const salaryMonthLabel = `${now.toLocaleString('default', { month: 'long' })} ${now.getFullYear()}`;
             const hasSalaryNotif = get().notifications.some(
               (n) =>
                 n.category === 'SALARY' &&
                 (n.empCode || '').toLowerCase() === empCode.toLowerCase() &&
-                n.title.includes(String(now.getFullYear()))
+                n.message.includes(salaryMonthLabel)
             );
             if (!hasSalaryNotif) {
               get().addNotification({
                 title: 'Salary Slip Available',
-                message: `Your official salary slip for ${now.toLocaleString('default', { month: 'long' })} ${now.getFullYear()} is ready. Tap to view and download.`,
+                message: `Your official salary slip for ${salaryMonthLabel} is ready. Tap to view and download.`,
                 type: 'success',
                 category: 'SALARY',
                 empCode: empCode,

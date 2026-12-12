@@ -622,11 +622,11 @@ export const SiteUnitsScreen: React.FC = () => {
       flex: 1; border: 1px solid #cbd5e1; border-radius: 8px; padding: 7px 10px; font-size: 13px; outline: none;
     }
     .search-box button {
-      background: #0F766E; color: #fff; border: none; border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 700;
+      background: #C62828; color: #fff; border: none; border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 700;
     }
     .gps-btn {
       position: absolute; bottom: 18px; right: 12px; z-index: 1000;
-      background: #fff; color: #0F766E; border: 1.5px solid #0F766E; border-radius: 22px;
+      background: #fff; color: #C62828; border: 1.5px solid #C62828; border-radius: 22px;
       padding: 8px 14px; font-size: 12px; font-weight: 800; box-shadow: 0 2px 8px rgba(0,0,0,0.2);
     }
     .hint-pill {
@@ -649,7 +649,7 @@ export const SiteUnitsScreen: React.FC = () => {
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
     var marker = L.marker([${initLat}, ${initLon}], { draggable: true }).addTo(map);
     var circle = L.circle([${initLat}, ${initLon}], {
-      color: '#0F766E', fillColor: '#14B8A6', fillOpacity: 0.18, radius: ${Math.max(radiusM || 50, 20)}
+      color: '#C62828', fillColor: '#C62828', fillOpacity: 0.18, radius: ${Math.max(radiusM || 50, 20)}
     }).addTo(map);
 
     function emit(lat, lon) {
@@ -881,7 +881,7 @@ export const SiteUnitsScreen: React.FC = () => {
         <View style={styles.unitHeader}>
           <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
             <View style={styles.unitIconWrap}>
-              <AppIcon name="location" size={18} color="#0F766E" />
+              <AppIcon name="location" size={18} color="#C62828" />
             </View>
             <View style={styles.unitTitleWrap}>
               <Text style={styles.unitTitle} numberOfLines={1}>
@@ -917,7 +917,7 @@ export const SiteUnitsScreen: React.FC = () => {
         </View>
 
         <View style={styles.coordsRow}>
-          <AppIcon name="shield" size={12} color="#0F766E" />
+          <AppIcon name="shield" size={12} color="#C62828" />
           <Text style={styles.coordsText} numberOfLines={1}>
             {hasGps
               ? `${isHindi ? 'अक्षांश' : 'Lat'}: ${numLat.toFixed(4)}, ${isHindi ? 'देशांतर' : 'Lon'}: ${numLon.toFixed(4)}${item.area_meters ? ` • ${isHindi ? 'दायरा' : 'Radius'}: ${item.area_meters}m` : ''}`
@@ -949,7 +949,7 @@ export const SiteUnitsScreen: React.FC = () => {
               activeOpacity={0.75}
               onPress={() => handleOpenShifts(item)}
             >
-              <AppIcon name="clock" size={12} color="#0F766E" />
+              <AppIcon name="clock" size={12} color="#C62828" />
               <Text style={styles.manageShiftsBtnText}>
                 {isHindi ? 'शिफ्ट प्रबंधित करें' : 'Manage Shifts'}
               </Text>
@@ -963,7 +963,7 @@ export const SiteUnitsScreen: React.FC = () => {
   return (
     <AppScreenContainer
       style={styles.container}
-      backgroundColor="#F8FAFC"
+      backgroundColor="#F4F6F9"
       header={
         <AppHeader
           title={isHindi ? 'साइट यूनिट्स' : 'Site Units'}
@@ -1014,7 +1014,7 @@ export const SiteUnitsScreen: React.FC = () => {
 
         {loading ? (
           <View style={{ paddingVertical: 40, alignItems: 'center' }}>
-            <ActivityIndicator size="small" color="#0F766E" />
+            <ActivityIndicator size="small" color="#C62828" />
             <Text style={{ marginTop: 8, color: '#64748B', fontSize: 12 }}>
               {isHindi ? 'यूनिट्स लोड हो रही हैं...' : 'Loading units...'}
             </Text>
@@ -1060,7 +1060,7 @@ export const SiteUnitsScreen: React.FC = () => {
                 style={styles.modalCloseBtn}
                 onPress={() => setModalVisible(false)}
               >
-                <AppIcon name="close" size={16} color="#0F766E" />
+                <AppIcon name="close" size={16} color="#C62828" />
               </TouchableOpacity>
             </View>
 
@@ -1345,7 +1345,7 @@ export const SiteUnitsScreen: React.FC = () => {
                 style={styles.modalCloseBtn}
                 onPress={() => setShiftsModalVisible(false)}
               >
-                <AppIcon name="close" size={16} color="#0F766E" />
+                <AppIcon name="close" size={16} color="#C62828" />
               </TouchableOpacity>
             </View>
 
@@ -1361,13 +1361,13 @@ export const SiteUnitsScreen: React.FC = () => {
               </Text>
 
               {loadingShifts ? (
-                <ActivityIndicator size="small" color="#0F766E" style={{ marginVertical: 14 }} />
+                <ActivityIndicator size="small" color="#C62828" style={{ marginVertical: 14 }} />
               ) : unitShifts.length > 0 ? (
                 <View style={styles.shiftListWrap}>
                   {unitShifts.map((s: any, idx: number) => (
                     <View key={s.id || idx} style={styles.shiftItemCard}>
                       <View style={styles.shiftItemLeft}>
-                        <AppIcon name="clock" size={14} color="#0F766E" />
+                        <AppIcon name="clock" size={14} color="#C62828" />
                         <Text style={styles.shiftNameText}>{s.shift_name}</Text>
                       </View>
                       <View style={styles.shiftTimeBadge}>
@@ -1477,7 +1477,7 @@ export const SiteUnitsScreen: React.FC = () => {
                 style={styles.modalCloseBtn}
                 onPress={() => setEditGpsModalVisible(false)}
               >
-                <AppIcon name="close" size={16} color="#0F766E" />
+                <AppIcon name="close" size={16} color="#C62828" />
               </TouchableOpacity>
             </View>
 
@@ -1487,8 +1487,8 @@ export const SiteUnitsScreen: React.FC = () => {
               keyboardDismissMode="on-drag"
               contentContainerStyle={{ paddingTop: 10, paddingBottom: 20 }}
             >
-              <View style={{ backgroundColor: '#F0FDFA', padding: 12, borderRadius: 10, marginBottom: 16, borderWidth: 1, borderColor: '#CCFBF1' }}>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#0F766E', marginBottom: 2 }}>
+              <View style={{ backgroundColor: '#FCE8E8', padding: 12, borderRadius: 10, marginBottom: 16, borderWidth: 1, borderColor: '#F2C6C6' }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#C62828', marginBottom: 2 }}>
                   {isHindi ? 'साइट जियोफेंसिंग एंकर' : 'Site Geofencing Anchor'}
                 </Text>
                 <Text style={{ fontSize: 10, color: '#334155' }}>
@@ -1617,7 +1617,7 @@ export const SiteUnitsScreen: React.FC = () => {
               style={styles.modalCloseBtn}
               onPress={() => setMapPickerVisible(false)}
             >
-              <AppIcon name="close" size={16} color="#0F766E" />
+              <AppIcon name="close" size={16} color="#C62828" />
             </TouchableOpacity>
           </View>
 
@@ -1655,19 +1655,19 @@ export const SiteUnitsScreen: React.FC = () => {
               style={{
                 flexDirection: 'row',
                 justifyContent: 'space-between',
-                backgroundColor: '#F0FDFA',
+                backgroundColor: '#FCE8E8',
                 borderWidth: 1,
-                borderColor: '#CCFBF1',
+                borderColor: '#F2C6C6',
                 borderRadius: 10,
                 paddingHorizontal: 12,
                 paddingVertical: 9,
                 marginBottom: 10,
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F766E' }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#C62828' }}>
                 {isHindi ? 'अक्षांश' : 'Lat'}: {mapTempLat}
               </Text>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F766E' }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#C62828' }}>
                 {isHindi ? 'देशांतर' : 'Lon'}: {mapTempLon}
               </Text>
             </View>
@@ -1708,7 +1708,7 @@ export const SiteUnitsScreen: React.FC = () => {
               style={styles.modalCloseBtn}
               onPress={() => setClientPickerVisible(false)}
             >
-              <AppIcon name="close" size={16} color="#0F766E" />
+              <AppIcon name="close" size={16} color="#C62828" />
             </TouchableOpacity>
           </View>
 
@@ -1722,7 +1722,7 @@ export const SiteUnitsScreen: React.FC = () => {
 
           {loadingClients ? (
             <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-              <ActivityIndicator size="small" color="#0F766E" />
+              <ActivityIndicator size="small" color="#C62828" />
             </View>
           ) : (
             <FlatList
@@ -1755,7 +1755,7 @@ export const SiteUnitsScreen: React.FC = () => {
                         {isHindi ? 'कोड' : 'Code'}: {item.client_code}
                       </Text>
                     </View>
-                    {isSelected ? <AppIcon name="check" size={16} color="#0F766E" /> : null}
+                    {isSelected ? <AppIcon name="check" size={16} color="#C62828" /> : null}
                   </TouchableOpacity>
                 );
               }}
@@ -1794,7 +1794,7 @@ export const SiteUnitsScreen: React.FC = () => {
               style={styles.modalCloseBtn}
               onPress={() => setStatePickerVisible(false)}
             >
-              <AppIcon name="close" size={16} color="#0F766E" />
+              <AppIcon name="close" size={16} color="#C62828" />
             </TouchableOpacity>
           </View>
 
@@ -1808,7 +1808,7 @@ export const SiteUnitsScreen: React.FC = () => {
 
           {loadingStates ? (
             <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-              <ActivityIndicator size="small" color="#0F766E" />
+              <ActivityIndicator size="small" color="#C62828" />
             </View>
           ) : (
             <FlatList
@@ -1840,7 +1840,7 @@ export const SiteUnitsScreen: React.FC = () => {
                     }}
                   >
                     <Text style={styles.pickerItemText}>{item.sName}</Text>
-                    {isSelected ? <AppIcon name="check" size={16} color="#0F766E" /> : null}
+                    {isSelected ? <AppIcon name="check" size={16} color="#C62828" /> : null}
                   </TouchableOpacity>
                 );
               }}
@@ -1879,7 +1879,7 @@ export const SiteUnitsScreen: React.FC = () => {
               style={styles.modalCloseBtn}
               onPress={() => setCityPickerVisible(false)}
             >
-              <AppIcon name="close" size={16} color="#0F766E" />
+              <AppIcon name="close" size={16} color="#C62828" />
             </TouchableOpacity>
           </View>
 
@@ -1893,7 +1893,7 @@ export const SiteUnitsScreen: React.FC = () => {
 
           {loadingCities && availableCities.length === 0 ? (
             <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-              <ActivityIndicator size="small" color="#0F766E" />
+              <ActivityIndicator size="small" color="#C62828" />
             </View>
           ) : (
             <FlatList
@@ -1920,7 +1920,7 @@ export const SiteUnitsScreen: React.FC = () => {
                     }}
                   >
                     <Text style={styles.pickerItemText}>{item}</Text>
-                    {isSelected ? <AppIcon name="check" size={16} color="#0F766E" /> : null}
+                    {isSelected ? <AppIcon name="check" size={16} color="#C62828" /> : null}
                   </TouchableOpacity>
                 );
               }}
@@ -1938,7 +1938,7 @@ export const SiteUnitsScreen: React.FC = () => {
                   {citySearch.trim() ? (
                     <TouchableOpacity
                       style={{
-                        backgroundColor: '#0F766E',
+                        backgroundColor: '#C62828',
                         paddingHorizontal: 14,
                         paddingVertical: 8,
                         borderRadius: 8,

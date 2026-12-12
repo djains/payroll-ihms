@@ -68,11 +68,11 @@ const getLeaveTheme = (abbr: string, name: string) => {
   const code = `${abbr || ''} ${name || ''}`.toUpperCase();
   if (code.includes('CL') || code.includes('CASUAL')) {
     return {
-      bg: '#F0FDFA',
-      border: '#99F6E4',
-      badgeBg: '#CCFBF1',
-      badgeText: '#0F766E',
-      daysColor: '#0F766E',
+      bg: '#FCE8E8',
+      border: '#F2C6C6',
+      badgeBg: '#F2C6C6',
+      badgeText: '#C62828',
+      daysColor: '#C62828',
     };
   }
   if (code.includes('SL') || code.includes('SICK') || code.includes('MED')) {
@@ -558,7 +558,7 @@ export const LeavePolicyScreen: React.FC = () => {
         {/* Scope Bar: Unit Assignment & Total Quota Badge */}
         <View style={styles.cardScopeBar}>
           <View style={styles.scopeLeft}>
-            <AppIcon name="location" size={11} color="#0F766E" />
+            <AppIcon name="location" size={11} color="#C62828" />
             <Text style={styles.unitScopeText} numberOfLines={1}>
               {assignedUnits.length > 0
                 ? `${isHindi ? 'यूनिट' : 'Unit'}: ${assignedUnits.join(', ')}`
@@ -569,7 +569,7 @@ export const LeavePolicyScreen: React.FC = () => {
           </View>
 
           <View style={styles.totalDaysBadge}>
-            <AppIcon name="calendar" size={10} color="#0F766E" />
+            <AppIcon name="calendar" size={10} color="#C62828" />
             <Text style={styles.totalDaysText} numberOfLines={1}>
               {isHindi ? `${totalDays} दिन / वर्ष` : `${totalDays} Days / Yr`}
             </Text>
@@ -794,7 +794,7 @@ export const LeavePolicyScreen: React.FC = () => {
   return (
     <AppScreenContainer
       style={styles.container}
-      backgroundColor="#F8FAFC"
+      backgroundColor="#F4F6F9"
       header={
         <AppHeader
           title={isHindi ? 'अवकाश नीति' : 'Leave Policy'}
@@ -891,7 +891,7 @@ export const LeavePolicyScreen: React.FC = () => {
       {/* Main Policies List */}
       {loading && !refreshing ? (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color="#0F766E" />
+          <ActivityIndicator size="large" color="#C62828" />
         </View>
       ) : (
         <FlatList
@@ -903,8 +903,8 @@ export const LeavePolicyScreen: React.FC = () => {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              colors={['#0F766E']}
-              tintColor="#0F766E"
+              colors={['#C62828']}
+              tintColor="#C62828"
             />
           }
           ListEmptyComponent={renderEmptyState}
@@ -1220,7 +1220,7 @@ export const LeavePolicyScreen: React.FC = () => {
                     key={u.unit_code}
                     style={[
                       styles.leaveTypeRow,
-                      isSelected && { borderColor: '#0F766E', backgroundColor: '#F0FDFA' },
+                      isSelected && { borderColor: '#C62828', backgroundColor: '#FCE8E8' },
                     ]}
                     onPress={() => setAssigningUnitCode(u.unit_code)}
                   >
@@ -1228,14 +1228,14 @@ export const LeavePolicyScreen: React.FC = () => {
                       <Text
                         style={[
                           styles.leaveTypeRowTitle,
-                          isSelected && { color: '#0F766E', fontWeight: '800' },
+                          isSelected && { color: '#C62828', fontWeight: '800' },
                         ]}
                         numberOfLines={1}
                       >
                         {isHindi ? 'यूनिट' : 'Unit'}: {u.unit_code} — {u.unit_name}
                       </Text>
                       {isSelected && (
-                        <AppIcon name="check" size={15} color="#0F766E" />
+                        <AppIcon name="check" size={15} color="#C62828" />
                       )}
                     </View>
                     <Text style={styles.leaveTypeMeta} numberOfLines={1}>

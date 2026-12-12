@@ -84,7 +84,7 @@ export const styles = StyleSheet.create({
     width: ms(38),
     height: ms(38),
     borderRadius: ms(19),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -141,9 +141,9 @@ export const styles = StyleSheet.create({
     marginTop: ms(4),
   },
   rolePill: {
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: '#F2C6C6',
     paddingHorizontal: ms(8),
     paddingVertical: ms(2),
     borderRadius: borderRadius.sm,
@@ -151,7 +151,7 @@ export const styles = StyleSheet.create({
   rolePillText: {
     fontSize: fontSizes.xxs,
     fontWeight: '700',
-    color: '#0D9488',
+    color: '#C62828',
   },
   toggleButton: {
     paddingHorizontal: ms(10),

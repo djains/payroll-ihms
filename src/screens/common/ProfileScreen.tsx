@@ -4,10 +4,9 @@ import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './ProfileScreen.styles';
-import { AppScreenContainer, AppIcon, AppTextInput, AppButton, PasswordStrengthMeter, LanguageToggle } from '../../components/common';
+import { AppScreenContainer, AppIcon, AppTextInput, AppButton, PasswordStrengthMeter, LanguageToggle, CustomAlertModal } from '../../components/common';
 import { useTranslation } from '../../i18n';
 import { useAuthStore } from '../../store/authStore';
-import { useTenantStore } from '../../store/tenantStore';
 import { useNavigation } from '../../navigation/navigationContext';
 import { staffApi, apiClient, authApi } from '../../api';
 import { ANDROID_API_KEY } from '../../api/config';
@@ -32,7 +31,6 @@ export const ProfileScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   const { width: winWidth, height: windowHeight } = useWindowDimensions();
   const { currentUser, logout, updateCurrentUser } = useAuthStore();
-  const { currentCompany } = useTenantStore();
   const { goBack } = useNavigation();
   const { t } = useTranslation();
 
@@ -42,7 +40,7 @@ export const ProfileScreen: React.FC = () => {
     String(currentUser?.backendRole || '').toLowerCase().includes('company');
 
   const empCode = currentUser?.empCode || currentUser?.username || '';
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   // Strictly match cache to current empCode so previous user's data NEVER leaks
   const validCache = cachedProfileData && cachedProfileData.empCode === empCode ? cachedProfileData : null;
@@ -907,6 +905,41 @@ export const ProfileScreen: React.FC = () => {
           overflow: 'hidden',
         }}
       >
+        {/* Decorative bubbles (behind content, non-interactive) */}
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1 }}>
+          {[
+            // filled soft bubbles
+            { size: 150, top: -60, right: -45, bg: 'rgba(198,40,40,0.10)' },
+            { size: 110, top: 70, left: -55, bg: 'rgba(198,40,40,0.08)' },
+            { size: 64, top: 118, right: 26, bg: 'rgba(255,255,255,0.65)' },
+            { size: 38, top: 22, left: '30%', bg: 'rgba(198,40,40,0.09)' },
+            { size: 22, top: 96, left: '24%', bg: 'rgba(255,255,255,0.85)' },
+            { size: 14, top: 58, right: '30%', bg: 'rgba(198,40,40,0.18)' },
+            { size: 10, top: 150, left: 30, bg: 'rgba(198,40,40,0.20)' },
+            { size: 8, top: 40, right: 70, bg: 'rgba(255,255,255,0.95)' },
+            // outlined rings
+            { size: 86, top: -26, left: -26, ring: 'rgba(198,40,40,0.16)' },
+            { size: 54, top: 160, right: -14, ring: 'rgba(198,40,40,0.18)' },
+            { size: 26, top: 128, left: '62%', ring: 'rgba(198,40,40,0.22)' },
+          ].map((b, i) => (
+            <View
+              key={`bubble-${i}`}
+              style={{
+                position: 'absolute',
+                width: ms(b.size),
+                height: ms(b.size),
+                borderRadius: ms(b.size / 2),
+                top: ms(b.top),
+                ...(b.left !== undefined ? { left: typeof b.left === 'number' ? ms(b.left) : (b.left as any) } : {}),
+                ...(b.right !== undefined ? { right: typeof b.right === 'number' ? ms(b.right) : (b.right as any) } : {}),
+                backgroundColor: b.bg || 'transparent',
+                borderWidth: b.ring ? 1.5 : 0,
+                borderColor: b.ring || 'transparent',
+              }}
+            />
+          ))}
+        </View>
+
         <View style={{ position: 'relative', zIndex: 3 }}>
           {/* Top Bar: Back + Title + Logout */}
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: ms(14) }}>
@@ -1553,80 +1586,23 @@ export const ProfileScreen: React.FC = () => {
       </View>
       )}
 
-      {/* PHOTO ACTION SHEET MODAL */}
-      <Modal
+      {/* PHOTO ACTION MODAL (same popup style as Start / End Break) */}
+      <CustomAlertModal
         visible={isPhotoModalVisible}
-        transparent
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={() => setIsPhotoModalVisible(false)}
-      >
-        <TouchableWithoutFeedback onPress={() => setIsPhotoModalVisible(false)}>
-          <View style={styles.photoModalBackdrop}>
-            <TouchableWithoutFeedback>
-              <View
-                style={[
-                  styles.photoModalCard,
-                  { paddingBottom: Math.max(insets.bottom + ms(16), ms(24)) },
-                ]}
-              >
-                <View style={styles.photoModalHandle} />
-                <Text style={styles.photoModalTitle}>{t('profile_photo')}</Text>
-                <Text style={styles.photoModalSubtitle}>
-                  {t('photo_modal_subtitle')}
-                </Text>
-
-                <TouchableOpacity
-                  style={styles.photoOptionItem}
-                  onPress={handleTakePhoto}
-                  activeOpacity={0.7}
-                >
-                  <View style={[styles.photoOptionIconBox, { backgroundColor: '#F3E8FF' }]}>
-                    <AppIcon name="camera" size={20} color="#9333EA" />
-                  </View>
-                  <Text style={styles.photoOptionText}>{t('take_new_photo')}</Text>
-                  <AppIcon name="chevronRight" size={16} color="#94A3B8" />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.photoOptionItem}
-                  onPress={handleChooseFromGallery}
-                  activeOpacity={0.7}
-                >
-                  <View style={[styles.photoOptionIconBox, { backgroundColor: '#E0F2FE' }]}>
-                    <AppIcon name="image" size={20} color="#0284C7" />
-                  </View>
-                  <Text style={styles.photoOptionText}>{t('choose_from_gallery')}</Text>
-                  <AppIcon name="chevronRight" size={16} color="#94A3B8" />
-                </TouchableOpacity>
-
-                {avatarSource && !avatarError && (
-                  <TouchableOpacity
-                    style={styles.photoOptionItem}
-                    onPress={handleRemovePhoto}
-                    activeOpacity={0.7}
-                  >
-                    <View style={[styles.photoOptionIconBox, { backgroundColor: '#FEE2E2' }]}>
-                      <AppIcon name="trash" size={18} color="#EF4444" />
-                    </View>
-                    <Text style={[styles.photoOptionText, { color: '#EF4444' }]}>
-                      {t('remove_photo')}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-
-                <TouchableOpacity
-                  style={styles.photoCancelButton}
-                  onPress={() => setIsPhotoModalVisible(false)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.photoCancelButtonText}>{t('cancel')}</Text>
-                </TouchableOpacity>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
+        type="choose"
+        icon="person-circle-outline"
+        title={t('profile_photo')}
+        message={t('photo_modal_subtitle')}
+        onClose={() => setIsPhotoModalVisible(false)}
+        buttons={[
+          { text: t('take_new_photo'), icon: 'camera', onPress: handleTakePhoto },
+          { text: t('choose_from_gallery'), icon: 'image', onPress: handleChooseFromGallery },
+          ...(avatarSource && !avatarError
+            ? [{ text: t('remove_photo'), icon: 'trash', style: 'destructive' as const, onPress: handleRemovePhoto }]
+            : []),
+          { text: t('cancel'), style: 'cancel' as const, onPress: () => setIsPhotoModalVisible(false) },
+        ]}
+      />
 
       {/* CHANGE PASSWORD MODAL */}
       <Modal

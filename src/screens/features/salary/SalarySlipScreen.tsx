@@ -211,7 +211,7 @@ export const SalarySlipScreen: React.FC = () => {
     type: 'info',
   });
 
-  const brandColor = currentCompany?.brandColor || '#2563EB';
+  const brandColor = colors.primary; // app theme (crimson)
   const empCode = currentUser?.empCode || currentUser?.username || '';
   const employeeName = currentUser?.name || (currentUser as any)?.empName || (currentUser as any)?.emp_name || currentUser?.username || 'Employee';
   const compName = companyMeta?.companyName || currentCompany?.name || 'NG GLOBAL INTEGRATED SOLUTIONS INDIA PRIVATE LIMITED';

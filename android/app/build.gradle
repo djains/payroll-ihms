@@ -130,6 +130,9 @@ dependencies {
     // Google Fused Location Provider for high-accuracy anti-drift GPS
     implementation("com.google.android.gms:play-services-location:21.3.0")
 
+    // enableEdgeToEdge() in MainActivity (Android 15 / targetSdk 35+ edge-to-edge); needs androidx.activity 1.8+
+    implementation("androidx.activity:activity:1.8.1")
+
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")
     } else {

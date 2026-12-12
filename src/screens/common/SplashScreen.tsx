@@ -6,7 +6,6 @@ import {
   Animated,
   Easing,
   StatusBar,
-  Platform,
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -104,10 +103,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         },
       ]}
     >
-      <StatusBar
-        barStyle="dark-content"
-        {...(Platform.OS === 'android' ? ({ backgroundColor: '#F7F8FA' } as any) : {})}
-      />
+      {/* No backgroundColor: it calls the deprecated Window.setStatusBarColor (Android 15 edge-to-edge) */}
+      <StatusBar barStyle="dark-content" />
 
       {/* Subtle diagonal geometric stripes */}
       <View style={styles.stripe1} pointerEvents="none" />

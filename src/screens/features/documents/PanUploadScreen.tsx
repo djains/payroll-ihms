@@ -10,7 +10,6 @@ import {
   CustomAlertModal,
 } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
-import { useTenantStore } from '../../../store/tenantStore';
 import { useAuthStore } from '../../../store/authStore';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
@@ -28,8 +27,6 @@ export const PanUploadScreen: React.FC = () => {
   const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
-
-  const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
   const { goBack } = useNavigation();
 
@@ -149,7 +146,7 @@ export const PanUploadScreen: React.FC = () => {
     }
   };
 
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   return (
     <AppScreenContainer scrollable contentContainerStyle={styles.container}>

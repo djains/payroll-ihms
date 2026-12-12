@@ -163,7 +163,7 @@ export const SuperAdminDashboardScreen: React.FC = () => {
         <RefreshControl
           refreshing={refreshing}
           onRefresh={onRefresh}
-          colors={['#0F172A', '#0F766E']}
+          colors={['#0F172A', '#C62828']}
           tintColor="#0F172A"
           progressBackgroundColor="#FFFFFF"
         />
@@ -217,8 +217,8 @@ export const SuperAdminDashboardScreen: React.FC = () => {
               <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>
                 {isHindi ? 'यूनिट्स' : 'Units'}
               </Text>
-              <View style={[styles.kpiIconDot, { backgroundColor: '#CCFBF1' }]}>
-                <AppIcon name="location" size={14} color="#0F766E" />
+              <View style={[styles.kpiIconDot, { backgroundColor: '#F2C6C6' }]}>
+                <AppIcon name="location" size={14} color="#C62828" />
               </View>
             </View>
             <Text style={styles.kpiValue}>{loading ? '...' : unitsCount}</Text>

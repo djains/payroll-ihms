@@ -4,12 +4,12 @@ import { spacing, borderRadius, shadows, fontSizes, ms } from '../../../theme';
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F6F9',
   },
   headerActionBtn: {
     paddingHorizontal: ms(12),
     paddingVertical: ms(6),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     borderRadius: borderRadius.md,
     flexDirection: 'row',
     alignItems: 'center',
@@ -184,7 +184,7 @@ export const styles = StyleSheet.create({
     marginBottom: ms(18),
   },
   emptyActionBtn: {
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     paddingHorizontal: ms(18),
     paddingVertical: ms(10),
     borderRadius: ms(12),

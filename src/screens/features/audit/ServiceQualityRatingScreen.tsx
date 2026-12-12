@@ -186,7 +186,7 @@ export const ServiceQualityRatingScreen: React.FC = () => {
     }
   };
 
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   return (
     <AppScreenContainer
@@ -391,7 +391,7 @@ export const ServiceQualityRatingScreen: React.FC = () => {
             ) : (
               <View style={styles.signatureInner}>
                 <View style={styles.signPenCircle}>
-                  <AppIcon name="edit" size={20} color="#0D9488" />
+                  <AppIcon name="edit" size={20} color="#C62828" />
                 </View>
                 <Text style={styles.signaturePlaceholder}>
                   {isHindi ? 'अधिकृत करने और हस्ताक्षर कैप्चर करने के लिए टैप करें' : 'Tap to Authorize & Capture Signature'}

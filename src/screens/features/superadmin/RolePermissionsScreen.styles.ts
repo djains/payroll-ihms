@@ -4,7 +4,7 @@ import { spacing, borderRadius, shadows, fontSizes, ms } from '../../../theme';
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F6F9',
   },
   contentWrap: {
     paddingHorizontal: ms(12),
@@ -14,7 +14,7 @@ export const styles = StyleSheet.create({
 
   // Save Header Button
   saveBtn: {
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     paddingHorizontal: ms(12),
     paddingVertical: ms(6),
     borderRadius: borderRadius.md,
@@ -63,8 +63,8 @@ export const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   roleChipActive: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
   },
   roleChipText: {
     fontSize: ms(12),
@@ -96,17 +96,17 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: ms(5),
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     paddingHorizontal: ms(8),
     paddingVertical: ms(3),
     borderRadius: borderRadius.sm,
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: '#F2C6C6',
   },
   statsBadgeText: {
     fontSize: ms(11),
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#C62828',
   },
   roleLabelText: {
     fontSize: ms(11),
@@ -130,7 +130,7 @@ export const styles = StyleSheet.create({
   presetBtnText: {
     fontSize: ms(10),
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#C62828',
   },
 
   // Matrix List Header
@@ -177,11 +177,11 @@ export const styles = StyleSheet.create({
     width: ms(32),
     height: ms(32),
     borderRadius: ms(8),
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: '#F2C6C6',
     marginRight: ms(10),
   },
   moduleTitleWrap: {

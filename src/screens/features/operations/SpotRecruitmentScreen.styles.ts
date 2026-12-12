@@ -6,7 +6,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: ms(14),
     paddingTop: ms(10),
     paddingBottom: ms(110),
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F6F9',
   },
 
   // ── Enterprise Unit Card with Business Grid ──

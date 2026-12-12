@@ -83,7 +83,7 @@ const resolveCategory = (cat?: string, imgName?: string): { label: string; icon:
     return { label: 'Deep Cleaning', icon: 'sparkles', color: '#0284C7', bg: '#E0F2FE' };
   }
   if (combined.includes('cleaning') || combined.includes('clean')) {
-    return { label: 'Cleaning Work', icon: 'brush', color: '#0D9488', bg: '#CCFBF1' };
+    return { label: 'Cleaning Work', icon: 'brush', color: '#C62828', bg: '#F2C6C6' };
   }
   if (combined.includes('pest')) {
     return { label: 'Pest Control', icon: 'shield', color: '#D97706', bg: '#FEF3C7' };
@@ -104,7 +104,7 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
   const { isHindi } = useTranslation();
   const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   const now = new Date();
   const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());

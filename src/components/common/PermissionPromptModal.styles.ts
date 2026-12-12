@@ -161,7 +161,7 @@ export const styles = StyleSheet.create({
   },
   primaryButton: {
     width: '100%',
-    backgroundColor: '#0F172A',
+    backgroundColor: '#C62828',
     borderRadius: ms(12),
     minHeight: ms(46),
     flexDirection: 'row',

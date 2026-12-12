@@ -233,7 +233,7 @@ export const CompanyListScreen: React.FC = () => {
   return (
     <AppScreenContainer
       style={styles.container}
-      backgroundColor="#F8FAFC"
+      backgroundColor="#F4F6F9"
       header={
         <AppHeader
           title={isHindi ? 'कंपनी निर्देशिका' : 'Company Directory'}
@@ -279,7 +279,7 @@ export const CompanyListScreen: React.FC = () => {
       {/* 3. Main FlatList Body */}
       {loading ? (
         <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color="#0F766E" />
+          <ActivityIndicator size="large" color="#C62828" />
         </View>
       ) : (
         <FlatList
@@ -292,7 +292,7 @@ export const CompanyListScreen: React.FC = () => {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => fetchCompanies(true)}
-              colors={['#0F766E']}
+              colors={['#C62828']}
             />
           }
           ListEmptyComponent={

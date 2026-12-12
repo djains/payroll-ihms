@@ -8,14 +8,20 @@ import {
   Image,
   ActivityIndicator,
   Modal,
+  NativeModules,
+  NativeEventEmitter,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { launchCamera } from 'react-native-image-picker';
 import { WebView } from 'react-native-webview';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 
 const WebViewComponent: any = WebView;
 import { styles } from './GeofencePunchScreen.styles';
-import { AppScreenContainer, AppHeader, AppIcon, CustomAlertModal, CustomAlertButton } from '../../../components/common';
+import { AppScreenContainer, AppIcon, CustomAlertModal, CustomAlertButton } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
 import { useAuthStore } from '../../../store/authStore';
 import { useShiftTrackingStore, WorkMode, getPersistedWorkModeForToday } from '../../../store/shiftTrackingStore';
@@ -29,6 +35,22 @@ import { useTranslation } from '../../../i18n';
 
 // Fallback radius if not specified by unit master
 const DEFAULT_GEOFENCE_RADIUS = 50; // metres
+
+// Native fast + accurate GPS (Android FusedLocation). Falls back to the WebView geolocation elsewhere.
+const LiveLoc = NativeModules.LiveLocationModule;
+const USE_NATIVE_GPS = Platform.OS === 'android' && typeof LiveLoc?.getAccurateLocation === 'function';
+const PUNCH_TARGET_ACCURACY_M = 20; // stop searching once this good
+const PUNCH_GPS_MAX_WAIT_MS = 15000; // otherwise use the best fix after this long
+const MAX_PUNCH_ACCURACY_ONSITE_M = 50; // geofence decisions need a reasonably good fix
+const MAX_PUNCH_ACCURACY_OTHER_M = 100;
+
+type NativeGpsFix = {
+  latitude: number;
+  longitude: number;
+  accuracy: number;
+  isMock: boolean;
+  final: boolean;
+};
 
 /** Haversine formula – returns distance in metres between two GPS coords */
 function haversineMeters(
@@ -63,15 +85,15 @@ export const GeofencePunchScreen: React.FC = () => {
   );
   const [geofenceRadius, setGeofenceRadius] = useState<number>(DEFAULT_GEOFENCE_RADIUS);
   const [unitName, setUnitName] = useState<string>(currentUser?.branchOrUnit || '');
-  const [unitCode, setUnitCode] = useState<string>((currentUser as any)?.scope?.unit_code || '');
-  const [clientCode, setClientCode] = useState<string>((currentUser as any)?.scope?.client_code || '');
+  const [_unitCode, setUnitCode] = useState<string>((currentUser as any)?.scope?.unit_code || '');
+  const [_clientCode, setClientCode] = useState<string>((currentUser as any)?.scope?.client_code || '');
   const [clientName, setClientName] = useState<string>('');
   const [locationArea, setLocationArea] = useState<string>('');
   const [locationCity, setLocationCity] = useState<string>('');
-  const [clientWiseState, setClientWiseState] = useState<string>('');
-  const [deptCode, setDeptCode] = useState<string>('');
+  const [_clientWiseState, setClientWiseState] = useState<string>('');
+  const [_deptCode, setDeptCode] = useState<string>('');
   const [inTime, setInTime] = useState<string>('');
-  const [workingHours, setWorkingHours] = useState<string>('');
+  const [_workingHours, setWorkingHours] = useState<string>('');
   const [shiftType, setShiftType] = useState<string>('');
   const storeWorkMode = useShiftTrackingStore((s) => s.workMode);
   const [selectedMode, setSelectedMode] = useState<WorkMode>(storeWorkMode || 'ONSITE');
@@ -82,7 +104,15 @@ export const GeofencePunchScreen: React.FC = () => {
   }, [storeWorkMode]);
 
   // Accordion dropdown state for Site & Shift details
-  const [isSiteDetailsExpanded, setIsSiteDetailsExpanded] = useState<boolean>(false);
+  // Middle tabs: live location map / face verification
+  const [punchTab, setPunchTab] = useState<'map' | 'face'>('map');
+  const [pagerWidth, setPagerWidth] = useState<number>(0);
+  // Responsive layout: compact on short screens / large system font, centred column on tablets
+  const { width: winWidth, height: winHeight, fontScale } = useWindowDimensions();
+  const isCompact = winHeight < 700 || fontScale > 1.15;
+  const isWide = winWidth >= 600;
+  const colStyle = isWide ? { width: '100%' as const, maxWidth: 560, alignSelf: 'center' as const } : null;
+  const pagerRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
   // Sync fresh unit coordinates and employee site profile directly from live MySQL backend
   useEffect(() => {
@@ -439,6 +469,10 @@ export const GeofencePunchScreen: React.FC = () => {
   const [distanceMeters, setDistanceMeters] = useState<number | null>(null);
   const [gpsLoading, setGpsLoading] = useState<boolean>(true);
   const [gpsError, setGpsError] = useState<string | null>(null);
+  const [gpsImproving, setGpsImproving] = useState<boolean>(false);
+  const [isMockLocation, setIsMockLocation] = useState<boolean>(false);
+  // Accuracy of the fix currently shown; the map HTML rebuilds on every change, so only real improvements apply
+  const shownAccuracyRef = useRef<number | null>(null);
 
   // Fullscreen map modal state
   const [isMapModalVisible, setIsMapModalVisible] = useState<boolean>(false);
@@ -628,7 +662,7 @@ export const GeofencePunchScreen: React.FC = () => {
             console.log(`[PUNCH STATUS] 🔗 Source: GET /api/attendance/android-logs/?emp_code=${empCode}`);
             console.log(`[PUNCH STATUS] ✅ Today Punch: IN=${inFormatted || '--:--'} | OUT=${outFormatted || '--:--'} | Duty: ${rawOut ? 'COMPLETED' : 'ACTIVE'}`);
 
-            const rawAddr = String(todayPunch.address || todayPunch.ADDRESS || '').trim().toUpperCase();
+            const rawAddr = String(punchToUse.address || punchToUse.ADDRESS || '').trim().toUpperCase();
             const persistedMode = await getPersistedWorkModeForToday(empCode);
             const resolvedMode: WorkMode = rawAddr.startsWith('[WFH]')
               ? 'WFH'
@@ -716,6 +750,9 @@ export const GeofencePunchScreen: React.FC = () => {
   const onMapMessage = (event: any) => {
     try {
       const data = JSON.parse(event.nativeEvent.data);
+      if (USE_NATIVE_GPS && (data.type === 'LOCATION' || data.type === 'GPS_ERROR')) {
+        return; // native GPS is the single source on Android
+      }
       if (data.type === 'LOCATION' && data.latitude && data.longitude) {
         const lat = parseFloat(data.latitude);
         const lon = parseFloat(data.longitude);
@@ -757,10 +794,69 @@ export const GeofencePunchScreen: React.FC = () => {
     }
   };
 
+  // Distance to the unit always follows the latest fix and the latest unit coordinates
+  useEffect(() => {
+    if (currentLat === null || currentLon === null) return;
+    setDistanceMeters(
+      unitLat !== 0 && unitLon !== 0 ? haversineMeters(currentLat, currentLon, unitLat, unitLon) : null
+    );
+  }, [currentLat, currentLon, unitLat, unitLon]);
+
+  // ─── Native GPS fixes (cached fix instantly, then improving GPS readings) ─────
+  const applyNativeFix = (fix: NativeGpsFix) => {
+    if (!fix || typeof fix.latitude !== 'number' || typeof fix.longitude !== 'number') return;
+    const acc = fix.accuracy >= 0 ? Math.round(fix.accuracy) : null;
+    const shown = shownAccuracyRef.current;
+    // Skip readings that are not clearly better (avoids reloading the map every second)
+    if (!fix.final && !fix.isMock && shown !== null && acc !== null && acc > shown - 3) return;
+    if (fix.final && !fix.isMock && shown !== null && acc !== null && acc > shown) return;
+    shownAccuracyRef.current = acc;
+    setCurrentLat(fix.latitude);
+    setCurrentLon(fix.longitude);
+    setGpsAccuracy(acc);
+    setIsMockLocation(Boolean(fix.isMock));
+    setGpsLoading(false);
+    setGpsError(null);
+  };
+
+  useEffect(() => {
+    if (!USE_NATIVE_GPS) return;
+    const emitter = new NativeEventEmitter(LiveLoc);
+    const sub = emitter.addListener('GpsFixUpdate', (fix: any) => applyNativeFix(fix as NativeGpsFix));
+    return () => {
+      sub.remove();
+      LiveLoc.cancelAccurateLocation?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ─── Force Refresh Location ──────────────────────────────────────────
   const refreshGpsLocation = () => {
-    setGpsLoading(true);
     setGpsError(null);
+    if (USE_NATIVE_GPS) {
+      // Keep the current fix on screen while a better one is searched; a fresh search may replace it
+      shownAccuracyRef.current = null;
+      if (currentLat === null) setGpsLoading(true);
+      setGpsImproving(true);
+      LiveLoc.getAccurateLocation(PUNCH_TARGET_ACCURACY_M, PUNCH_GPS_MAX_WAIT_MS)
+        .then((fix: NativeGpsFix) => applyNativeFix({ ...fix, final: true }))
+        .catch((err: any) => {
+          if (currentLat !== null) return; // an earlier fix is still usable
+          const isDenied = err?.code === 'NO_PERMISSION';
+          const msg = isDenied
+            ? (isHindi
+              ? 'GPS अनुमति नहीं दी गई है। कृपया लोकेशन अनुमति दें।'
+              : 'GPS permission not given. Please allow Location permission.')
+            : (isHindi
+              ? 'GPS बंद या अनुपलब्ध है। कृपया डिवाइस की लोकेशन चालू करें।'
+              : 'GPS is off or unavailable. Please turn ON device Location.');
+          setGpsLoading(false);
+          setGpsError(msg);
+        })
+        .finally(() => setGpsImproving(false));
+      return;
+    }
+    setGpsLoading(true);
     const js = `if (window.refreshLocation) { window.refreshLocation(); } true;`;
     compactWebViewRef.current?.injectJavaScript(js);
     modalWebViewRef.current?.injectJavaScript(js);
@@ -882,6 +978,45 @@ export const GeofencePunchScreen: React.FC = () => {
           ? 'पंच करने से पहले कृपया डिवाइस GPS सैटेलाइट लॉक के लिए कुछ क्षण प्रतीक्षा करें।'
           : 'Please wait a moment for device GPS satellite lock before punching.',
         'warning'
+      );
+      return;
+    }
+
+    // 1b. Fake GPS apps are never accepted
+    if (isMockLocation) {
+      showAlert(
+        isHindi ? 'नकली GPS पाया गया' : 'Fake GPS Detected',
+        isHindi
+          ? 'आपके फ़ोन में नकली लोकेशन (Mock Location) चालू है। कृपया उसे बंद करके दोबारा कोशिश करें।'
+          : 'A fake / mock location app is active on your phone. Please turn it off and try again.',
+        'danger'
+      );
+      return;
+    }
+
+    // 1c. Weak GPS fix (indoor Wi-Fi / tower location) must not decide attendance
+    const maxPunchAccuracy = selectedMode === 'ONSITE' ? MAX_PUNCH_ACCURACY_ONSITE_M : MAX_PUNCH_ACCURACY_OTHER_M;
+    if (gpsAccuracy !== null && gpsAccuracy > maxPunchAccuracy) {
+      showAlert(
+        isHindi ? 'GPS सिग्नल कमज़ोर है' : 'Weak GPS Signal',
+        isHindi
+          ? `अभी लोकेशन की सटीकता ±${gpsAccuracy}m है (ज़रूरी: ±${maxPunchAccuracy}m)।\n\nकृपया खुली जगह / खिड़की के पास जाएँ और GPS रीफ्रेश करें।`
+          : `Current location accuracy is ±${gpsAccuracy}m (required: ±${maxPunchAccuracy}m).\n\nPlease move to an open area / near a window and refresh GPS.`,
+        'warning',
+        [
+          {
+            text: isHindi ? 'ठीक है' : 'OK',
+            style: 'cancel',
+            onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
+          },
+          {
+            text: isHindi ? 'GPS रीफ्रेश करें' : 'Refresh GPS',
+            onPress: () => {
+              setAlertConfig((prev) => ({ ...prev, visible: false }));
+              refreshGpsLocation();
+            },
+          },
+        ]
       );
       return;
     }
@@ -1215,7 +1350,7 @@ export const GeofencePunchScreen: React.FC = () => {
       );
     };
 
-    ${currentLat === null ? `
+    ${currentLat === null && !USE_NATIVE_GPS ? `
     // Initial fetch on first mount only when coordinates are not yet acquired
     window.refreshLocation();
     ` : ''}
@@ -1233,147 +1368,116 @@ export const GeofencePunchScreen: React.FC = () => {
 </html>
   `;
 
-  const displayShiftType = shiftType && !shiftType.toLowerCase().includes('flexible') && shiftType !== 'Not Set'
-    ? shiftType
-    : '—';
+  const punchReady = Boolean(capturedImageUri) && currentLat !== null && canSatisfyLocation;
 
-  const displayInTime = inTime && !inTime.toLowerCase().includes('flexible') && inTime !== 'Not Set'
-    ? inTime
-    : '—';
+  // GPS line
+  const gpsLine = gpsLoading && currentLat === null
+    ? { text: isHindi ? 'GPS लॉक हो रहा है…' : 'Acquiring GPS lock…', color: '#B45309', icon: 'locate-outline' }
+    : gpsError
+    ? { text: isHindi ? 'GPS सिग्नल कमजोर / बंद है' : 'GPS signal weak / disabled', color: '#C62828', icon: 'alert-circle-outline' }
+    : {
+        text:
+          (isHindi ? 'GPS सक्रिय' : 'GPS Active') +
+          (gpsAccuracy ? ` • ±${gpsAccuracy}m` : '') +
+          (gpsImproving ? (isHindi ? ' • सुधार रहा है…' : ' • improving…') : ''),
+        color: '#15803D',
+        icon: 'location',
+      };
 
-  const displayHours = workingHours && workingHours !== '—'
-    ? workingHours
-    : '—';
+  // Geofence line
+  const geofenceLine = isModeBypassed
+    ? {
+        text: selectedMode === 'WFH'
+          ? (isHindi ? 'घर से काम • GPS तैयार' : 'Work From Home • GPS Ready')
+          : (isHindi ? 'ऑफसाइट / फील्ड विज़िट • GPS तैयार' : 'Offsite / Field Visit • GPS Ready'),
+        ok: true,
+      }
+    : distanceMeters === null
+    ? { text: isHindi ? 'यूनिट की दूरी की गणना हो रही है…' : 'Calculating distance to unit…', ok: false }
+    : insideGeofence
+    ? {
+        text: isHindi
+          ? `${geofenceRadius}m सीमा के भीतर • ${distanceMeters}m दूर`
+          : `Inside ${geofenceRadius}m zone • ${distanceMeters}m away`,
+        ok: true,
+      }
+    : {
+        text: isHindi
+          ? `${geofenceRadius}m सीमा से बाहर • ${distanceMeters}m दूर`
+          : `Outside ${geofenceRadius}m zone • ${distanceMeters}m away`,
+        ok: false,
+      };
+
+  const pageTabs = [
+    {
+      key: 'map' as const,
+      icon: 'map-outline',
+      label: isHindi ? 'लाइव लोकेशन' : 'Live Location',
+      done: currentLat !== null && canSatisfyLocation,
+    },
+    {
+      key: 'face' as const,
+      icon: 'scan-outline',
+      label: isHindi ? 'फोटो सत्यापन' : 'Photo Verification',
+      done: Boolean(capturedImageUri),
+    },
+  ];
+
+  useEffect(() => {
+    if (pagerWidth > 0 && punchTab === 'face') {
+      requestAnimationFrame(() => pagerRef.current?.scrollTo({ x: pagerWidth, animated: false }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pagerWidth]);
+
+  const goToPage = (key: 'map' | 'face') => {
+    setPunchTab(key);
+    if (pagerWidth > 0) {
+      pagerRef.current?.scrollTo({ x: key === 'map' ? 0 : pagerWidth, animated: true });
+    }
+  };
 
   return (
     <AppScreenContainer
-      scrollable
-      header={
-        <AppHeader
-          title={isHindi ? 'उपस्थिति पंच' : 'Attendance Punch'}
-          onBack={goBack}
-        />
-      }
+      backgroundColor={colors.background}
       contentContainerStyle={styles.container}
       edges={['top', 'bottom']}
     >
-      {/* ── Site & Employee Shift Information Card (Interactive Dropdown Accordion) ── */}
-      <View style={styles.siteInfoBar}>
-        {/* Clickable Header: Tap anywhere to toggle dropdown details */}
-        <TouchableOpacity
-          style={styles.siteTopHeaderRow}
-          activeOpacity={0.75}
-          onPress={() => setIsSiteDetailsExpanded((prev) => !prev)}
-        >
-          <View style={styles.siteInfoLeft}>
-            <View style={styles.siteIconCircle}>
-              <AppIcon name="location" size={18} color="#0D9488" />
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(6) }}>
-                <Text style={styles.siteNameText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-                  {unitName}
+      {/* ================= FIXED TOP ================= */}
+      <View style={[styles.fixedTop, isCompact && styles.fixedTopCompact, colStyle]}>
+        {/* Clean top header (same as Attendance History screen) */}
+        <View style={[styles.topHeader, isCompact && styles.topHeaderCompact]}>
+          <View style={styles.topHeaderLeft}>
+            <TouchableOpacity onPress={goBack} activeOpacity={0.75} accessibilityLabel="Back" style={styles.topBackBtn}>
+              <Ionicons name="chevron-back" size={ms(20)} color="#C62828" />
+            </TouchableOpacity>
+            <View>
+              <Text style={styles.topTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{isHindi ? 'उपस्थिति पंच' : 'Attendance Punch'}</Text>
+              {!isCompact && (
+                <Text style={styles.topSubtitle} numberOfLines={1}>
+                  {isHindi ? 'लाइव लोकेशन और फोटो सत्यापन' : 'Live Location & Photo Verification'}
                 </Text>
-                <View style={styles.unitCodeBadge}>
-                  <Text style={styles.unitCodeText} numberOfLines={1}>
-                    {unitCode}
-                  </Text>
-                </View>
-              </View>
-              <Text style={styles.siteAddressSubText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-                {locationCity || (isHindi ? 'साइट' : 'Site')} • {displayShiftType} ({displayInTime})
-              </Text>
+              )}
             </View>
           </View>
+          <TouchableOpacity
+            onPress={refreshGpsLocation}
+            activeOpacity={0.7}
+            accessibilityLabel={isHindi ? 'GPS रीफ्रेश करें' : 'Refresh GPS'}
+            style={styles.topBackBtn}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="refresh" size={ms(17)} color="#C62828" />
+          </TouchableOpacity>
+        </View>
 
-          {/* Dropdown Chevron Indicator with "Details" text */}
-          <View style={styles.dropdownToggleWrap}>
-            <Text style={styles.dropdownToggleLabel}>
-              {isSiteDetailsExpanded ? (isHindi ? 'कम' : 'Less') : (isHindi ? 'विवरण' : 'Details')}
-            </Text>
-            <AppIcon
-              name={isSiteDetailsExpanded ? 'chevronUp' : 'chevronDown'}
-              size={14}
-              color="#0D9488"
-            />
-          </View>
-        </TouchableOpacity>
-
-        {/* ── EXPANDABLE DROPDOWN CONTENT (Opens on tap below the card header) ── */}
-        {isSiteDetailsExpanded && (
-          <View style={styles.dropdownContentWrap}>
-            <View style={styles.siteDivider} />
-
-            {/* Row 1: Shift Type + In Time + Working Hours */}
-            <View style={styles.siteMetaGrid}>
-              <View style={styles.siteMetaChip}>
-                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>{isHindi ? 'शिफ्ट' : 'SHIFT'}</Text>
-                <Text style={styles.siteMetaChipValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                  {displayShiftType}
-                </Text>
-              </View>
-
-              <View style={styles.siteMetaChip}>
-                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>{isHindi ? 'समय' : 'TIMING'}</Text>
-                <Text style={styles.siteMetaChipValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                  {displayInTime}
-                </Text>
-              </View>
-
-              <View style={styles.siteMetaChip}>
-                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>{isHindi ? 'ड्यूटी घंटे' : 'DUTY HOURS'}</Text>
-                <Text style={styles.siteMetaChipValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                  {displayHours}
-                </Text>
-              </View>
-            </View>
-
-            {/* Row 2: Department + Client Code + City / State */}
-            <View style={[styles.siteMetaGrid, { marginTop: ms(6) }]}>
-              <View style={styles.siteMetaChip}>
-                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>{isHindi ? 'विभाग' : 'DEPARTMENT'}</Text>
-                <Text style={styles.siteMetaChipValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                  {deptCode || '—'}
-                </Text>
-              </View>
-
-              <View style={styles.siteMetaChip}>
-                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>{isHindi ? 'क्लाइंट कोड' : 'CLIENT CODE'}</Text>
-                <Text style={styles.siteMetaChipValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                  {clientCode || '—'}
-                </Text>
-              </View>
-
-              <View style={styles.siteMetaChip}>
-                <Text style={styles.siteMetaChipLabel} numberOfLines={1}>{isHindi ? 'शहर / क्षेत्र' : 'CITY / REGION'}</Text>
-                <Text style={styles.siteMetaChipValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                  {[locationCity, clientWiseState].filter(Boolean).join(', ') || '—'}
-                </Text>
-              </View>
-            </View>
-
-            {/* Row 3: Location / Branch Address Area */}
-            <View style={styles.locationAreaBox}>
-              <AppIcon name="map-pin" size={12} color="#0D9488" />
-              <Text style={styles.locationAreaText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-                {isHindi ? 'स्थान' : 'Location'}: {locationArea || '—'}
-              </Text>
-            </View>
-          </View>
-        )}
-      </View>
-
-      {/* ── Work Mode Selector (On-Site / WFH / Offsite) – Top Level below Details Card ── */}
-      <View style={{ marginHorizontal: ms(16), marginBottom: ms(12) }}>
-        <Text style={{ fontSize: ms(12), fontWeight: '700', color: '#334155', letterSpacing: 0.2, marginBottom: ms(6) }}>
-          {isHindi ? 'कार्य स्थान मोड' : 'WORK LOCATION MODE'}
-        </Text>
-        <View style={{ flexDirection: 'row', gap: ms(8) }}>
+        {/* Work mode: On-Site / WFH / Offsite (locked while a shift is active) */}
+        <View style={[styles.modeRow, isCompact && styles.modeRowCompact]}>
           {(
             [
-              { key: 'ONSITE', label: isHindi ? '🏢 ऑन-साइट' : '🏢 On-Site', activeBg: '#ECFDF5', activeBorder: '#059669', activeText: '#065F46' },
-              { key: 'WFH', label: isHindi ? '🏠 घर से काम (WFH)' : '🏠 WFH', activeBg: '#EFF6FF', activeBorder: '#2563EB', activeText: '#1E40AF' },
-              { key: 'OFFSITE', label: isHindi ? '🚗 ऑफसाइट' : '🚗 Offsite', activeBg: '#FFFBEB', activeBorder: '#D97706', activeText: '#92400E' },
+              { key: 'ONSITE', icon: 'business-outline', label: isHindi ? 'ऑन-साइट' : 'On-Site' },
+              { key: 'WFH', icon: 'home-outline', label: isHindi ? 'घर से काम' : 'WFH' },
+              { key: 'OFFSITE', icon: 'car-outline', label: isHindi ? 'ऑफसाइट' : 'Offsite' },
             ] as const
           ).map((item) => {
             const isActive = selectedMode === item.key;
@@ -1384,450 +1488,318 @@ export const GeofencePunchScreen: React.FC = () => {
                 activeOpacity={locked ? 1 : 0.75}
                 disabled={locked}
                 onPress={() => setSelectedMode(item.key)}
-                style={{
-                  flex: 1,
-                  paddingVertical: ms(9),
-                  paddingHorizontal: ms(6),
-                  borderRadius: ms(10),
-                  borderWidth: isActive ? 1.5 : 1,
-                  borderColor: isActive ? item.activeBorder : '#E2E8F0',
-                  backgroundColor: isActive ? item.activeBg : '#FFFFFF',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  opacity: locked && !isActive ? 0.45 : 1,
-                }}
+                style={[styles.modeBtn, isCompact && styles.modeBtnCompact, isActive && styles.modeBtnActive, locked && !isActive && { opacity: 0.45 }]}
               >
+                <Ionicons name={item.icon} size={ms(14)} color={isActive ? '#FFFFFF' : '#C62828'} />
                 <Text
+                  style={[styles.modeBtnText, isActive && styles.modeBtnTextActive]}
                   numberOfLines={1}
                   adjustsFontSizeToFit
                   minimumFontScale={0.75}
-                  style={{
-                    fontSize: ms(12.5),
-                    fontWeight: isActive ? '700' : '600',
-                    color: isActive ? item.activeText : '#64748B',
-                  }}
                 >
                   {item.label}
                 </Text>
+                {locked && isActive ? <Ionicons name="lock-closed" size={ms(11)} color="#FFFFFF" /> : null}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {/* Page switcher (tap or swipe) */}
+        <View style={styles.tabBar}>
+          {pageTabs.map((tab) => {
+            const isActive = punchTab === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                style={[styles.tabBtn, isCompact && styles.tabBtnCompact, isActive && styles.tabBtnActive]}
+                activeOpacity={0.8}
+                onPress={() => goToPage(tab.key)}
+              >
+                <Ionicons name={tab.icon} size={ms(15)} color={isActive ? '#FFFFFF' : '#4B5563'} />
+                <Text style={[styles.tabText, isActive && styles.tabTextActive]} numberOfLines={1}>
+                  {tab.label}
+                </Text>
+                <View style={[styles.tabDot, { backgroundColor: tab.done ? '#22C55E' : '#F59E0B' }]} />
               </TouchableOpacity>
             );
           })}
         </View>
       </View>
 
-      {/* ── Real-Time Interactive Map Card ── */}
-      <View style={styles.card}>
-        <View style={styles.cardHeaderRow}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(6), flex: 1, minWidth: 0 }}>
-            <AppIcon name="map-pin" size={16} color="#0F172A" />
-            <Text style={styles.cardTitle} numberOfLines={1}>
-              {isHindi ? 'लाइव लोकेशन रडार' : 'Live Location Radar'}
-            </Text>
-          </View>
-          <TouchableOpacity
-            style={styles.expandBadge}
-            activeOpacity={0.75}
-            onPress={() => setIsMapModalVisible(true)}
-          >
-            <AppIcon name="maximize" size={12} color="#0F766E" />
-            <Text style={styles.expandBadgeText}>{isHindi ? 'फुल स्क्रीन' : 'Full Screen'}</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Live WebView Map Container (Tap to open full map) */}
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={() => setIsMapModalVisible(true)}
-          style={styles.mapWrapper}
-        >
-          <WebViewComponent
-            key={`compact-${selectedMode}-${unitLat}-${unitLon}-${geofenceRadius}`}
-            ref={compactWebViewRef}
-            originWhitelist={['*']}
-            source={{ html: buildMapHtml(false), baseUrl: 'https://localhost' }}
-            style={styles.mapWebView}
-            javaScriptEnabled={true}
-            domStorageEnabled={true}
-            geolocationEnabled={true}
-            scrollEnabled={false}
-            onMessage={onMapMessage}
-          />
-
-          <View style={styles.mapTapToExpandBar}>
-            <AppIcon name="maximize" size={11} color="#FFFFFF" />
-            <Text style={styles.mapTapToExpandText}>
-              {isHindi ? 'पूर्ण इंटरैक्टिव मैप देखने के लिए टैप करें' : 'Tap map to open full interactive view'}
-            </Text>
-          </View>
-        </TouchableOpacity>
-
-        {/* GPS Live Status Banner */}
-        <View style={styles.gpsStatusBar}>
-          <View style={styles.gpsStatusPillRow}>
-            {gpsLoading && currentLat === null ? (
-              <View style={[styles.gpsPill, styles.gpsPillLoading]}>
-                <ActivityIndicator size="small" color="#3B82F6" />
-                <Text style={[styles.gpsPillText, { color: '#1D4ED8' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                  {isHindi ? 'लाइव GPS सैटेलाइट लॉक प्राप्त हो रहा है...' : 'Acquiring Live GPS Satellite Lock...'}
-                </Text>
-              </View>
-            ) : gpsError ? (
-              <View style={[styles.gpsPill, styles.gpsPillError]}>
-                <View style={[styles.gpsPulseDot, styles.gpsPulseDotError]} />
-                <Text style={[styles.gpsPillText, { color: '#DC2626' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                  {isHindi ? 'GPS सिग्नल कमजोर / बंद है' : 'GPS Signal Weak / Disabled'}
-                </Text>
-              </View>
-            ) : isModeBypassed ? (
-              <View style={[styles.gpsPill, styles.gpsPillSuccess]}>
-                <View style={[styles.gpsPulseDot, styles.gpsPulseDotSuccess]} />
-                <Text style={[styles.gpsPillText, { color: '#059669' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                  {selectedMode === 'WFH'
-                    ? (isHindi ? '🏠 घर से काम (GPS तैयार)' : '🏠 Work From Home (GPS Ready)')
-                    : (isHindi ? '🚗 ऑफसाइट / फील्ड विज़िट (GPS तैयार)' : '🚗 Offsite / Field Visit (GPS Ready)')}
-                </Text>
-              </View>
-            ) : insideGeofence ? (
-              <View style={[styles.gpsPill, styles.gpsPillSuccess]}>
-                <View style={[styles.gpsPulseDot, styles.gpsPulseDotSuccess]} />
-                <Text style={[styles.gpsPillText, { color: '#059669' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                  {isHindi
-                    ? `✓ स्टेशन सीमा के भीतर (${distanceMeters}m दूर)`
-                    : `✓ Inside Station Perimeter (${distanceMeters}m away)`}
-                </Text>
-              </View>
-            ) : (
-              <View style={[styles.gpsPill, styles.gpsPillError]}>
-                <View style={[styles.gpsPulseDot, styles.gpsPulseDotError]} />
-                <Text style={[styles.gpsPillText, { color: '#DC2626' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                  {isHindi
-                    ? `✗ सीमा से बाहर (${distanceMeters}m दूर)`
-                    : `✗ Outside Perimeter (${distanceMeters}m away)`}
-                </Text>
-              </View>
-            )}
-
-            <TouchableOpacity
-              style={styles.gpsRefreshBtn}
-              activeOpacity={0.7}
-              onPress={refreshGpsLocation}
-            >
-              <AppIcon name="refresh" size={12} color={colors.primary} />
-              <Text style={styles.gpsRefreshBtnText}>{isHindi ? 'रीफ्रेश' : 'Refresh'}</Text>
-            </TouchableOpacity>
-          </View>
-
-          {currentLat !== null && currentLon !== null ? (
-            <Text style={styles.gpsCoordsText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-              {isHindi ? 'फ़ोन GPS' : 'Phone GPS'}: {currentLat.toFixed(5)}°N, {currentLon.toFixed(5)}°E {gpsAccuracy ? `(±${gpsAccuracy}m)` : ''}
-            </Text>
-          ) : (
-            <Text style={styles.gpsCoordsText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-              {isHindi
-                ? 'सुनिश्चित करें कि Android क्विक सेटिंग्स में डिवाइस लोकेशन (GPS) चालू है।'
-                : 'Ensure device Location (GPS) is turned ON in Android quick settings.'}
-            </Text>
-          )}
-        </View>
-      </View>
-
-      {/* ── Biometric Camera Selfie Card (Front Camera Only) ── */}
-      <View style={styles.card}>
-        <View style={styles.cardHeaderRow}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(6), flex: 1, minWidth: 0 }}>
-            <AppIcon name="camera" size={16} color="#0F172A" />
-            <Text style={styles.cardTitle} numberOfLines={1}>
-              {isHindi ? 'पहचान और चेहरा सत्यापन' : 'Identity & Face Verification'}
-            </Text>
-          </View>
-          {capturedImageUri && (
-            <View style={styles.verifiedMiniTag}>
-              <AppIcon name="check-circle" size={13} color="#059669" />
-              <Text style={styles.verifiedMiniTagText}>{isHindi ? 'सेल्फी तैयार' : 'Selfie Ready'}</Text>
-            </View>
-          )}
-        </View>
-
-        {capturedImageUri ? (
-          <View>
-            <View style={styles.capturedPreviewWrapper}>
-              <Image source={{ uri: capturedImageUri }} style={styles.capturedImage} />
-
-              <View style={styles.verifiedBadge}>
-                <AppIcon name="check" size={12} color="#FFFFFF" />
-                <Text style={styles.verifiedBadgeText}>{isHindi ? 'सेल्फी कैप्चर हुई' : 'Selfie Captured'}</Text>
-              </View>
-
-              {/* Watermark Details */}
-              <View style={styles.watermarkOverlay}>
-                <Text style={styles.watermarkText}>
-                  {isHindi ? 'समय' : 'TIMESTAMP'}: {new Date().toLocaleDateString('en-GB')} {currentTime}
-                </Text>
-                <Text style={styles.watermarkText}>
-                  GPS: {currentLat ? `${currentLat.toFixed(5)}N, ${currentLon?.toFixed(5)}E` : (isHindi ? 'लॉक की प्रतीक्षा' : 'Pending Lock')}
-                </Text>
-                <Text style={styles.watermarkText}>
-                  {isHindi ? 'यूनिट' : 'UNIT'}: {unitName}
-                </Text>
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={styles.retakeBtn}
-              activeOpacity={0.7}
-              onPress={openCamera}
-            >
-              <AppIcon name="camera" size={16} color={colors.textPrimary} />
-              <Text style={styles.retakeBtnText}>{isHindi ? 'फोटो फिर से लें' : 'Retake Photo'}</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <View>
-            <View style={styles.cameraViewfinder}>
-              <View style={styles.viewfinderCornerTL} />
-              <View style={styles.viewfinderCornerTR} />
-              <View style={styles.viewfinderCornerBL} />
-              <View style={styles.viewfinderCornerBR} />
-
-              <AppIcon name="camera" size={38} color="#0D9488" />
-              <Text style={styles.cameraInstructionTitle}>
-                {isHindi ? 'फ्रंट कैमरा फेस सेल्फी' : 'Front Camera Face Selfie'}
-              </Text>
-              <Text style={styles.cameraInstructionSub}>
-                {isHindi
-                  ? 'शिफ्ट एंट्री प्रमाणित करने के लिए अपने चेहरे को फ्रेम के बीच में रखें'
-                  : 'Center your face clearly inside the frame to authenticate shift entry'}
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              style={styles.openCameraHeroBtn}
-              activeOpacity={0.8}
-              onPress={openCamera}
-              disabled={cameraLoading}
-            >
-              {cameraLoading ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <>
-                  <AppIcon name="camera" size={18} color="#FFFFFF" />
-                  <Text style={styles.openCameraHeroBtnText}>
-                    {isHindi ? 'कैमरा खोलें और कैप्चर करें' : 'Open Camera & Capture'}
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-        )}
-      </View>
-
-      {/* Shift Status Indicator Banner */}
-      {shiftPunchState.hasPunchedIn && (
-        <View
-          style={{
-            marginHorizontal: ms(16),
-            marginBottom: ms(10),
-            paddingVertical: ms(9),
-            paddingHorizontal: ms(14),
-            borderRadius: ms(8),
-            backgroundColor: shiftPunchState.hasPunchedOut ? '#F1F5F9' : '#ECFDF5',
-            borderWidth: 1,
-            borderColor: shiftPunchState.hasPunchedOut ? '#CBD5E1' : '#A7F3D0',
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: ms(8),
-          }}
-        >
-          <AppIcon
-            name={shiftPunchState.hasPunchedOut ? 'check' : 'check'}
-            size={16}
-            color={shiftPunchState.hasPunchedOut ? '#475569' : '#059669'}
-          />
-          <Text
-            style={{
-              fontSize: ms(12),
-              fontWeight: '600',
-              color: shiftPunchState.hasPunchedOut ? '#334155' : '#065F46',
-              flex: 1,
+      {/* ================= SWIPE PAGES (fill the remaining height, fixed layout) ================= */}
+      <View
+        style={styles.pager}
+        onLayout={(e) => setPagerWidth(Math.round(e.nativeEvent.layout.width))}
+      >
+        {pagerWidth > 0 && (
+          <ScrollView
+            ref={pagerRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            bounces={false}
+            overScrollMode="never"
+            onMomentumScrollEnd={(e) => {
+              const page = Math.round(e.nativeEvent.contentOffset.x / pagerWidth);
+              setPunchTab(page === 0 ? 'map' : 'face');
             }}
+            style={{ flex: 1 }}
           >
-            {shiftPunchState.hasPunchedOut
-              ? (isHindi
-                ? `शिफ्ट पूर्ण • IN: ${shiftPunchState.inTimeStr || '--:--'} • OUT: ${shiftPunchState.outTimeStr || '--:--'}`
-                : `Shift Finished • IN: ${shiftPunchState.inTimeStr || '--:--'} • OUT: ${shiftPunchState.outTimeStr || '--:--'}`)
-              : (isHindi
-                ? `शिफ्ट जारी है • IN समय: ${shiftPunchState.inTimeStr || 'आज'}`
-                : `Shift In Progress • In Time: ${shiftPunchState.inTimeStr || 'Today'}`)}
-          </Text>
+            {/* PAGE 1: Live location */}
+            <View style={[styles.page, isCompact && styles.pageCompact, { width: pagerWidth }]}>
+              <View style={[styles.pageCard, colStyle]}>
+                <View style={styles.mapBox}>
+                  <WebViewComponent
+                    key={`compact-${selectedMode}-${unitLat}-${unitLon}-${geofenceRadius}`}
+                    ref={compactWebViewRef}
+                    originWhitelist={['*']}
+                    source={{ html: buildMapHtml(false), baseUrl: 'https://localhost' }}
+                    style={styles.mapWebView}
+                    javaScriptEnabled={true}
+                    domStorageEnabled={true}
+                    geolocationEnabled={true}
+                    scrollEnabled={false}
+                    onMessage={onMapMessage}
+                  />
+                  {/* Transparent touch layer: tap opens the full map, horizontal swipe changes the page */}
+                  <TouchableOpacity
+                    style={StyleSheet.absoluteFill}
+                    activeOpacity={1}
+                    onPress={() => setIsMapModalVisible(true)}
+                  />
+                  <View pointerEvents="none" style={styles.mapTitleTag}>
+                    <Text style={styles.mapTitleTagText}>{isHindi ? 'लाइव ट्रैकिंग मैप' : 'Live Tracking Map'}</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.mapExpandBtn}
+                    activeOpacity={0.75}
+                    onPress={() => setIsMapModalVisible(true)}
+                    accessibilityLabel={isHindi ? 'फुल स्क्रीन' : 'Full Screen'}
+                  >
+                    <Ionicons name="expand" size={ms(15)} color="#C62828" />
+                  </TouchableOpacity>
+                  <View pointerEvents="none" style={styles.mapInfoTag}>
+                    <Text style={styles.mapInfoTitle} numberOfLines={1}>{unitName}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(3) }}>
+                      <Ionicons name="location" size={ms(10)} color="#C62828" />
+                      <Text style={styles.mapInfoSub} numberOfLines={1}>
+                        {[locationArea, locationCity].filter(Boolean).join(', ') || (isHindi ? 'साइट' : 'Site')}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={styles.mapStatusRow}>
+                  <View style={[styles.mapStatusDot, { backgroundColor: geofenceLine.ok ? '#16A34A' : '#C62828' }]} />
+                  <Text
+                    style={[styles.mapStatusText, { color: geofenceLine.ok ? '#15803D' : '#C62828' }]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.8}
+                  >
+                    {geofenceLine.text}
+                  </Text>
+                  <TouchableOpacity style={styles.mapRefreshPill} activeOpacity={0.7} onPress={refreshGpsLocation}>
+                    <Ionicons name="refresh" size={ms(12)} color="#C62828" />
+                    <Text style={styles.mapRefreshText}>{isHindi ? 'रीफ्रेश' : 'Refresh'}</Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.mapGpsRow}>
+                  <Ionicons name={gpsLine.icon} size={ms(12)} color={gpsLine.color} />
+                  <Text style={[styles.mapGpsText, { color: gpsLine.color }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                    {gpsLine.text}
+                    {currentLat !== null && currentLon !== null
+                      ? `  •  ${currentLat.toFixed(5)}, ${currentLon.toFixed(5)}`
+                      : ''}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {/* PAGE 2: Photo verification */}
+            <View style={[styles.page, isCompact && styles.pageCompact, { width: pagerWidth }]}>
+              <View style={[styles.pageCard, colStyle]}>
+                <View style={styles.faceFrame}>
+                  {capturedImageUri ? (
+                    <Image source={{ uri: capturedImageUri }} style={styles.faceImage} resizeMode="cover" />
+                  ) : (
+                    <View style={styles.facePlaceholder}>
+                      <View style={[styles.faceRing, isCompact && styles.faceRingCompact]}>
+                        <Ionicons name="person" size={isCompact ? ms(36) : ms(50)} color="rgba(198,40,40,0.35)" />
+                      </View>
+                      <Text style={styles.facePlaceholderText} numberOfLines={2}>
+                        {isHindi
+                          ? 'शिफ्ट एंट्री के लिए अपना चेहरा फ्रेम के बीच में रखें'
+                          : 'Center your face inside the frame to verify shift entry'}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={[styles.faceCorner, styles.faceCornerTL, capturedImageUri && styles.faceCornerOk]} />
+                  <View style={[styles.faceCorner, styles.faceCornerTR, capturedImageUri && styles.faceCornerOk]} />
+                  <View style={[styles.faceCorner, styles.faceCornerBL, capturedImageUri && styles.faceCornerOk]} />
+                  <View style={[styles.faceCorner, styles.faceCornerBR, capturedImageUri && styles.faceCornerOk]} />
+
+                  {capturedImageUri ? (
+                    <View style={styles.faceOverlay}>
+                      <Text style={styles.faceOverlayTitle}>{isHindi ? 'सेल्फी कैप्चर हुई' : 'Selfie Captured'}</Text>
+                      <Text style={styles.faceOverlaySub} numberOfLines={1}>
+                        {new Date().toLocaleDateString('en-GB')} {currentTime} • {unitName}
+                      </Text>
+                      <Text style={styles.faceOverlaySub} numberOfLines={1}>
+                        GPS: {currentLat ? `${currentLat.toFixed(5)}N, ${currentLon?.toFixed(5)}E` : (isHindi ? 'लॉक की प्रतीक्षा' : 'Pending Lock')}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+
+                {!isCompact && (
+                <View style={styles.faceCaptureInfo}>
+                  <Text style={styles.faceCaptureTitle}>{isHindi ? 'लाइव फेस कैप्चर' : 'LIVE FACE CAPTURE'}</Text>
+                  <View style={styles.faceCaptureRow}>
+                    <Ionicons name="location" size={ms(11)} color="#6B7280" />
+                    <Text style={styles.faceCaptureSub} numberOfLines={1}>
+                      {isHindi ? 'GPS और समय' : 'GPS & Timestamp'}: {currentTime} | {unitName}
+                    </Text>
+                  </View>
+                </View>
+                )}
+
+                <TouchableOpacity
+                  style={[capturedImageUri ? styles.retakeOutlineBtn : styles.cameraBtn, isCompact && styles.cameraBtnCompact]}
+                  activeOpacity={0.8}
+                  onPress={openCamera}
+                  disabled={cameraLoading}
+                >
+                  {cameraLoading ? (
+                    <ActivityIndicator size="small" color={capturedImageUri ? '#C62828' : '#FFFFFF'} />
+                  ) : (
+                    <>
+                      <Ionicons name="camera" size={ms(17)} color={capturedImageUri ? '#C62828' : '#FFFFFF'} />
+                      <Text style={capturedImageUri ? styles.retakeOutlineText : styles.cameraBtnText}>
+                        {capturedImageUri
+                          ? (isHindi ? 'फोटो फिर से लें' : 'Retake Photo')
+                          : (isHindi ? 'कैमरा खोलें और कैप्चर करें' : 'Open Camera & Capture')}
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </ScrollView>
+        )}
+
+        {/* Page dots */}
+        <View pointerEvents="none" style={styles.pageDots}>
+          {pageTabs.map((tab) => (
+            <View key={`dot-${tab.key}`} style={[styles.pageDot, punchTab === tab.key && styles.pageDotActive]} />
+          ))}
         </View>
-      )}
-
-      {/* ── Enterprise Punch IN & Punch OUT Action Buttons ── */}
-      <View style={styles.punchActionGrid}>
-        {/* Punch IN Button (Disabled once punched in) */}
-        <TouchableOpacity
-          style={[
-            styles.punchActionCard,
-            styles.punchInCard,
-            (shiftPunchState.hasPunchedIn || !capturedImageUri || currentLat === null || !canSatisfyLocation) && styles.punchCardDisabled,
-          ]}
-          activeOpacity={shiftPunchState.hasPunchedIn ? 1 : 0.88}
-          disabled={shiftPunchState.hasPunchedIn || punchLoading}
-          onPress={() => handlePunch('IN')}
-        >
-          {punchLoading ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <View style={styles.punchButtonRow}>
-              <View
-                style={[
-                  styles.punchCardIconCircle,
-                  shiftPunchState.hasPunchedIn && { backgroundColor: 'rgba(255,255,255,0.25)' },
-                ]}
-              >
-                <AppIcon
-                  name={shiftPunchState.hasPunchedIn ? 'check' : 'fingerprint'}
-                  size={20}
-                  color="#FFFFFF"
-                />
-              </View>
-              <View style={styles.punchBtnTextGroup}>
-                <Text
-                  style={styles.punchCardTitle}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.75}
-                >
-                  {shiftPunchState.hasPunchedIn
-                    ? (isHindi ? 'पंच IN हो गया' : 'PUNCHED IN')
-                    : (isHindi ? 'पंच IN' : 'PUNCH IN')}
-                </Text>
-                <Text
-                  style={styles.punchCardSubtitle}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.75}
-                >
-                  {shiftPunchState.hasPunchedIn
-                    ? (shiftPunchState.inTimeStr ? `IN: ${shiftPunchState.inTimeStr}` : (isHindi ? 'शिफ्ट सक्रिय' : 'Shift Active'))
-                    : (isHindi ? 'शिफ्ट प्रारंभ' : 'Shift Start')}
-                </Text>
-              </View>
-            </View>
-          )}
-        </TouchableOpacity>
-
-        {/* Punch OUT Button (Supports Re-Punch OUT to update shift end time) */}
-        <TouchableOpacity
-          style={[
-            styles.punchActionCard,
-            styles.punchOutCard,
-            (!shiftPunchState.hasPunchedIn || !capturedImageUri || currentLat === null || !canSatisfyLocation) && styles.punchCardDisabled,
-          ]}
-          activeOpacity={!shiftPunchState.hasPunchedIn ? 1 : 0.88}
-          disabled={!shiftPunchState.hasPunchedIn || punchLoading}
-          onPress={() => handlePunch('OUT')}
-        >
-          {punchLoading ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <View style={styles.punchButtonRow}>
-              <View
-                style={[
-                  styles.punchCardIconCircle,
-                  shiftPunchState.hasPunchedOut && { backgroundColor: 'rgba(255,255,255,0.25)' },
-                ]}
-              >
-                <AppIcon
-                  name={shiftPunchState.hasPunchedOut ? 'refresh-cw' : 'fingerprint'}
-                  size={18}
-                  color="#FFFFFF"
-                />
-              </View>
-              <View style={styles.punchBtnTextGroup}>
-                <Text
-                  style={styles.punchCardTitle}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.75}
-                >
-                  {shiftPunchState.hasPunchedOut
-                    ? (isHindi ? 'फिर से पंच OUT' : 'RE-PUNCH OUT')
-                    : (isHindi ? 'पंच OUT' : 'PUNCH OUT')}
-                </Text>
-                <Text
-                  style={styles.punchCardSubtitle}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.75}
-                >
-                  {shiftPunchState.hasPunchedOut
-                    ? (shiftPunchState.outTimeStr
-                      ? `OUT: ${shiftPunchState.outTimeStr} (${isHindi ? 'अपडेट करें' : 'Update'})`
-                      : (isHindi ? 'OUT अपडेट करने के लिए टैप करें' : 'Tap to update OUT'))
-                    : !shiftPunchState.hasPunchedIn
-                    ? (isHindi ? 'पहले IN आवश्यक' : 'Requires IN First')
-                    : (isHindi ? 'शिफ्ट समाप्त' : 'Shift End')}
-                </Text>
-              </View>
-            </View>
-          )}
-        </TouchableOpacity>
       </View>
 
-      {/* ── Verification Checklist Card ── */}
-      <View style={styles.checklistCard}>
-        <Text style={styles.cardTitle}>{isHindi ? 'सत्यापन स्थिति' : 'Verification Status'}</Text>
-
-        <View style={styles.checkItemRow}>
-          <AppIcon
-            name={currentLat !== null ? 'check' : 'close'}
-            size={16}
-            color={currentLat !== null ? '#059669' : '#DC2626'}
-          />
-          <Text style={styles.checkItemText}>
-            {currentLat !== null
-              ? (isHindi
-                ? `रीयल-टाइम GPS लॉक (${currentLat.toFixed(4)}, ${currentLon?.toFixed(4)})`
-                : `Real-Time GPS Locked (${currentLat.toFixed(4)}, ${currentLon?.toFixed(4)})`)
-              : (isHindi ? 'GPS सैटेलाइट लॉक प्राप्त हो रहा है...' : 'Acquiring GPS Satellite Lock...')}
+      {/* ================= FIXED BOTTOM: PUNCH IN / PUNCH OUT ================= */}
+      <View style={[styles.bottomBar, isCompact && styles.bottomBarCompact]}>
+        <View style={[styles.bottomStatusRow, isCompact && styles.bottomStatusRowCompact, colStyle]}>
+          <View style={styles.bottomTimeChip}>
+            <Ionicons name="log-in-outline" size={ms(12)} color="#15803D" />
+            <Text style={styles.bottomTimeText}>IN {shiftPunchState.inTimeStr || '--:--'}</Text>
+          </View>
+          <View style={styles.bottomTimeChip}>
+            <Ionicons name="log-out-outline" size={ms(12)} color="#C62828" />
+            <Text style={styles.bottomTimeText}>OUT {shiftPunchState.outTimeStr || '--:--'}</Text>
+          </View>
+          <Text
+            style={[styles.bottomHint, { color: punchReady ? '#15803D' : '#B45309' }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+          >
+            {punchReady
+              ? (isHindi ? '✓ पंच के लिए तैयार' : '✓ Ready to punch')
+              : !capturedImageUri
+              ? (isHindi ? 'सेल्फी बाकी है' : 'Selfie pending')
+              : (isHindi ? 'लोकेशन जांच बाकी' : 'Location pending')}
           </Text>
         </View>
 
-        <View style={styles.checkItemRow}>
-          <AppIcon
-            name={canSatisfyLocation ? 'check' : 'close'}
-            size={16}
-            color={canSatisfyLocation ? '#059669' : '#DC2626'}
-          />
-          <Text style={styles.checkItemText}>
-            {isModeBypassed
-              ? selectedMode === 'WFH'
-                ? (isHindi ? 'घर से काम (WFH)' : 'Work From Home (WFH)')
-                : (isHindi ? 'ऑफसाइट / फील्ड विज़िट' : 'Offsite / Field Visit')
-              : distanceMeters !== null
-              ? insideGeofence
-                ? (isHindi
-                  ? `${geofenceRadius}m जियोफेंस के भीतर (साइट से ${distanceMeters}m)`
-                  : `Within ${geofenceRadius}m Geofence (${distanceMeters}m from site)`)
-                : (isHindi
-                  ? `${geofenceRadius}m जियोफेंस से बाहर (${distanceMeters}m दूर)`
-                  : `Outside ${geofenceRadius}m Geofence (${distanceMeters}m away)`)
-              : (isHindi ? 'आवंटित यूनिट की दूरी की गणना हो रही है...' : 'Calculating distance to assigned unit...')}
-          </Text>
-        </View>
+        <View style={[styles.bottomBtnRow, colStyle]}>
+          {/* Punch IN (disabled once punched in) */}
+          <TouchableOpacity
+            style={[
+              styles.punchBtn,
+              isCompact && styles.punchBtnCompact,
+              styles.punchInBtn,
+              (shiftPunchState.hasPunchedIn || !capturedImageUri || currentLat === null || !canSatisfyLocation) && styles.punchBtnDim,
+            ]}
+            activeOpacity={shiftPunchState.hasPunchedIn ? 1 : 0.88}
+            disabled={shiftPunchState.hasPunchedIn || punchLoading}
+            onPress={() => handlePunch('IN')}
+          >
+            {punchLoading && !shiftPunchState.hasPunchedIn ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <>
+                <Ionicons
+                  name={shiftPunchState.hasPunchedIn ? 'checkmark-circle' : 'finger-print'}
+                  size={ms(20)}
+                  color="#FFFFFF"
+                />
+                <View style={{ flexShrink: 1 }}>
+                  <Text style={styles.punchBtnTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                    {shiftPunchState.hasPunchedIn
+                      ? (isHindi ? 'पंच IN हो गया' : 'PUNCHED IN')
+                      : (isHindi ? 'पंच IN' : 'PUNCH IN')}
+                  </Text>
+                  <Text style={styles.punchBtnSub} numberOfLines={1}>
+                    {shiftPunchState.hasPunchedIn
+                      ? (shiftPunchState.inTimeStr || (isHindi ? 'शिफ्ट सक्रिय' : 'Shift Active'))
+                      : (isHindi ? 'शिफ्ट प्रारंभ' : 'Shift Start')}
+                  </Text>
+                </View>
+              </>
+            )}
+          </TouchableOpacity>
 
-        <View style={styles.checkItemRow}>
-          <AppIcon
-            name={capturedImageUri ? 'check' : 'close'}
-            size={16}
-            color={capturedImageUri ? '#059669' : '#DC2626'}
-          />
-          <Text style={styles.checkItemText}>
-            {capturedImageUri
-              ? (isHindi ? 'फ्रंट कैमरा सेल्फी कैप्चर हो गई' : 'Front Camera Selfie Captured')
-              : (isHindi ? 'कैमरे से फेस सेल्फी लें' : 'Take Face Selfie via Camera')}
-          </Text>
+          {/* Punch OUT (supports re-punch OUT) */}
+          <TouchableOpacity
+            style={[
+              styles.punchBtn,
+              isCompact && styles.punchBtnCompact,
+              styles.punchOutBtn,
+              (!shiftPunchState.hasPunchedIn || !capturedImageUri || currentLat === null || !canSatisfyLocation) && styles.punchBtnDim,
+            ]}
+            activeOpacity={!shiftPunchState.hasPunchedIn ? 1 : 0.88}
+            disabled={!shiftPunchState.hasPunchedIn || punchLoading}
+            onPress={() => handlePunch('OUT')}
+          >
+            {punchLoading && shiftPunchState.hasPunchedIn ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <>
+                <Ionicons
+                  name={shiftPunchState.hasPunchedOut ? 'refresh' : 'log-out-outline'}
+                  size={ms(20)}
+                  color="#FFFFFF"
+                />
+                <View style={{ flexShrink: 1 }}>
+                  <Text style={styles.punchBtnTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                    {shiftPunchState.hasPunchedOut
+                      ? (isHindi ? 'फिर से OUT' : 'RE-PUNCH OUT')
+                      : (isHindi ? 'पंच OUT' : 'PUNCH OUT')}
+                  </Text>
+                  <Text style={styles.punchBtnSub} numberOfLines={1}>
+                    {shiftPunchState.hasPunchedOut
+                      ? (shiftPunchState.outTimeStr
+                        ? `${shiftPunchState.outTimeStr} • ${isHindi ? 'अपडेट' : 'Update'}`
+                        : (isHindi ? 'अपडेट करें' : 'Tap to update'))
+                      : !shiftPunchState.hasPunchedIn
+                      ? (isHindi ? 'पहले IN आवश्यक' : 'Requires IN first')
+                      : (isHindi ? 'शिफ्ट समाप्त' : 'Shift End')}
+                  </Text>
+                </View>
+              </>
+            )}
+          </TouchableOpacity>
         </View>
       </View>
 

@@ -206,7 +206,7 @@ export const GroomingChecklistScreen: React.FC = () => {
     }
   };
 
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   return (
     <AppScreenContainer

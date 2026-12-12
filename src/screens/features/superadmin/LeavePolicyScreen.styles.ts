@@ -4,12 +4,12 @@ import { spacing, borderRadius, shadows, fontSizes, ms } from '../../../theme';
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F6F9',
   },
   headerActionBtn: {
     paddingHorizontal: ms(10),
     paddingVertical: ms(6),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     borderRadius: borderRadius.md,
     flexDirection: 'row',
     alignItems: 'center',
@@ -81,8 +81,8 @@ export const styles = StyleSheet.create({
     gap: ms(4),
   },
   unitChipActive: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
   },
   unitChipText: {
     fontSize: fontSizes.xs,
@@ -197,13 +197,13 @@ export const styles = StyleSheet.create({
   unitScopeText: {
     fontSize: fontSizes.xs - 1,
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#C62828',
   },
   totalDaysBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: ms(3),
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#F2C6C6',
     paddingHorizontal: ms(7),
     paddingVertical: ms(2),
     borderRadius: borderRadius.full,
@@ -211,7 +211,7 @@ export const styles = StyleSheet.create({
   totalDaysText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#C62828',
   },
 
   // Quota section header
@@ -400,7 +400,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: ms(6),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     paddingVertical: ms(9),
     paddingHorizontal: ms(8),
     borderRadius: ms(8),
@@ -441,7 +441,7 @@ export const styles = StyleSheet.create({
     marginBottom: ms(16),
   },
   emptyCtaBtn: {
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     paddingHorizontal: ms(16),
     paddingVertical: ms(10),
     borderRadius: borderRadius.lg,
@@ -549,8 +549,8 @@ export const styles = StyleSheet.create({
     marginRight: ms(6),
   },
   modalUnitChipActive: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
   },
   modalUnitChipText: {
     fontSize: fontSizes.xs - 1,
@@ -689,7 +689,7 @@ export const styles = StyleSheet.create({
   },
   saveBtn: {
     flex: 1.4,
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     paddingVertical: ms(12),
     borderRadius: borderRadius.md,
     alignItems: 'center',

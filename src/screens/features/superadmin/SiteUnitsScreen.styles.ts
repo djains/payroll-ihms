@@ -7,7 +7,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingTop: 0,
     paddingBottom: ms(40),
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F6F9',
   },
 
   // Flush Top Header Bar
@@ -55,7 +55,7 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: ms(4),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     paddingHorizontal: ms(12),
     paddingVertical: ms(7),
     borderRadius: borderRadius.full,
@@ -91,7 +91,7 @@ export const styles = StyleSheet.create({
     color: '#64748B',
   },
   statsPill: {
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#F2C6C6',
     paddingHorizontal: ms(8),
     paddingVertical: ms(2),
     borderRadius: borderRadius.full,
@@ -99,7 +99,7 @@ export const styles = StyleSheet.create({
   statsPillText: {
     fontSize: fontSizes.xxs,
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#C62828',
   },
 
   // Unit Card
@@ -122,7 +122,7 @@ export const styles = StyleSheet.create({
     width: ms(36),
     height: ms(36),
     borderRadius: ms(12),
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#F2C6C6',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: ms(10),
@@ -198,17 +198,17 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: ms(5),
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     paddingHorizontal: ms(10),
     paddingVertical: ms(5),
     borderRadius: borderRadius.sm,
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: '#F2C6C6',
   },
   manageShiftsBtnText: {
     fontSize: ms(11),
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#C62828',
   },
   unitStatusTag: {
     fontSize: ms(10),
@@ -271,17 +271,17 @@ export const styles = StyleSheet.create({
     textAlign: 'center',
   },
   addShiftBox: {
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderRadius: borderRadius.lg,
     padding: ms(12),
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: '#F2C6C6',
     marginTop: ms(4),
   },
   addShiftBoxTitle: {
     fontSize: ms(12),
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#C62828',
     marginBottom: ms(8),
   },
   timeInputsRow: {
@@ -389,7 +389,7 @@ export const styles = StyleSheet.create({
     borderBottomColor: '#F1F5F9',
   },
   pickerItemActive: {
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderRadius: borderRadius.md,
   },
   pickerItemText: {

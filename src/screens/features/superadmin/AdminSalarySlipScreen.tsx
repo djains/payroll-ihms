@@ -1464,7 +1464,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
 
   return (
     <AppScreenContainer
-      backgroundColor="#F8FAFC"
+      backgroundColor="#F4F6F9"
       header={
         <AppHeader
           title={isHindi ? 'वेतन पर्ची बनाएँ' : 'Generate Salary Slip'}
@@ -1480,8 +1480,8 @@ export const AdminSalarySlipScreen: React.FC = () => {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={handleRefresh}
-            tintColor="#0F766E"
-            colors={['#0F766E']}
+            tintColor="#C62828"
+            colors={['#C62828']}
           />
         }
       >
@@ -1489,7 +1489,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
         <View style={styles.filterCard}>
           <View style={styles.cardTitleRow}>
             <View style={styles.cardTitleLeft}>
-              <AppIcon name="map-pin" size={16} color="#0F766E" />
+              <AppIcon name="map-pin" size={16} color="#C62828" />
               <Text style={styles.cardTitle} numberOfLines={1}>
                 {isHindi ? '1. तैनाती साइट यूनिट चुनें' : '1. Select Deployment Site Unit'}
               </Text>
@@ -1502,7 +1502,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
           </View>
 
           {loadingUnits ? (
-            <ActivityIndicator size="small" color="#0F766E" style={{ marginVertical: 8 }} />
+            <ActivityIndicator size="small" color="#C62828" style={{ marginVertical: 8 }} />
           ) : (
             <ScrollView
               horizontal
@@ -1539,7 +1539,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
             <AppIcon
               name="users"
               size={14}
-              color={activeTab === 'staff' ? '#0F766E' : '#64748B'}
+              color={activeTab === 'staff' ? '#C62828' : '#64748B'}
             />
             <Text
               style={[styles.tabText, activeTab === 'staff' && styles.tabTextActive]}
@@ -1567,7 +1567,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
             <AppIcon
               name="refresh"
               size={14}
-              color={activeTab === 'process' ? '#0F766E' : '#64748B'}
+              color={activeTab === 'process' ? '#C62828' : '#64748B'}
             />
             <Text
               style={[styles.tabText, activeTab === 'process' && styles.tabTextActive]}
@@ -1593,7 +1593,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
           <View>
             {/* Rule note */}
             <View style={styles.ruleInfoRow}>
-              <AppIcon name="shield" size={13} color="#0F766E" />
+              <AppIcon name="shield" size={13} color="#C62828" />
               <Text style={styles.ruleInfoText}>
                 {isHindi
                   ? 'प्रोसेसिंग से पहले प्रत्येक स्टाफ सदस्य का मासिक सीटीसी और वेतन विवरण निर्धारित करें।'
@@ -1632,7 +1632,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
 
             {loadingStaff ? (
               <View style={{ paddingVertical: 36, alignItems: 'center' }}>
-                <ActivityIndicator size="large" color="#0F766E" />
+                <ActivityIndicator size="large" color="#C62828" />
                 <Text style={{ fontSize: 12, color: '#64748B', fontWeight: '600', marginTop: 8 }}>
                   {isHindi ? `${selectedUnit} के लिए स्टाफ सूची लोड हो रही है...` : `Loading staff list for ${selectedUnit}...`}
                 </Text>
@@ -1719,7 +1719,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
                         <AppIcon
                           name={staff.hasSalary ? 'edit' : 'plus'}
                           size={13}
-                          color={staff.hasSalary ? '#0F766E' : '#FFFFFF'}
+                          color={staff.hasSalary ? '#C62828' : '#FFFFFF'}
                         />
                         <Text
                           style={
@@ -1761,7 +1761,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
             <View style={styles.filterCard}>
               <View style={styles.cardTitleRow}>
                 <View style={styles.cardTitleLeft}>
-                  <AppIcon name="calendar" size={16} color="#0F766E" />
+                  <AppIcon name="calendar" size={16} color="#C62828" />
                   <Text style={styles.cardTitle} numberOfLines={1}>
                     {isHindi ? 'गणना माह और वर्ष' : 'Calculation Month & Year'}
                   </Text>
@@ -1773,7 +1773,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
 
               {/* Business Rule Notice */}
               <View style={styles.ruleInfoRow}>
-                <AppIcon name="shield" size={13} color="#0F766E" />
+                <AppIcon name="shield" size={13} color="#C62828" />
                 <Text style={styles.ruleInfoText}>
                   {isHindi
                     ? 'चयनित यूनिट और माह के लिए स्वीकृत उपस्थिति मस्टर आवश्यक है।'
@@ -1965,7 +1965,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
 
             {loadingSalary ? (
               <View style={{ paddingVertical: 36, alignItems: 'center' }}>
-                <ActivityIndicator size="large" color="#0F766E" />
+                <ActivityIndicator size="large" color="#C62828" />
                 <Text style={{ fontSize: 12, color: '#64748B', fontWeight: '600', marginTop: 8 }}>
                   {isHindi ? 'पेरोल गणना प्राप्त की जा रही है...' : 'Fetching Payroll calculations...'}
                 </Text>
@@ -2074,7 +2074,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
                         disabled={sendingEmpCode === item.emp_code}
                       >
                         {sendingEmpCode === item.emp_code ? (
-                          <ActivityIndicator size="small" color="#0F766E" />
+                          <ActivityIndicator size="small" color="#C62828" />
                         ) : (
                           <Text
                             style={[
@@ -2165,10 +2165,10 @@ export const AdminSalarySlipScreen: React.FC = () => {
               activeOpacity={0.8}
             >
               {calculatingHeads ? (
-                <ActivityIndicator size="small" color="#0F766E" />
+                <ActivityIndicator size="small" color="#C62828" />
               ) : (
                 <>
-                  <AppIcon name="refresh" size={12} color="#0F766E" />
+                  <AppIcon name="refresh" size={12} color="#C62828" />
                   <Text
                     style={styles.autoCalcActionBtnText}
                     numberOfLines={1}

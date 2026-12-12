@@ -21,7 +21,6 @@ import {
 } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
 import { useAuthStore } from '../../../store/authStore';
-import { useTenantStore } from '../../../store/tenantStore';
 import { showToast } from '../../../store/toastStore';
 import { apiClient } from '../../../api/client';
 import { apiConfig, API_ENDPOINTS } from '../../../api/config';
@@ -94,9 +93,8 @@ export const DocumentVerifyScreen: React.FC = () => {
   const { goBack } = useNavigation();
   const { isHindi } = useTranslation();
   const { currentUser } = useAuthStore();
-  const { currentCompany } = useTenantStore();
   const insets = useSafeAreaInsets();
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   const hasCached = documentVerifyCache.records.length > 0;
   const [docs, setDocs] = useState<DocRecord[]>(
@@ -485,7 +483,7 @@ export const DocumentVerifyScreen: React.FC = () => {
                 <Text style={styles.codeBadgeText}>{item.emp_code}</Text>
               </View>
               <View style={styles.unitPill}>
-                <AppIcon name="unit" size={10} color="#0F766E" />
+                <AppIcon name="unit" size={10} color="#C62828" />
                 <Text style={styles.unitPillText}>{displayUnit}</Text>
               </View>
               {item.working_city ? (
@@ -501,7 +499,7 @@ export const DocumentVerifyScreen: React.FC = () => {
         {/* ── 2. Document Banner Row ── */}
         <View style={styles.docTypeBanner}>
           <View style={styles.docIconWrap}>
-            <AppIcon name={docIcon} size={15} color="#0F766E" />
+            <AppIcon name={docIcon} size={15} color="#C62828" />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.docTypeText}>{docLabel}</Text>
@@ -513,7 +511,7 @@ export const DocumentVerifyScreen: React.FC = () => {
               onPress={() => { setPreviewDoc(item); setPreviewVisible(true); }}
               activeOpacity={0.8}
             >
-              <AppIcon name="search" size={11} color="#0F766E" />
+              <AppIcon name="search" size={11} color="#C62828" />
               <Text style={styles.viewDocText}>{isHindi ? 'पूरा देखें' : 'Full View'}</Text>
             </TouchableOpacity>
           ) : null}
@@ -593,7 +591,7 @@ export const DocumentVerifyScreen: React.FC = () => {
   // ─── JSX ──────────────────────────────────────────────────────
   return (
     <AppScreenContainer
-      backgroundColor="#F8FAFC"
+      backgroundColor="#F4F6F9"
       barStyle="dark-content"
       header={
         <AppHeader
@@ -606,7 +604,7 @@ export const DocumentVerifyScreen: React.FC = () => {
       {/* ── Summary KPI Tiles (All / Pending / Approved / Rejected) ── */}
       <View style={styles.summaryRow}>
         {([
-          { key: 'ALL', label: isHindi ? 'सभी' : 'All Docs', count: docs.length, color: '#0F766E', bg: '#F0FDFA', border: '#99F6E4', icon: 'document' },
+          { key: 'ALL', label: isHindi ? 'सभी' : 'All Docs', count: docs.length, color: '#C62828', bg: '#FCE8E8', border: '#F2C6C6', icon: 'document' },
           { key: 'PENDING', label: isHindi ? 'लंबित' : 'Pending', count: pendingCount, color: '#D97706', bg: '#FFFBEB', border: '#FDE68A', icon: 'clock' },
           { key: 'APPROVED', label: isHindi ? 'स्वीकृत' : 'Approved', count: approvedCount, color: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0', icon: 'check-circle' },
           { key: 'REJECTED', label: isHindi ? 'अस्वीकृत' : 'Rejected', count: rejectedCount, color: '#DC2626', bg: '#FEF2F2', border: '#FECACA', icon: 'close' },
@@ -637,7 +635,7 @@ export const DocumentVerifyScreen: React.FC = () => {
       {/* ── Search Bar ── */}
       <View style={styles.searchSection}>
         <View style={styles.searchInputWrap}>
-          <AppIcon name="search" size={16} color="#0F766E" />
+          <AppIcon name="search" size={16} color="#C62828" />
           <TextInput
             style={styles.searchInput}
             placeholder={isHindi ? 'कर्मचारी नाम, आईडी, दस्तावेज़ या यूनिट से खोजें...' : 'Search by worker name, ID, doc or unit...'}
@@ -672,7 +670,7 @@ export const DocumentVerifyScreen: React.FC = () => {
                 <AppIcon
                   name={opt.code === 'ALL' ? 'users' : 'unit'}
                   size={12}
-                  color={isSel ? '#FFFFFF' : '#0F766E'}
+                  color={isSel ? '#FFFFFF' : '#C62828'}
                 />
                 <Text style={[styles.unitChipText, isSel && styles.unitChipTextActive]}>
                   {opt.label}
@@ -698,20 +696,20 @@ export const DocumentVerifyScreen: React.FC = () => {
             {filterStatus !== 'ALL' ? ` • ${getFilterStatusLabel(filterStatus)}` : ''}
           </Text>
         </View>
-        {actionLoading && <ActivityIndicator size="small" color="#0F766E" />}
+        {actionLoading && <ActivityIndicator size="small" color="#C62828" />}
       </View>
 
       {/* ── List ── */}
       {loading ? (
         <View style={styles.centerBox}>
-          <ActivityIndicator size="small" color="#0F766E" />
+          <ActivityIndicator size="small" color="#C62828" />
           <Text style={styles.loadingText}>{isHindi ? 'बैकएंड से केवाईसी दस्तावेज़ लोड हो रहे हैं...' : 'Loading KYC documents from backend...'}</Text>
         </View>
       ) : filtered.length === 0 ? (
         <ScrollView
           contentContainerStyle={{ flex: 1 }}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#0F766E']} tintColor="#0F766E" />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#C62828']} tintColor="#C62828" />
           }
         >
           <View style={styles.centerBox}>
@@ -732,7 +730,7 @@ export const DocumentVerifyScreen: React.FC = () => {
           keyExtractor={item => String(item.id)}
           renderItem={renderItem}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#0F766E']} tintColor="#0F766E" />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#C62828']} tintColor="#C62828" />
           }
           contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + ms(40) }]}
           showsVerticalScrollIndicator={false}
@@ -965,9 +963,9 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   unitChipActive: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
-    shadowColor: '#0F766E',
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
+    shadowColor: '#C62828',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 3,
@@ -1015,7 +1013,7 @@ const styles = StyleSheet.create({
     width: ms(6),
     height: ms(6),
     borderRadius: ms(3),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
   },
   countBannerText: {
     fontSize: ms(11),
@@ -1054,9 +1052,9 @@ const styles = StyleSheet.create({
     width: ms(42),
     height: ms(42),
     borderRadius: ms(21),
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderWidth: 1.5,
-    borderColor: '#99F6E4',
+    borderColor: '#F2C6C6',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -1064,7 +1062,7 @@ const styles = StyleSheet.create({
   empAvatarText: {
     fontSize: ms(14),
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#C62828',
   },
   empMeta: { flex: 1 },
   empNameRow: {
@@ -1123,17 +1121,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: ms(3),
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     paddingHorizontal: ms(7),
     paddingVertical: ms(2),
     borderRadius: borderRadius.full,
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: '#F2C6C6',
   },
   unitPillText: {
     fontSize: ms(10),
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#C62828',
   },
   cityBadge: {
     flexDirection: 'row',
@@ -1168,7 +1166,7 @@ const styles = StyleSheet.create({
     width: ms(30),
     height: ms(30),
     borderRadius: borderRadius.sm,
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#F2C6C6',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1189,14 +1187,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: ms(8),
     paddingVertical: ms(4),
     borderRadius: borderRadius.sm,
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: '#F2C6C6',
   },
   viewDocText: {
     fontSize: ms(10),
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#C62828',
   },
 
   // Document Preview Box
@@ -1395,7 +1393,7 @@ const styles = StyleSheet.create({
   previewDocType: {
     fontSize: ms(13),
     fontWeight: '600',
-    color: '#0F766E',
+    color: '#C62828',
     marginTop: ms(2),
   },
   previewActions: {

@@ -146,7 +146,7 @@ export const SpotRecruitmentScreen: React.FC = () => {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
   const unitCode = currentUser?.branchOrUnit || 'U2256';
   const supervisorName = currentUser?.name || currentUser?.username || 'Supervisor';
   const supervisorCode = currentUser?.username || 'sup_demo';

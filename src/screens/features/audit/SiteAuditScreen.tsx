@@ -249,7 +249,7 @@ export const SiteAuditScreen: React.FC = () => {
     }
   };
 
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
   const compliantCount = Object.values(answers).filter(Boolean).length;
 
   return (

@@ -8,6 +8,7 @@ import {
   RefreshControl,
   ActivityIndicator,
   Modal,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { styles } from './DocumentStatusScreen.styles';
@@ -15,19 +16,38 @@ import {
   AppIcon,
   AppTextInput,
   AppButton,
-  StatusBadge,
   CustomAlertModal,
 } from '../../../components/common';
 import { useNavigation } from '../../../navigation';
-import { useTenantStore } from '../../../store/tenantStore';
 import { useAuthStore } from '../../../store/authStore';
 import { showToast } from '../../../store/toastStore';
-import { colors } from '../../../theme';
 import { staffApi } from '../../../api';
 import { apiClient } from '../../../api/client';
 import { apiConfig } from '../../../api/config';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { useTranslation } from '../../../i18n';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import { ms } from '../../../theme/responsive';
+import { brand } from '../../../theme/brand';
+
+const CRIMSON = brand.crimson;
+
+// Clear, recognisable icon per document type
+const DOC_ICONS: Record<string, string> = {
+  adhar_card_upload: 'card-account-details-outline',
+  Pan_card_upload: 'card-text-outline',
+  police_verification_form: 'shield-account-outline',
+  bank_passbook: 'bank-outline',
+  passprt_size_photo: 'account-box-outline',
+  original_address_proof: 'home-map-marker',
+  joining_form: 'file-sign',
+};
+const docIcon = (key: string) => DOC_ICONS[key] || 'file-document-outline';
+
+// 3 document cards visible at a time
+const CHIP_GAP = 10;
+const CHIP_SIDE_PADDING = 16;
 
 interface DocumentCategory {
   key: string;
@@ -175,9 +195,9 @@ export const DocumentStatusScreen: React.FC = () => {
   const [previewDoc, setPreviewDoc] = useState<{ url: string; title: string; subtitle?: string } | null>(null);
 
   const { goBack } = useNavigation();
-  const { currentCompany } = useTenantStore();
+  const { width: winWidth } = useWindowDimensions();
+  const chipWidth = Math.floor((winWidth - ms(CHIP_SIDE_PADDING) * 2 - ms(CHIP_GAP) * 2) / 3);
   const { currentUser } = useAuthStore();
-  const brandColor = currentCompany?.brandColor || colors.primary;
 
   const empCode = currentUser?.empCode || currentUser?.username || '';
   const empName = currentUser?.name || 'Staff User';
@@ -415,69 +435,172 @@ export const DocumentStatusScreen: React.FC = () => {
     }
   };
 
+  // Same status rules as the My Records list (used for the summary circles and the list)
+  const getDocState = (rec: any) => {
+    const isUploaded = !!rec && (!!rec.file_url || !!rec.image_path || !!rec.field1);
+    const isRejected = rec?.reject === 1;
+    const isPending =
+      isUploaded &&
+      !isRejected &&
+      (rec?.reject === 0 || rec?.reject === null || rec?.reject === undefined);
+    const isApproved =
+      isUploaded &&
+      !isRejected &&
+      !isPending &&
+      (rec?.reject === 2 || rec?.source === 'hr_employee_document');
+    return { isUploaded, isRejected, isPending, isApproved };
+  };
+
+  const stateCounts = DOCUMENT_CATEGORIES.reduce(
+    (acc, cat) => {
+      const st = getDocState(docRecords[cat.key]);
+      if (st.isApproved) acc.approved += 1;
+      else if (st.isRejected) acc.rejected += 1;
+      else if (st.isUploaded) acc.pending += 1;
+      else acc.missing += 1;
+      return acc;
+    },
+    { approved: 0, pending: 0, rejected: 0, missing: 0 }
+  );
+
+  const isComplete = percent === 100;
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      {/* ── Circular Edge-to-Edge Header Bar (NO Right Action Buttons) ── */}
+      {/* ── Clean top header (same as Attendance screens) ── */}
       <View style={styles.headerBar}>
-        <View style={styles.headerLeft}>
-          <TouchableOpacity
-            style={styles.circularBackBtn}
-            onPress={goBack}
-            activeOpacity={0.7}
-          >
-            <AppIcon name="arrow-left" size={20} color="#0F172A" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>{isHindi ? 'दस्तावेज़ और KYC' : 'Documents & KYC'}</Text>
+        <TouchableOpacity style={styles.circularBackBtn} onPress={goBack} activeOpacity={0.75} accessibilityLabel="Back">
+          <Ionicons name="chevron-back" size={ms(20)} color={CRIMSON} />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {isHindi ? 'दस्तावेज़ और KYC' : 'Documents & KYC'}
+          </Text>
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            {isHindi ? 'दस्तावेज़ अपलोड करें और स्थिति देखें' : 'Upload documents & track verification'}
+          </Text>
         </View>
-
-        {/* Clean right placeholder to keep spacing neat */}
-        <View style={styles.headerPlaceholderRight} />
-      </View>
-
-      {/* ── Segmented Tabs (Dashboard Style) ── */}
-      <View style={styles.tabBar}>
-        <TouchableOpacity
-          style={[styles.tabItem, activeTab === 'upload' && styles.tabItemActive]}
-          onPress={() => setActiveTab('upload')}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.tabText, activeTab === 'upload' && styles.tabTextActive]}>
-            {hasExistingRecord
-              ? (isHindi ? 'दस्तावेज़ अपडेट करें' : 'Update Document')
-              : (isHindi ? 'दस्तावेज़ अपलोड करें' : 'Upload Document')}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.tabItem, activeTab === 'status' && styles.tabItemActive]}
-          onPress={() => setActiveTab('status')}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.tabText, activeTab === 'status' && styles.tabTextActive]}>
-            {isHindi ? `मेरे रिकॉर्ड (${approvedCount}/${totalCount})` : `My Records (${approvedCount}/${totalCount})`}
-          </Text>
-        </TouchableOpacity>
       </View>
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[brandColor]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[CRIMSON]} tintColor={CRIMSON} />}
         showsVerticalScrollIndicator={false}
       >
+        {/* ── KYC summary card ── */}
+        <View style={styles.summaryCard}>
+          <View style={styles.summaryTop}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.summaryLabel}>{isHindi ? 'KYC पूर्णता' : 'KYC Completion'}</Text>
+              <View style={styles.summaryScoreRow}>
+                <Text style={[styles.summaryScore, isComplete && { color: '#16A34A' }]}>{percent}%</Text>
+                <View style={[styles.summaryPill, isComplete && styles.summaryPillOk]}>
+                  <Ionicons
+                    name={isComplete ? 'shield-checkmark' : 'shield-half-outline'}
+                    size={ms(11)}
+                    color={isComplete ? '#15803D' : CRIMSON}
+                  />
+                  <Text style={[styles.summaryPillText, isComplete && { color: '#15803D' }]}>
+                    {isComplete ? (isHindi ? 'अनुपालित' : 'Compliant') : (isHindi ? 'प्रगति में' : 'In Progress')}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.summarySub} numberOfLines={2}>
+                {isHindi
+                  ? `${totalCount} में से ${approvedCount} दस्तावेज़ स्वीकृत`
+                  : `${approvedCount} of ${totalCount} documents approved`}
+              </Text>
+            </View>
+
+            {/* Drawn illustration: ID card + shield */}
+            <View style={styles.illoWrap} pointerEvents="none">
+              <View style={styles.illoHalo} />
+              <View style={styles.illoBubbleA} />
+              <View style={styles.illoBubbleB} />
+              <View style={styles.illoCard}>
+                <View style={styles.illoCardHead}>
+                  <View style={styles.illoAvatar}>
+                    <Ionicons name="person" size={ms(14)} color="#FFFFFF" />
+                  </View>
+                  <View style={{ flex: 1, gap: ms(4) }}>
+                    <View style={[styles.illoLine, { width: '90%' }]} />
+                    <View style={[styles.illoLine, { width: '60%', opacity: 0.6 }]} />
+                  </View>
+                </View>
+                <View style={[styles.illoLine, { width: '100%', marginTop: ms(8), opacity: 0.45 }]} />
+                <View style={[styles.illoLine, { width: '75%', marginTop: ms(4), opacity: 0.45 }]} />
+              </View>
+              <View style={[styles.illoShield, isComplete && { backgroundColor: '#16A34A' }]}>
+                <Ionicons name={isComplete ? 'checkmark' : 'shield-checkmark'} size={ms(15)} color="#FFFFFF" />
+              </View>
+            </View>
+          </View>
+
+          <View style={styles.progressTrack}>
+            <View
+              style={[
+                styles.progressFill,
+                { width: `${percent}%`, backgroundColor: isComplete ? '#16A34A' : CRIMSON },
+              ]}
+            />
+          </View>
+
+          <View style={styles.statRow}>
+            {[
+              { key: 'approved', value: stateCounts.approved, color: '#16A34A', label: isHindi ? 'स्वीकृत' : 'Approved' },
+              { key: 'pending', value: stateCounts.pending, color: '#E59B25', label: isHindi ? 'लंबित' : 'Pending' },
+              { key: 'rejected', value: stateCounts.rejected, color: '#EB5757', label: isHindi ? 'अस्वीकृत' : 'Rejected' },
+              { key: 'missing', value: stateCounts.missing, color: '#94A3B8', label: isHindi ? 'बाकी' : 'Missing' },
+            ].map((st) => (
+              <View key={st.key} style={styles.statItem}>
+                <View style={[styles.statCircle, { backgroundColor: `${st.color}1F`, borderColor: `${st.color}55` }]}>
+                  <Text style={[styles.statValue, { color: st.color }]}>{st.value}</Text>
+                </View>
+                <Text style={styles.statLabel} numberOfLines={1}>{st.label}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {/* ── Segmented tabs ── */}
+        <View style={styles.tabBar}>
+          <TouchableOpacity
+            style={[styles.tabItem, activeTab === 'upload' && styles.tabItemActive]}
+            onPress={() => setActiveTab('upload')}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="cloud-upload-outline" size={ms(14)} color={activeTab === 'upload' ? '#FFFFFF' : '#4B5563'} />
+            <Text style={[styles.tabText, activeTab === 'upload' && styles.tabTextActive]} numberOfLines={1}>
+              {hasExistingRecord
+                ? (isHindi ? 'दस्तावेज़ अपडेट करें' : 'Update Document')
+                : (isHindi ? 'दस्तावेज़ अपलोड करें' : 'Upload Document')}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.tabItem, activeTab === 'status' && styles.tabItemActive]}
+            onPress={() => setActiveTab('status')}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="documents-outline" size={ms(14)} color={activeTab === 'status' ? '#FFFFFF' : '#4B5563'} />
+            <Text style={[styles.tabText, activeTab === 'status' && styles.tabTextActive]} numberOfLines={1}>
+              {isHindi ? `मेरे रिकॉर्ड (${approvedCount}/${totalCount})` : `My Records (${approvedCount}/${totalCount})`}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
         {activeTab === 'upload' ? (
           /* ══════════ TAB 1: UPLOAD / UPDATE DOCUMENT ══════════ */
           <>
-            {/* Horizontal Scrollable Document Carousel */}
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionLabel}>{isHindi ? 'दस्तावेज़ चुनें' : 'Select Document'}</Text>
-              <Text style={styles.sectionHint}>{isHindi ? 'सभी देखने के लिए स्वाइप करें' : 'Swipe to view all'}</Text>
+              <View style={styles.sectionHintRow}>
+                <Text style={styles.sectionHint}>{isHindi ? 'स्वाइप करें' : 'Swipe'}</Text>
+                <Ionicons name="arrow-forward" size={ms(11)} color="#9CA3AF" />
+              </View>
             </View>
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.docTypeScroll}
-            >
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.docTypeScroll}>
               {DOCUMENT_CATEGORIES.map((cat) => {
                 const isSelected = selectedCategory.key === cat.key;
                 const rec = docRecords[cat.key];
@@ -487,48 +610,22 @@ export const DocumentStatusScreen: React.FC = () => {
                 return (
                   <TouchableOpacity
                     key={cat.key}
-                    style={[styles.docTypeCard, isSelected && [styles.docTypeCardActive, { borderColor: brandColor }]]}
+                    style={[styles.docTypeCard, { width: chipWidth }, isSelected && styles.docTypeCardActive]}
                     onPress={() => handleSelectCategory(cat)}
                     activeOpacity={0.8}
                   >
-                    {/* Active checkmark badge */}
                     {isSelected && (
-                      <View style={[styles.activeCheckBadge, { backgroundColor: brandColor }]}>
-                        <AppIcon name="check" size={10} color="#FFFFFF" />
+                      <View style={styles.activeCheckBadge}>
+                        <Ionicons name="checkmark" size={ms(10)} color="#FFFFFF" />
                       </View>
                     )}
+                    {!isSelected && isApproved && <View style={[styles.statusDotBadge, { backgroundColor: '#16A34A' }]} />}
+                    {!isSelected && isPending && <View style={[styles.statusDotBadge, { backgroundColor: '#E59B25' }]} />}
 
-                    {/* Pre-existing upload status dot */}
-                    {!isSelected && isApproved && (
-                      <View style={[styles.statusDotBadge, { backgroundColor: '#16A34A' }]} />
-                    )}
-                    {!isSelected && isPending && (
-                      <View style={[styles.statusDotBadge, { backgroundColor: '#D97706' }]} />
-                    )}
-
-                    {/* Dashboard-style icon wrap */}
-                    <View
-                      style={[
-                        styles.docIconWrap,
-                        {
-                          backgroundColor: isSelected ? cat.color : cat.bgColor,
-                        },
-                      ]}
-                    >
-                      <AppIcon
-                        name={cat.icon as any}
-                        size={22}
-                        color={isSelected ? '#FFFFFF' : cat.color}
-                      />
+                    <View style={[styles.docIconWrap, { backgroundColor: isSelected ? CRIMSON : cat.bgColor }]}>
+                      <MaterialCommunityIcons name={docIcon(cat.key)} size={ms(22)} color={isSelected ? '#FFFFFF' : cat.color} />
                     </View>
-
-                    <Text
-                      style={[
-                        styles.docTypeCardTitle,
-                        isSelected && styles.docTypeCardTitleActive,
-                      ]}
-                      numberOfLines={2}
-                    >
+                    <Text style={[styles.docTypeCardTitle, isSelected && styles.docTypeCardTitleActive]} numberOfLines={2}>
                       {isHindi ? cat.shortTitleHi : cat.shortTitle}
                     </Text>
                   </TouchableOpacity>
@@ -537,56 +634,54 @@ export const DocumentStatusScreen: React.FC = () => {
             </ScrollView>
 
             <View style={styles.container}>
-              {/* Form Card (Dashboard Tile Style) */}
               <View style={styles.formCard}>
                 <View style={styles.formCardHeader}>
                   <View style={[styles.formCardIconBox, { backgroundColor: selectedCategory.bgColor }]}>
-                    <AppIcon name={selectedCategory.icon as any} size={22} color={selectedCategory.color} />
+                    <MaterialCommunityIcons name={docIcon(selectedCategory.key)} size={ms(24)} color={selectedCategory.color} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.formCardTitle}>
-                      {isHindi ? selectedCategory.titleHi : selectedCategory.title}
-                    </Text>
+                    <Text style={styles.formCardTitle}>{isHindi ? selectedCategory.titleHi : selectedCategory.title}</Text>
                     <Text style={styles.formCardDesc}>
                       {isHindi ? selectedCategory.descriptionHi : selectedCategory.description}
                     </Text>
                   </View>
                 </View>
 
-                {/* Live Pre-existing Submission Status Banner from SQL */}
-                {hasExistingRecord && (
-                  <View style={styles.currentStatusRow}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <View
-                        style={[
-                          styles.statusMiniDot,
-                          {
-                            backgroundColor:
-                              activeRecord.reject === 2
-                                ? '#16A34A'
-                                : activeRecord.reject === 1
-                                ? '#EF4444'
-                                : '#D97706',
-                          },
-                        ]}
-                      />
-                      <Text style={styles.currentStatusText}>
-                        {activeRecord.reject === 2
-                          ? (isHindi ? 'HR द्वारा स्वीकृत' : 'Approved by HR')
-                          : activeRecord.reject === 1
-                          ? (isHindi ? 'HR द्वारा अस्वीकृत' : 'Rejected by HR')
-                          : (isHindi ? 'सबमिट किया गया और समीक्षाधीन' : 'Submitted & Under Review')}
-                      </Text>
+                {/* Current submission status from SQL */}
+                {hasExistingRecord && (() => {
+                  const c =
+                    activeRecord.reject === 2 ? '#16A34A' : activeRecord.reject === 1 ? '#EB5757' : '#E59B25';
+                  return (
+                    <View style={[styles.currentStatusRow, { backgroundColor: `${c}12`, borderColor: `${c}40` }]}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(6) }}>
+                        <Ionicons
+                          name={
+                            activeRecord.reject === 2
+                              ? 'checkmark-circle'
+                              : activeRecord.reject === 1
+                              ? 'close-circle'
+                              : 'time'
+                          }
+                          size={ms(15)}
+                          color={c}
+                        />
+                        <Text style={[styles.currentStatusText, { color: c }]}>
+                          {activeRecord.reject === 2
+                            ? (isHindi ? 'HR द्वारा स्वीकृत' : 'Approved by HR')
+                            : activeRecord.reject === 1
+                            ? (isHindi ? 'HR द्वारा अस्वीकृत' : 'Rejected by HR')
+                            : (isHindi ? 'सबमिट किया गया और समीक्षाधीन' : 'Submitted & Under Review')}
+                        </Text>
+                      </View>
+                      {activeRecord.field1 ? (
+                        <Text style={styles.currentIdentifierText} numberOfLines={2}>
+                          {isHindi ? `सहेजा गया: ${activeRecord.field1}` : `Saved: ${activeRecord.field1}`}
+                        </Text>
+                      ) : null}
                     </View>
-                    {activeRecord.field1 ? (
-                      <Text style={styles.currentIdentifierText}>
-                        {isHindi ? `सहेजा गया: ${activeRecord.field1}` : `Saved: ${activeRecord.field1}`}
-                      </Text>
-                    ) : null}
-                  </View>
-                )}
+                  );
+                })()}
 
-                {/* Identifier Input (Pre-filled from SQL if already submitted) */}
                 {selectedCategory.inputLabel ? (
                   <AppTextInput
                     label={isHindi ? (selectedCategory.inputLabelHi || selectedCategory.inputLabel) : selectedCategory.inputLabel}
@@ -604,7 +699,6 @@ export const DocumentStatusScreen: React.FC = () => {
                   />
                 ) : null}
 
-                {/* Clean Image Preview (Fetched from SQL or newly picked) or Dropzone */}
                 {pickedPhoto || existingImageSource ? (
                   <View style={styles.previewCard}>
                     <Image
@@ -612,13 +706,19 @@ export const DocumentStatusScreen: React.FC = () => {
                       style={styles.imagePreview}
                       resizeMode="cover"
                     />
+                    <View style={styles.previewTag}>
+                      <Ionicons name={pickedPhoto ? 'image' : 'cloud-done'} size={ms(11)} color="#FFFFFF" />
+                      <Text style={styles.previewTagText}>
+                        {pickedPhoto ? (isHindi ? 'नई फोटो' : 'New Photo') : (isHindi ? 'फ़ाइल में फोटो मौजूद' : 'Photo on File')}
+                      </Text>
+                    </View>
                     <View style={styles.previewActionRow}>
                       <TouchableOpacity
                         style={styles.changePhotoBtn}
                         onPress={() => setIsPhotoPickerOpen(true)}
                         activeOpacity={0.75}
                       >
-                        <AppIcon name="camera" size={15} color="#0F172A" />
+                        <Ionicons name="camera-outline" size={ms(15)} color={CRIMSON} />
                         <Text style={styles.changePhotoText}>
                           {pickedPhoto
                             ? (isHindi ? 'चयनित बदलें' : 'Change Selected')
@@ -627,32 +727,17 @@ export const DocumentStatusScreen: React.FC = () => {
                       </TouchableOpacity>
 
                       {pickedPhoto ? (
-                        <TouchableOpacity
-                          style={styles.removePhotoBtn}
-                          onPress={() => setPickedPhoto(null)}
-                          activeOpacity={0.75}
-                        >
-                          <AppIcon name="trash" size={15} color="#EF4444" />
+                        <TouchableOpacity style={styles.removePhotoBtn} onPress={() => setPickedPhoto(null)} activeOpacity={0.75}>
+                          <Ionicons name="trash-outline" size={ms(15)} color="#EF4444" />
                           <Text style={styles.removePhotoText}>{isHindi ? 'रद्द करें' : 'Cancel'}</Text>
                         </TouchableOpacity>
-                      ) : (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                          <AppIcon name="check" size={12} color="#16A34A" />
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#16A34A' }}>
-                            {isHindi ? 'फ़ाइल में फोटो मौजूद' : 'Photo on File'}
-                          </Text>
-                        </View>
-                      )}
+                      ) : null}
                     </View>
                   </View>
                 ) : (
-                  <TouchableOpacity
-                    style={styles.photoDropzone}
-                    onPress={() => setIsPhotoPickerOpen(true)}
-                    activeOpacity={0.75}
-                  >
+                  <TouchableOpacity style={styles.photoDropzone} onPress={() => setIsPhotoPickerOpen(true)} activeOpacity={0.75}>
                     <View style={styles.dropzoneIconCircle}>
-                      <AppIcon name="camera" size={24} color={selectedCategory.color} />
+                      <Ionicons name="camera" size={ms(24)} color={CRIMSON} />
                     </View>
                     <Text style={styles.dropzoneTitle}>
                       {isHindi ? 'फोटो लेने या फ़ाइल चुनने के लिए टैप करें' : 'Tap to photograph or select file'}
@@ -675,98 +760,37 @@ export const DocumentStatusScreen: React.FC = () => {
                   iconLeft={isSubmitting ? undefined : 'check'}
                   disabled={isSubmitting}
                   style={styles.submitBtn}
-                  customColor={brandColor}
+                  customColor={CRIMSON}
                 />
               </View>
             </View>
           </>
         ) : (
-          /* ══════════ TAB 2: MY STATUS & COMPLIANCE ══════════ */
+          /* ══════════ TAB 2: MY RECORDS ══════════ */
           <View style={styles.container}>
-            {/* Compliance Banner */}
-            <View style={styles.complianceBanner}>
-              <View style={styles.complianceInfo}>
-                <View style={styles.complianceHeaderRow}>
-                  <View style={styles.complianceIconCircle}>
-                    <AppIcon name="shield" size={13} color={percent === 100 ? '#16A34A' : brandColor} />
-                  </View>
-                  <Text style={styles.complianceTitle} numberOfLines={1}>
-                    {isHindi ? 'डोजियर अनुपालन' : 'Dossier Compliance'}
-                  </Text>
-                </View>
-                <Text style={styles.complianceSubtitle} numberOfLines={1}>
-                  {isHindi
-                    ? `${totalCount} में से ${approvedCount} अनिवार्य दस्तावेज़ स्वीकृत`
-                    : `${approvedCount} of ${totalCount} mandatory documents approved`}
-                </Text>
-                {/* Visual Progress Bar */}
-                <View style={styles.progressBarTrack}>
-                  <View
-                    style={[
-                      styles.progressBarFill,
-                      {
-                        width: `${percent}%`,
-                        backgroundColor: percent === 100 ? '#16A34A' : brandColor,
-                      },
-                    ]}
-                  />
-                </View>
-              </View>
-              <View style={[styles.complianceBadge, { backgroundColor: percent === 100 ? '#16A34A' : brandColor }]}>
-                <Text style={styles.compliancePercent}>{percent}%</Text>
-                <Text style={styles.complianceLabel}>
-                  {percent === 100
-                    ? (isHindi ? 'अनुपालित' : 'COMPLIANT')
-                    : (isHindi ? 'सत्यापित' : 'VERIFIED')}
-                </Text>
-              </View>
-            </View>
-
             {loading && !refreshing && (
-              <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-                <ActivityIndicator size="small" color={brandColor} />
-                <Text style={{ marginTop: 8, fontSize: 12, color: '#64748B' }}>
+              <View style={{ paddingVertical: ms(20), alignItems: 'center' }}>
+                <ActivityIndicator size="small" color={CRIMSON} />
+                <Text style={{ marginTop: ms(8), fontSize: ms(12), color: '#6B7280' }}>
                   {isHindi ? 'रिकॉर्ड लोड हो रहे हैं...' : 'Loading records...'}
                 </Text>
               </View>
             )}
 
-            {/* Document Status Cards */}
             {DOCUMENT_CATEGORIES.map((doc) => {
               const rec = docRecords[doc.key];
-              const isUploaded = !!rec && (!!rec.file_url || !!rec.image_path || !!rec.field1);
-              const isRejected = rec?.reject === 1;
-              const isPending =
-                isUploaded &&
-                !isRejected &&
-                (rec?.reject === 0 || rec?.reject === null || rec?.reject === undefined);
-              const isApproved =
-                isUploaded &&
-                !isRejected &&
-                !isPending &&
-                (rec?.reject === 2 || rec?.source === 'hr_employee_document');
-
-              const statusVal: 'approved' | 'pending' | 'rejected' = isApproved
-                ? 'approved'
-                : isRejected
-                ? 'rejected'
-                : 'pending';
+              const { isUploaded, isRejected, isPending, isApproved } = getDocState(rec);
 
               const statusLabel = isApproved
-                ? (isHindi ? 'स्वीकृत / सत्यापित' : 'Approved / Verified')
+                ? (isHindi ? 'स्वीकृत' : 'Approved')
                 : isRejected
                 ? (isHindi ? 'अस्वीकृत' : 'Rejected')
                 : isUploaded
                 ? (isHindi ? 'समीक्षा लंबित' : 'Pending Review')
                 : (isHindi ? 'अपलोड नहीं हुआ' : 'Not Uploaded');
 
-              const accentColor = isApproved
-                ? '#16A34A'
-                : isRejected
-                ? '#EF4444'
-                : isUploaded
-                ? '#D97706'
-                : '#94A3B8';
+              const accentColor = isApproved ? '#16A34A' : isRejected ? '#EB5757' : isUploaded ? '#E59B25' : '#94A3B8';
+              const statusIcon = isApproved ? 'checkmark-circle' : isRejected ? 'close-circle' : isUploaded ? 'time' : 'ellipse-outline';
 
               const remarksText = isApproved
                 ? rec?.comments || rec?.kyc_status || (isHindi ? 'दस्तावेज़ एंटरप्राइज़ पोर्टल पर सत्यापित और स्वीकृत है।' : 'Document verified & approved on enterprise portal.')
@@ -790,23 +814,25 @@ export const DocumentStatusScreen: React.FC = () => {
               const docPath = rec?.file_url || rec?.image_path;
               const docImgSource = docPath ? apiClient.getImageSource(docPath) : null;
               const isPdf = !!docPath && docPath.toLowerCase().endsWith('.pdf');
+              const actionColor = isRejected ? '#EF4444' : isApproved ? '#0D9488' : isPending ? '#D97706' : CRIMSON;
 
               return (
                 <View key={doc.key} style={styles.docStatusCard}>
+                  <View style={[styles.docAccent, { backgroundColor: accentColor }]} />
                   <View style={styles.cardTopRow}>
-                    <View style={styles.cardLeft}>
-                      <View style={[styles.docIconBox, { backgroundColor: doc.bgColor }]}>
-                        <AppIcon name={doc.icon as any} size={20} color={doc.color} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.docCardTitle}>{isHindi ? doc.titleHi : doc.title}</Text>
-                        <Text style={styles.docCardIdentifier}>{docIdentifier}</Text>
-                      </View>
+                    <View style={[styles.docIconBox, { backgroundColor: doc.bgColor }]}>
+                      <MaterialCommunityIcons name={docIcon(doc.key)} size={ms(21)} color={doc.color} />
                     </View>
-                    <StatusBadge status={statusVal} label={statusLabel} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.docCardTitle} numberOfLines={1}>{isHindi ? doc.titleHi : doc.title}</Text>
+                      <Text style={styles.docCardIdentifier} numberOfLines={1}>{docIdentifier}</Text>
+                    </View>
+                    <View style={[styles.statusChip, { backgroundColor: `${accentColor}18`, borderColor: `${accentColor}45` }]}>
+                      <Ionicons name={statusIcon} size={ms(11)} color={accentColor} />
+                      <Text style={[styles.statusChipText, { color: accentColor }]} numberOfLines={1}>{statusLabel}</Text>
+                    </View>
                   </View>
 
-                  {/* Document Thumbnail Preview (If file exists) */}
                   {docImgSource && !isPdf ? (
                     <TouchableOpacity
                       activeOpacity={0.85}
@@ -822,45 +848,48 @@ export const DocumentStatusScreen: React.FC = () => {
                       <View style={styles.docThumbImgWrap}>
                         <Image source={docImgSource} style={styles.docThumbImg} resizeMode="cover" />
                         <View style={styles.docZoomPill}>
-                          <AppIcon name="search" size={10} color="#FFFFFF" />
+                          <Ionicons name="expand" size={ms(10)} color="#FFFFFF" />
                           <Text style={styles.docZoomText}>{isHindi ? 'पूरी फोटो देखें' : 'View Full Photo'}</Text>
                         </View>
                       </View>
                     </TouchableOpacity>
                   ) : isPdf ? (
-                    <View style={[styles.docThumbContainer, { padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
-                      <AppIcon name="document" size={24} color="#EF4444" />
+                    <View style={styles.pdfRow}>
+                      <View style={styles.pdfIcon}>
+                        <Ionicons name="document-text" size={ms(18)} color="#EF4444" />
+                      </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>
-                          {isHindi ? 'PDF दस्तावेज़ संलग्न' : 'PDF Document Attached'}
-                        </Text>
-                        <Text style={{ fontSize: 10, color: '#64748B' }}>{docIdentifier}</Text>
+                        <Text style={styles.pdfTitle}>{isHindi ? 'PDF दस्तावेज़ संलग्न' : 'PDF Document Attached'}</Text>
+                        <Text style={styles.pdfSub} numberOfLines={1}>{docIdentifier}</Text>
                       </View>
                     </View>
                   ) : null}
 
-                  {rec?.uploaded_at || rec?.cur_date ? (
-                    <Text style={styles.dateText}>
-                      {isHindi ? 'तिथि: ' : 'Date: '}
-                      {rec.uploaded_at ? new Date(rec.uploaded_at).toLocaleDateString('en-IN') : rec.cur_date}
-                    </Text>
-                  ) : null}
-
-                  <View style={[styles.remarksBox, { borderLeftColor: accentColor }]}>
-                    <Text style={[styles.remarksLabel, { color: accentColor }]}>
-                      {isApproved
-                        ? (isHindi ? 'HR सत्यापन' : 'HR Verification')
-                        : isRejected
-                        ? (isHindi ? 'अस्वीकृति कारण' : 'Rejection Reason')
-                        : (isHindi ? 'स्थिति' : 'Status')}
-                    </Text>
+                  <View style={[styles.remarksBox, { backgroundColor: `${accentColor}0F` }]}>
+                    <View style={styles.remarksHead}>
+                      <Text style={[styles.remarksLabel, { color: accentColor }]}>
+                        {isApproved
+                          ? (isHindi ? 'HR सत्यापन' : 'HR Verification')
+                          : isRejected
+                          ? (isHindi ? 'अस्वीकृति कारण' : 'Rejection Reason')
+                          : (isHindi ? 'स्थिति' : 'Status')}
+                      </Text>
+                      {rec?.uploaded_at || rec?.cur_date ? (
+                        <View style={styles.dateRow}>
+                          <Ionicons name="calendar-outline" size={ms(10)} color="#6B7280" />
+                          <Text style={styles.dateText}>
+                            {rec.uploaded_at ? new Date(rec.uploaded_at).toLocaleDateString('en-IN') : rec.cur_date}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
                     <Text style={styles.remarksText}>{remarksText}</Text>
                   </View>
 
                   <View style={styles.quickActionRow}>
                     {docImgSource && !isPdf ? (
                       <TouchableOpacity
-                        style={[styles.quickUploadBtn, { borderColor: '#CBD5E1', marginRight: 8 }]}
+                        style={[styles.quickUploadBtn, styles.quickViewBtn]}
                         onPress={() =>
                           setPreviewDoc({
                             url: docPath,
@@ -870,59 +899,21 @@ export const DocumentStatusScreen: React.FC = () => {
                         }
                         activeOpacity={0.75}
                       >
-                        <AppIcon name="search" size={12} color="#475569" />
-                        <Text style={[styles.quickUploadText, { color: '#475569' }]}>
-                          {isHindi ? 'फोटो देखें' : 'View Photo'}
-                        </Text>
+                        <Ionicons name="eye-outline" size={ms(13)} color="#4B5563" />
+                        <Text style={[styles.quickUploadText, { color: '#4B5563' }]}>{isHindi ? 'फोटो देखें' : 'View Photo'}</Text>
                       </TouchableOpacity>
                     ) : null}
 
                     <TouchableOpacity
-                      style={[
-                        styles.quickUploadBtn,
-                        {
-                          borderColor: isRejected
-                            ? '#EF4444'
-                            : isApproved
-                            ? '#0D9488'
-                            : isPending
-                            ? '#D97706'
-                            : brandColor,
-                        },
-                      ]}
+                      style={[styles.quickUploadBtn, { borderColor: actionColor, backgroundColor: `${actionColor}10` }]}
                       onPress={() => {
                         setSelectedCategory(doc);
                         setActiveTab('upload');
                       }}
                       activeOpacity={0.75}
                     >
-                      <AppIcon
-                        name="camera"
-                        size={12}
-                        color={
-                          isRejected
-                            ? '#EF4444'
-                            : isApproved
-                            ? '#0D9488'
-                            : isPending
-                            ? '#D97706'
-                            : brandColor
-                        }
-                      />
-                      <Text
-                        style={[
-                          styles.quickUploadText,
-                          {
-                            color: isRejected
-                              ? '#EF4444'
-                              : isApproved
-                              ? '#0D9488'
-                              : isPending
-                              ? '#D97706'
-                              : brandColor,
-                          },
-                        ]}
-                      >
+                      <Ionicons name="camera-outline" size={ms(13)} color={actionColor} />
+                      <Text style={[styles.quickUploadText, { color: actionColor }]}>
                         {isRejected
                           ? (isHindi ? 'अभी पुनः अपलोड करें' : 'Re-Upload Now')
                           : isApproved

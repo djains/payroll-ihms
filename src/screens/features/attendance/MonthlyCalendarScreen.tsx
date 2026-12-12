@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator, Image, RefreshControl } from 'react-native';
+import { View, Text, TouchableOpacity, ActivityIndicator, Image, RefreshControl, ScrollView, Platform } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './MonthlyCalendarScreen.styles';
 import { AppScreenContainer, AppHeader } from '../../../components/common';
@@ -9,31 +9,20 @@ import { DayAttendance } from '../../../types/api.types';
 import { useAuthStore } from '../../../store/authStore';
 import { staffApi, apiConfig, apiClient, API_ENDPOINTS } from '../../../api';
 import { ANDROID_API_KEY } from '../../../api/config';
-import { colors } from '../../../theme/colors';
 import { ms } from '../../../theme/responsive';
+import { colors } from '../../../theme/colors';
 
 const STATUS_COLORS: Record<string, string> = {
-  PRESENT: '#10B981',    // Emerald Green
-  HALF_DAY: '#F59E0B',   // Amber
-  ABSENT: '#EF4444',     // Crimson Red
-  LEAVE: '#8B5CF6',      // Purple for Paid Leave
-  WEEKLY_OFF: '#3B82F6', // Royal Blue
-  HOLIDAY: '#0D9488',    // Deep Teal for Paid Government Holiday (PH)
+  PRESENT: '#6EA84F',    // Green
+  HALF_DAY: '#E59B25',   // Amber
+  ABSENT: '#EB5757',     // Red
+  LEAVE: '#8B6CC9',      // Purple for Paid Leave
+  WEEKLY_OFF: '#5B8DEF', // Blue
+  HOLIDAY: '#2A9D8F',    // Teal for Paid Government Holiday (PH)
   UPCOMING: '#94A3B8',   // Slate Gray for Scheduled Future Days
 };
 
-const STATUS_CODES: Record<string, string> = {
-  PRESENT: 'P',
-  HALF_DAY: 'HD',
-  ABSENT: 'A',
-  LEAVE: 'PL',           // Paid Leave
-  WEEKLY_OFF: 'WO',
-  HOLIDAY: 'PH',         // Paid Holiday (Govt Gazetted)
-  UPCOMING: '—',
-};
-
-// No hardcoded holidays: strictly fetched from MySQL (pay_holiday_master / master_holiday)
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const LOGS_COLLAPSED_COUNT = 3;
 
 // Static stable date references to prevent render loops & screen flickering
 const CURRENT_DATE = new Date();
@@ -198,7 +187,7 @@ export const MonthlyCalendarScreen: React.FC = () => {
   const [approvedRecords, setApprovedRecords] = useState<ApprovedSalaryRecord[]>([]);
   const [joiningDateStr, setJoiningDateStr] = useState<string>(currentUser?.joiningDate || '');
 
-  const [policyInfo, setPolicyInfo] = useState<{
+  const [_policyInfo, setPolicyInfo] = useState<{
     policyName: string;
     workingHours: number;
     shortHours: number;
@@ -915,6 +904,74 @@ export const MonthlyCalendarScreen: React.FC = () => {
     setSelectedDay(day);
   };
 
+  // Punch records list: collapsed to a few rows, "Show all" expands
+  const [showAllLogs, setShowAllLogs] = useState<boolean>(false);
+  useEffect(() => {
+    setShowAllLogs(false);
+  }, [selectedMonth, selectedYear]);
+
+  /** Circle colour of a day on the calendar (null = no status circle). */
+  const dayStatusColor = (d: DayAttendance): string | null => {
+    if (d.totalHours === 'Before Joining') return null;
+    if (d.status === 'UPCOMING') return d.holidayName ? STATUS_COLORS.HOLIDAY : null;
+    return STATUS_COLORS[d.status] || null;
+  };
+
+  const statusLabel = (status: string): string => {
+    const labels: Record<string, [string, string]> = {
+      PRESENT: ['Present', 'उपस्थित'],
+      HALF_DAY: ['Half Day', 'आधा दिन'],
+      ABSENT: ['Absent', 'अनुपस्थित'],
+      LEAVE: ['Leave', 'छुट्टी'],
+      WEEKLY_OFF: ['Week Off', 'साप्ताहिक ऑफ'],
+      HOLIDAY: ['Holiday', 'अवकाश'],
+      UPCOMING: ['Upcoming', 'आगामी'],
+    };
+    const l = labels[status];
+    return l ? (isHindi ? l[1] : l[0]) : status;
+  };
+
+  const weekdayShort = (dateStr: string): string => {
+    const dt = new Date(`${dateStr}T00:00:00`);
+    if (isNaN(dt.getTime())) return '';
+    return isHindi
+      ? ['रवि', 'सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि'][dt.getDay()]
+      : ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][dt.getDay()];
+  };
+
+  const formatLongDate = (dateStr: string): string => {
+    const dt = new Date(`${dateStr}T00:00:00`);
+    if (isNaN(dt.getTime())) return dateStr;
+    return dt.toLocaleDateString(isHindi ? 'hi-IN' : 'en-GB', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+  };
+
+  /** Snack icon / label of a break from its start time (12-3 PM = lunch, otherwise tea). */
+  const breakKind = (startTime: string): { icon: string; label: string; color: string } => {
+    const m = String(startTime || '').match(/(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/);
+    let hour = m ? parseInt(m[1], 10) : -1;
+    if (m && m[3]) {
+      const pm = m[3].toUpperCase() === 'PM';
+      if (pm && hour < 12) hour += 12;
+      if (!pm && hour === 12) hour = 0;
+    }
+    if (hour >= 12 && hour < 15) {
+      return { icon: 'fast-food', label: isHindi ? 'लंच ब्रेक' : 'Lunch Break', color: '#E59B25' };
+    }
+    return { icon: 'cafe', label: isHindi ? 'चाय ब्रेक' : 'Tea Break', color: '#C62828' };
+  };
+
+  /** Total-hours cell: numeric hours as "8.5h", descriptive values as-is. */
+  const fmtHours = (h?: string): string => {
+    if (!h || h === 'Before Joining') return '—';
+    const n = parseFloat(h);
+    return isNaN(n) ? h : `${n.toFixed(1)}h`;
+  };
+
   // Date of Joining (DOJ) based attendance calculation
   const dojDate = parseDojDate(joiningDateStr || currentUser?.joiningDate);
   const isJoiningMonth = Boolean(dojDate && dojDate.getFullYear() === selectedYear && dojDate.getMonth() === selectedMonth);
@@ -966,33 +1023,16 @@ export const MonthlyCalendarScreen: React.FC = () => {
 
   // Total Payable Present Days = Full Present + (0.5 * Half Day) + Weekly Offs + Paid Holidays + Paid Leaves
   const totalPayablePresent = fullPresentCount + 0.5 * halfDayCount + weeklyOffCount + holidayCount + leaveCount;
-  const attendanceRatioText = isPriorMonth ? `0 / ${daysInMonth}` : `${totalPayablePresent} / ${daysInMonth}`;
   const compliancePercent = effectiveDaysInMonth > 0
     ? Math.min(100, Math.round((totalPayablePresent / effectiveDaysInMonth) * 100))
     : 0;
 
-  // Compute total actual worked hours (strictly from arrived working days where employee was physically present)
-  const totalWorkedHours = days.reduce((sum, d) => {
-    const dayNum = parseInt(d.date.split('-')[2], 10);
-    const hasArrived =
-      selectedYear < TODAY_YEAR ||
-      (selectedYear === TODAY_YEAR && selectedMonth < TODAY_MONTH) ||
-      (selectedYear === TODAY_YEAR && selectedMonth === TODAY_MONTH && dayNum <= TODAY_DAY);
-
-    if (hasArrived && (d.status === 'PRESENT' || d.status === 'HALF_DAY')) {
-      if (d.totalHours && d.totalHours.includes('hrs') && !d.totalHours.includes('Credit')) {
-        const h = parseFloat(d.totalHours) || 0;
-        return sum + h;
-      }
-    }
-    return sum;
-  }, 0);
 
   return (
     <AppScreenContainer
       scrollable
-      backgroundColor="#F8FAFC"
-      contentContainerStyle={[styles.container, { backgroundColor: '#F8FAFC', paddingTop: ms(8) }]}
+      backgroundColor={colors.background}
+      contentContainerStyle={[styles.container, { backgroundColor: colors.background, paddingTop: ms(8) }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#C62828']} tintColor="#C62828" />}
     >
       {/* Clean Top Header (Dashboard Theme, No Heavy Card) */}
@@ -1023,7 +1063,7 @@ export const MonthlyCalendarScreen: React.FC = () => {
             <Ionicons name="chevron-back" size={ms(20)} color="#C62828" />
           </TouchableOpacity>
           <View>
-            <Text style={{ fontSize: ms(18), fontWeight: '800', color: '#111827', letterSpacing: -0.2 }}>
+            <Text style={{ fontSize: ms(18), fontWeight: '800', fontFamily: Platform.select({ ios: 'AvenirNext-Bold', android: 'sans-serif-condensed' }), color: '#111827', lineHeight: ms(22) }}>
               {isHindi ? 'उपस्थिति इतिहास' : 'Attendance History'}
             </Text>
             <Text style={{ fontSize: ms(11), fontWeight: '500', color: '#6B7280' }}>
@@ -1113,525 +1153,523 @@ export const MonthlyCalendarScreen: React.FC = () => {
 
       {activeTab === 'calendar' ? (
       <>
-      {/* Month Navigation & Switcher Card */}
-      <View style={styles.monthNavCard}>
-        <View style={styles.monthNavRow}>
-          <TouchableOpacity
-            style={styles.navArrowBtn}
-            onPress={handlePrevMonth}
-            activeOpacity={0.7}
-            accessibilityLabel="Previous Month"
-          >
-            <Text style={styles.navArrowText}>‹</Text>
-          </TouchableOpacity>
-
-          <View>
-            <Text style={styles.monthTitleText}>{monthName}</Text>
-            <Text style={styles.monthSubText}>Unit: {unitCode} • Employee: {empCode}</Text>
+      {/* ===== 1. MONTHLY SUMMARY CARD (with dashboard-style illustration) ===== */}
+      <View style={styles.summaryCard}>
+        <View style={styles.summaryHeroRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.summaryLabel} numberOfLines={1}>
+              {isHindi ? 'मासिक उपस्थिति' : 'Monthly Attendance'}
+            </Text>
+            <View style={styles.summaryScoreRow}>
+              <Text style={styles.summaryScoreMain}>{isPriorMonth ? 0 : totalPayablePresent}</Text>
+              <Text style={styles.summaryScoreTotal}>/ {daysInMonth}</Text>
+            </View>
+            <Text style={styles.summaryScoreUnit}>{isHindi ? 'कुल भुगतान दिवस' : 'Total Paid Days'}</Text>
+            <View style={styles.compliancePill}>
+              <Ionicons name="trending-up" size={ms(12)} color="#C62828" />
+              <Text style={styles.compliancePillText} numberOfLines={1}>
+                {compliancePercent}% {isHindi ? 'उपस्थिति दर' : 'Compliance'}
+              </Text>
+            </View>
           </View>
 
-          <TouchableOpacity
-            style={styles.navArrowBtn}
-            onPress={handleNextMonth}
-            activeOpacity={0.7}
-            accessibilityLabel="Next Month"
-          >
-            <Text style={styles.navArrowText}>›</Text>
-          </TouchableOpacity>
+          {/* Calendar illustration (same drawn style as the dashboard scene) */}
+          <View pointerEvents="none" style={styles.illustration}>
+            <View style={styles.illoHalo}>
+              <View style={styles.illoOrb} />
+            </View>
+            <View style={styles.illoShadow} />
+            <View style={styles.illoPage}>
+              <View style={styles.illoPageTop}>
+                <View style={styles.illoRing} />
+                <View style={styles.illoRing} />
+              </View>
+              <View style={styles.illoGrid}>
+                {['#6EA84F', '#6EA84F', '#E59B25', '#E2E5EA', '#6EA84F', '#EB5757', '#6EA84F', '#5B8DEF', '#E2E5EA'].map(
+                  (c, i) => (
+                    <View key={`illo-${i}`} style={[styles.illoCell, { backgroundColor: c }]} />
+                  )
+                )}
+              </View>
+            </View>
+            <View style={styles.illoCheck}>
+              <Ionicons name="checkmark" size={ms(13)} color="#FFFFFF" />
+            </View>
+          </View>
         </View>
 
-        {/* Quick Month Jump Pills */}
-        <View style={styles.pillsRow}>
-          {/* Live Current Month Pill (Nov 2026) */}
-          <TouchableOpacity
-            style={[styles.pillBtn, selectedMonth === TODAY_MONTH && selectedYear === TODAY_YEAR && styles.pillBtnActive]}
-            onPress={() => {
-              setSelectedMonth(TODAY_MONTH);
-              setSelectedYear(TODAY_YEAR);
-            }}
-            activeOpacity={0.7}
-          >
-            <Text style={[styles.pillText, selectedMonth === TODAY_MONTH && selectedYear === TODAY_YEAR && styles.pillTextActive]}>
-              {new Date(TODAY_YEAR, TODAY_MONTH, 1).toLocaleString('default', { month: 'short' })} {TODAY_YEAR} (Live)
-            </Text>
-          </TouchableOpacity>
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${compliancePercent}%` }]} />
+        </View>
 
-          {/* Past Approved Months Pills */}
+        <View style={styles.statsGrid}>
+          {[
+            { key: 'PRESENT', count: fullPresentCount, label: isHindi ? 'पूर्ण दिन' : 'Full Days' },
+            { key: 'HALF_DAY', count: halfDayCount, label: isHindi ? 'आधे दिन' : 'Half Days' },
+            { key: 'ABSENT', count: absentCount, label: isHindi ? 'अनुपस्थित' : 'Absent' },
+            { key: 'LEAVE', count: leaveCount, label: isHindi ? 'छुट्टी' : 'Paid Leave' },
+            { key: 'WEEKLY_OFF', count: weeklyOffCount, label: isHindi ? 'साप्ताहिक ऑफ' : 'Weekly Off' },
+            { key: 'HOLIDAY', count: holidayCount, label: isHindi ? 'अवकाश' : 'Holiday' },
+          ].map((s) => (
+            <View key={s.key} style={styles.statItem}>
+              <View style={[styles.statCircle, { backgroundColor: `${STATUS_COLORS[s.key]}1F`, borderColor: STATUS_COLORS[s.key] }]}>
+                <Text style={[styles.statCount, { color: STATUS_COLORS[s.key] }]}>{s.count}</Text>
+              </View>
+              <Text style={styles.statLabel} numberOfLines={1}>{s.label}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* ===== 2. MAIN HISTORY CARD: MONTH NAV + CALENDAR + LOGS ===== */}
+      <View style={styles.historyCard}>
+        <View style={styles.monthHeader}>
+          <Text style={styles.monthLabel}>{monthName}</Text>
+          <View style={styles.monthNavBtns}>
+            <TouchableOpacity
+              style={styles.navCircleBtn}
+              onPress={handlePrevMonth}
+              activeOpacity={0.7}
+              accessibilityLabel="Previous Month"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
+            >
+              <Ionicons name="chevron-back" size={ms(15)} color="#C62828" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.navCircleBtn}
+              onPress={handleNextMonth}
+              activeOpacity={0.7}
+              accessibilityLabel="Next Month"
+              hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
+            >
+              <Ionicons name="chevron-forward" size={ms(15)} color="#C62828" />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Quick month chips: live month + approved salary months */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.monthChipsRow}
+        >
+          {(() => {
+            const isLiveActive = selectedMonth === TODAY_MONTH && selectedYear === TODAY_YEAR;
+            return (
+              <TouchableOpacity
+                style={[styles.monthChip, isLiveActive && styles.monthChipActive]}
+                onPress={() => handleSelectMonthPill(TODAY_MONTH + 1, TODAY_YEAR)}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.monthChipText, isLiveActive && styles.monthChipTextActive]}>
+                  {new Date(TODAY_YEAR, TODAY_MONTH, 1).toLocaleString('default', { month: 'short' })} {TODAY_YEAR}
+                  {isHindi ? ' (लाइव)' : ' (Live)'}
+                </Text>
+              </TouchableOpacity>
+            );
+          })()}
           {approvedRecords.map((r) => {
             if (r.month - 1 === TODAY_MONTH && r.year === TODAY_YEAR) return null;
-            const isPillActive = selectedMonth === r.month - 1 && selectedYear === r.year;
+            const isChipActive = selectedMonth === r.month - 1 && selectedYear === r.year;
             const mShort = new Date(r.year, r.month - 1, 1).toLocaleString('default', { month: 'short' });
             return (
               <TouchableOpacity
                 key={`${r.year}-${r.month}`}
-                style={[styles.pillBtn, isPillActive && styles.pillBtnActive]}
+                style={[styles.monthChip, isChipActive && styles.monthChipActive]}
                 onPress={() => handleSelectMonthPill(r.month, r.year)}
-                activeOpacity={0.7}
+                activeOpacity={0.75}
               >
-                <Text style={[styles.pillText, isPillActive && styles.pillTextActive]}>
+                <Text style={[styles.monthChipText, isChipActive && styles.monthChipTextActive]}>
                   {mShort} {r.year} ({r.tot_days_present}/{r.month_days})
                 </Text>
               </TouchableOpacity>
             );
           })}
-        </View>
-      </View>
+        </ScrollView>
 
-      {/* Attendance Ratio Hero Card */}
-      <View style={styles.ratioCard}>
-        <View style={styles.ratioTopRow}>
-          <Text style={styles.ratioLabel} numberOfLines={1}>
-            {isHindi ? 'मासिक उपस्थिति' : 'Monthly Attendance'}
-          </Text>
-          <View style={styles.ratioBadge}>
-            <Text style={styles.ratioBadgeText} numberOfLines={1} adjustsFontSizeToFit>
-              {compliancePercent}% {isHindi ? 'उपस्थिति दर' : 'Compliance'}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.ratioScoreRow}>
-          <Text style={styles.ratioScoreMain}>{totalPayablePresent}</Text>
-          <Text style={styles.ratioScoreTotal}>/ {daysInMonth}</Text>
-          <Text style={styles.ratioScoreUnit}>{isHindi ? 'कुल भुगतान दिवस' : 'Total Paid Days'}</Text>
-        </View>
-
-        {/* Visual Progress Bar */}
-        <View style={styles.progressBarTrack}>
-          <View style={[styles.progressBarFill, { width: `${compliancePercent}%` }]} />
-        </View>
-
-        <View style={styles.ratioFooterRow}>
-          <Text style={styles.ratioFooterText}>
-            {isHindi ? `कार्य दिवस: ${fullPresentCount + 0.5 * halfDayCount} दिन` : `Physical Worked: ${fullPresentCount + 0.5 * halfDayCount} Days`}
-          </Text>
-          <Text style={styles.ratioFooterText}>
-            {isJoiningMonth
-              ? `${isHindi ? 'जॉइनिंग' : 'Joined'}: ${joiningDateStr || currentUser?.joiningDate || '—'} • ${isHindi ? 'सक्रिय' : 'Active'}: ${effectiveDaysInMonth}d`
-              : `${isHindi ? 'कुल कार्य' : 'Total Worked'}: ${totalWorkedHours.toFixed(1)} hrs`}
-          </Text>
-        </View>
-      </View>
-
-      {/* Policy Rule Banner */}
-      <View style={styles.policyBanner}>
-        <Text style={styles.policyBannerText} numberOfLines={1} adjustsFontSizeToFit>
-          📋 {isHindi ? 'नीति' : 'Policy'}: {policyInfo.policyName} • {isHindi ? 'पूर्ण' : 'Full'}: ≥{policyInfo.workingHours}h • {isHindi ? 'आधा' : 'Half'}: ≥{policyInfo.shortHours}h • {isHindi ? 'अवकाश' : 'Off'}: {policyInfo.weekOffLabel || 'Sun'}
-        </Text>
-      </View>
-
-      {/* 6-Grid Executive Summary Counters */}
-      <View style={styles.metricsGrid}>
-        <View style={styles.metricCard}>
-          <Text style={[styles.metricVal, { color: STATUS_COLORS.PRESENT }]}>
-            {fullPresentCount}
-          </Text>
-          <Text style={styles.metricLabel}>{isHindi ? 'पूर्ण दिन' : 'Full Days'}</Text>
-        </View>
-
-        <View style={styles.metricCard}>
-          <Text style={[styles.metricVal, { color: STATUS_COLORS.HALF_DAY }]}>
-            {halfDayCount}
-          </Text>
-          <Text style={styles.metricLabel}>{isHindi ? 'आधे दिन' : 'Half Days'}</Text>
-        </View>
-
-        <View style={styles.metricCard}>
-          <Text style={[styles.metricVal, { color: STATUS_COLORS.ABSENT }]}>
-            {absentCount}
-          </Text>
-          <Text style={styles.metricLabel}>{isHindi ? 'अनुपस्थित' : 'Absent Days'}</Text>
-        </View>
-
-        <View style={styles.metricCard}>
-          <Text style={[styles.metricVal, { color: STATUS_COLORS.HOLIDAY }]}>
-            {holidayCount}
-          </Text>
-          <Text style={styles.metricLabel}>{isHindi ? 'अवकाश (PH)' : 'Paid Holidays'}</Text>
-        </View>
-
-        <View style={styles.metricCard}>
-          <Text style={[styles.metricVal, { color: STATUS_COLORS.LEAVE }]}>
-            {leaveCount}
-          </Text>
-          <Text style={styles.metricLabel}>{isHindi ? 'सवैतनिक छुट्टी' : 'Paid Leaves'}</Text>
-        </View>
-
-        <View style={styles.metricCard}>
-          <Text style={[styles.metricVal, { color: STATUS_COLORS.WEEKLY_OFF }]}>
-            {weeklyOffCount}
-          </Text>
-          <Text style={styles.metricLabel}>{isHindi ? 'साप्ताहिक ऑफ' : 'Weekly Offs'}</Text>
-        </View>
-      </View>
-
-      {/* Calendar Card */}
-      <View style={styles.calendarCard}>
-        {/* Status Legend */}
-        <View style={styles.legendRow}>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.PRESENT }]} />
-            <Text style={styles.legendText}>{isHindi ? 'उपस्थित (P)' : 'Present (P)'}</Text>
-          </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.HALF_DAY }]} />
-            <Text style={styles.legendText}>{isHindi ? 'आधा दिन (HD)' : 'Half Day (HD)'}</Text>
-          </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.ABSENT }]} />
-            <Text style={styles.legendText}>{isHindi ? 'अनुपस्थित (A)' : 'Absent (A)'}</Text>
-          </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.HOLIDAY }]} />
-            <Text style={styles.legendText}>{isHindi ? 'अवकाश (PH)' : 'Paid Holiday (PH)'}</Text>
-          </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.LEAVE }]} />
-            <Text style={styles.legendText}>{isHindi ? 'छुट्टी (PL)' : 'Paid Leave (PL)'}</Text>
-          </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.WEEKLY_OFF }]} />
-            <Text style={styles.legendText}>{isHindi ? 'साप्ताहिक ऑफ (WO)' : 'Weekly Off (WO)'}</Text>
-          </View>
-        </View>
-
-        {/* Weekday Row (Sun - Sat) */}
+        {/* Weekday initials */}
         <View style={styles.weekdayRow}>
-          {(isHindi ? ['रवि', 'सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि'] : WEEKDAYS).map((w) => (
-            <View key={w} style={styles.weekdayCol}>
+          {(isHindi ? ['र', 'सो', 'मं', 'बु', 'गु', 'शु', 'श'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S']).map((w, i) => (
+            <View key={`wd-${i}`} style={styles.weekdayCol}>
               <Text style={styles.weekdayText}>{w}</Text>
             </View>
           ))}
         </View>
 
         {loading ? (
-          <View style={{ paddingVertical: 40, alignItems: 'center' }}>
-            <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={{ marginTop: 8, fontSize: 12, color: colors.textSecondary }}>
-              Loading records for {monthName}...
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="small" color="#C62828" />
+            <Text style={styles.loadingText}>
+              {isHindi ? `${monthName} के रिकॉर्ड लोड हो रहे हैं...` : `Loading records for ${monthName}...`}
             </Text>
           </View>
         ) : (
           <View style={styles.calendarGrid}>
-            {/* Blank offset cells for starting day */}
-            {Array.from({ length: firstDayOfWeek }).map((_, idx) => (
-              <View key={`empty-${idx}`} style={styles.dayCol} />
-            ))}
+            {/* Previous month trailing days (muted) */}
+            {Array.from({ length: firstDayOfWeek }).map((_, idx) => {
+              const prevMonthDays = new Date(selectedYear, selectedMonth, 0).getDate();
+              const num = prevMonthDays - firstDayOfWeek + idx + 1;
+              return (
+                <View key={`prev-${idx}`} style={styles.dayCell}>
+                  <View style={styles.dayCircle}>
+                    <Text style={styles.dayNumMuted}>{num}</Text>
+                  </View>
+                </View>
+              );
+            })}
 
             {days.map((day: DayAttendance, index: number) => {
               const dayNum = index + 1;
               const isToday =
-                selectedYear === TODAY_YEAR &&
-                selectedMonth === TODAY_MONTH &&
-                dayNum === TODAY_DAY;
+                selectedYear === TODAY_YEAR && selectedMonth === TODAY_MONTH && dayNum === TODAY_DAY;
               const isSelected = selectedDay?.date === day.date;
-              const bg = STATUS_COLORS[day.status] || colors.statusWeeklyOff;
-              const statusCode = STATUS_CODES[day.status] || 'P';
+              const statusColor = dayStatusColor(day);
 
               return (
-                <View key={day.date} style={styles.dayCol}>
-                  <TouchableOpacity
-                    onPress={() => handleSelectDay(day)}
+                <TouchableOpacity
+                  key={day.date}
+                  style={styles.dayCell}
+                  onPress={() => handleSelectDay(day)}
+                  activeOpacity={0.7}
+                  accessibilityLabel={`${day.date} ${day.status}`}
+                >
+                  <View
                     style={[
-                      styles.dayBox,
-                      { backgroundColor: bg },
-                      isSelected && styles.selectedDayBox,
+                      styles.dayCircle,
+                      statusColor
+                        ? { backgroundColor: `${statusColor}24`, borderColor: `${statusColor}66` }
+                        : null,
+                      isToday && !isSelected && styles.dayCircleToday,
+                      isSelected && {
+                        backgroundColor: statusColor || '#C62828',
+                        borderColor: statusColor || '#C62828',
+                      },
+                      isSelected && styles.dayCircleSelected,
                     ]}
-                    activeOpacity={0.7}
                   >
-                    <Text style={styles.dayNum}>{dayNum}</Text>
-                    <Text style={styles.dayStatusBadge}>{statusCode}</Text>
-                    {isToday && <View style={styles.todayIndicator} />}
-                  </TouchableOpacity>
-                </View>
+                    <Text
+                      style={[
+                        styles.dayNumText,
+                        statusColor ? { color: statusColor } : day.status === 'UPCOMING' ? styles.dayNumFuture : null,
+                        isSelected && styles.dayNumTextSelected,
+                      ]}
+                    >
+                      {dayNum}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
               );
             })}
+
+            {/* Next month leading days (muted) to complete the last week */}
+            {Array.from({ length: (7 - ((firstDayOfWeek + days.length) % 7)) % 7 }).map((_, idx) => (
+              <View key={`next-${idx}`} style={styles.dayCell}>
+                <View style={styles.dayCircle}>
+                  <Text style={styles.dayNumMuted}>{idx + 1}</Text>
+                </View>
+              </View>
+            ))}
           </View>
         )}
-      </View>
 
-      {/* Selected Day Details Panel */}
-      {selectedDay && (
-        <View style={styles.detailCard}>
-          <View style={styles.detailHeader}>
-            <View>
-              <Text style={styles.detailDate}>{selectedDay.date}</Text>
-              <Text style={styles.detailWeekday}>
-                {new Date(selectedDay.date + 'T00:00:00').toLocaleDateString('en-US', {
-                  weekday: 'long',
-                  year: 'numeric',
-                  month: 'short',
-                  day: 'numeric',
-                })}
-              </Text>
+        {/* Status legend (colored circles) */}
+        <View style={styles.legendRow}>
+          {['PRESENT', 'HALF_DAY', 'ABSENT', 'LEAVE', 'WEEKLY_OFF', 'HOLIDAY'].map((k) => (
+            <View key={k} style={styles.legendItem}>
+              <View style={[styles.legendCircle, { backgroundColor: `${STATUS_COLORS[k]}24`, borderColor: STATUS_COLORS[k] }]} />
+              <Text style={styles.legendText}>{statusLabel(k)}</Text>
             </View>
-            <View
-              style={[
-                styles.statusBadge,
-                {
-                  backgroundColor:
-                    selectedDay.totalHours === 'Before Joining'
-                      ? '#64748B'
-                      : selectedDay.status === 'UPCOMING' && selectedDay.holidayName
-                      ? '#0D9488'
-                      : STATUS_COLORS[selectedDay.status] || colors.primary,
-                },
-              ]}
-            >
-              <Text style={styles.statusBadgeText}>
-                {selectedDay.totalHours === 'Before Joining'
-                  ? 'BEFORE JOINING'
-                  : selectedDay.status === 'HOLIDAY'
-                  ? 'PAID HOLIDAY (PH)'
-                  : selectedDay.status === 'UPCOMING' && selectedDay.holidayName
-                  ? 'UPCOMING HOLIDAY'
-                  : selectedDay.status === 'LEAVE'
-                  ? 'PAID LEAVE'
-                  : selectedDay.status.replace('_', ' ')}
-              </Text>
-            </View>
-          </View>
+          ))}
+        </View>
 
-          {/* 3-Column Timing Breakdown with Large, Bold Values */}
-          <View style={styles.detailRow}>
-            <View style={styles.detailBox}>
-              <Text style={styles.detailBoxLabel}>PUNCH IN</Text>
-              <Text
+        {/* ===== Selected day panel ===== */}
+        {selectedDay ? (
+          <View style={styles.selPanel}>
+            <View style={styles.selHeader}>
+              <View
                 style={[
-                  styles.detailBoxValue,
-                  {
-                    color:
-                      selectedDay.totalHours === 'Before Joining'
-                        ? colors.textSecondary
-                        : selectedDay.status === 'HOLIDAY'
-                        ? STATUS_COLORS.HOLIDAY
-                        : STATUS_COLORS.PRESENT,
-                  },
+                  styles.selDateBadge,
+                  { backgroundColor: dayStatusColor(selectedDay) || '#94A3B8' },
                 ]}
               >
-                {selectedDay.inTime || 'No Punch'}
-              </Text>
-            </View>
-
-            <View style={styles.detailBox}>
-              <Text style={styles.detailBoxLabel}>PUNCH OUT</Text>
-              <Text
-                style={[
-                  styles.detailBoxValue,
-                  {
-                    color:
-                      selectedDay.totalHours === 'Before Joining'
-                        ? colors.textSecondary
-                        : selectedDay.outTime && selectedDay.outTime !== 'No Punch'
-                        ? '#2563EB'
-                        : colors.textSecondary,
-                  },
-                ]}
+                <Text style={styles.badgeNum}>{selectedDay.date.split('-')[2]}</Text>
+                <Text style={styles.badgeDay}>{weekdayShort(selectedDay.date)}</Text>
+              </View>
+              <View style={styles.selHeaderText}>
+                <Text style={styles.selDateTitle} numberOfLines={1}>{formatLongDate(selectedDay.date)}</Text>
+                <View
+                  style={[
+                    styles.selStatusChip,
+                    { backgroundColor: `${dayStatusColor(selectedDay) || '#94A3B8'}1F` },
+                  ]}
+                >
+                  <View style={[styles.selStatusDot, { backgroundColor: dayStatusColor(selectedDay) || '#94A3B8' }]} />
+                  <Text
+                    style={[styles.selStatusText, { color: dayStatusColor(selectedDay) || '#64748B' }]}
+                    numberOfLines={1}
+                  >
+                    {selectedDay.totalHours === 'Before Joining'
+                      ? isHindi ? 'जॉइनिंग से पहले' : 'Before Joining'
+                      : statusLabel(selectedDay.status)}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                style={styles.selCloseBtn}
+                onPress={() => setSelectedDay(null)}
+                activeOpacity={0.7}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Close selected day"
               >
-                {selectedDay.outTime || 'No Punch'}
-              </Text>
+                <Ionicons name="close" size={ms(16)} color="#6B7280" />
+              </TouchableOpacity>
             </View>
 
-            <View style={styles.detailBox}>
-              <Text style={styles.detailBoxLabel}>TOTAL HOURS</Text>
-              <Text
-                style={[
-                  styles.detailBoxValue,
-                  { color: selectedDay.totalHours === 'Before Joining' ? colors.textSecondary : colors.textPrimary },
-                ]}
-              >
-                {selectedDay.totalHours || '0.0 hrs'}
-              </Text>
+            <View style={styles.selMetrics}>
+              <View style={styles.selMetricCol}>
+                <Ionicons name="log-in-outline" size={ms(16)} color="#6EA84F" />
+                <Text style={styles.selMetricVal} numberOfLines={1}>{selectedDay.inTime || '—'}</Text>
+                <Text style={styles.metricLbl}>{isHindi ? 'पंच इन' : 'Punch In'}</Text>
+              </View>
+              <View style={styles.selMetricDivider} />
+              <View style={styles.selMetricCol}>
+                <Ionicons name="log-out-outline" size={ms(16)} color="#EB5757" />
+                <Text style={styles.selMetricVal} numberOfLines={1}>
+                  {selectedDay.outTime && selectedDay.outTime !== 'No Punch' ? selectedDay.outTime : '—'}
+                </Text>
+                <Text style={styles.metricLbl}>{isHindi ? 'पंच आउट' : 'Punch Out'}</Text>
+              </View>
+              <View style={styles.selMetricDivider} />
+              <View style={styles.selMetricCol}>
+                <Ionicons name="time-outline" size={ms(16)} color="#C62828" />
+                <Text style={styles.selMetricVal} numberOfLines={1}>{fmtHours(selectedDay.totalHours)}</Text>
+                <Text style={styles.metricLbl}>{isHindi ? 'कुल घंटे' : 'Total Hours'}</Text>
+              </View>
             </View>
-          </View>
 
-          {/* Clean Status Note */}
-          <View style={styles.statusNoteCard}>
-            <Text style={styles.statusNoteText}>
-              {selectedDay.totalHours === 'Before Joining'
-                ? 'ℹ️ Pre-employment Period (Before Date of Joining)'
-                : selectedDay.status === 'HOLIDAY'
-                ? `🎉 ${selectedDay.holidayName || 'Gazetted Government Holiday'} • 100% Paid Shift Credit`
-                : selectedDay.status === 'UPCOMING' && selectedDay.holidayName
-                ? `📅 Upcoming Gazetted Holiday: ${selectedDay.holidayName} • Will be credited on that date`
-                : selectedDay.status === 'PRESENT'
-                ? `✓ Full Day Shift Completed (${selectedDay.totalHours || '8.0h'})`
-                : selectedDay.status === 'HALF_DAY'
-                ? `⚠ Half Day Shift Logged (${selectedDay.totalHours})`
-                : selectedDay.status === 'LEAVE'
-                ? '📋 Approved Paid Leave (From Quota)'
-                : selectedDay.status === 'WEEKLY_OFF'
-                ? '🏖️ Scheduled Weekly Rest Day'
-                : selectedDay.status === 'UPCOMING'
-                ? '📅 Scheduled Duty Day'
-                : '⚠️ No Punch Recorded for this Date'}
-            </Text>
-          </View>
+            {selectedDay.holidayName ? (
+              <View style={styles.dayNote}>
+                <Ionicons name="gift-outline" size={ms(14)} color="#C62828" />
+                <Text style={styles.dayNoteText} numberOfLines={2}>{selectedDay.holidayName}</Text>
+              </View>
+            ) : null}
 
-          {/* Selfie Proof Image preview */}
-          {selectedDay.inImageUrl || selectedDay.outImageUrl ? (
-            <View style={styles.photoContainer}>
-              <Text style={styles.photoLabel}>📷 Selfie Verification Proof</Text>
-              <View style={[styles.photoRow, { gap: 14 }]}>
+            {selectedDay.inImageUrl || selectedDay.outImageUrl ? (
+              <View style={styles.photoRow}>
                 {selectedDay.inImageUrl ? (
-                  <View style={{ alignItems: 'center' }}>
+                  <View style={styles.photoItem}>
                     <Image
                       source={{ uri: apiConfig.getEndpoint(selectedDay.inImageUrl) }}
                       style={styles.photoThumb}
                       resizeMode="cover"
                     />
-                    <Text style={{ fontSize: 11, color: '#059669', marginTop: 4, fontWeight: '700' }}>Punch IN</Text>
+                    <Text style={styles.photoCaption}>{isHindi ? 'पंच इन' : 'Punch In'}</Text>
                   </View>
                 ) : null}
                 {selectedDay.outImageUrl ? (
-                  <View style={{ alignItems: 'center' }}>
+                  <View style={styles.photoItem}>
                     <Image
                       source={{ uri: apiConfig.getEndpoint(selectedDay.outImageUrl) }}
                       style={styles.photoThumb}
                       resizeMode="cover"
                     />
-                    <Text style={{ fontSize: 11, color: '#2563EB', marginTop: 4, fontWeight: '700' }}>Punch OUT</Text>
+                    <Text style={styles.photoCaption}>{isHindi ? 'पंच आउट' : 'Punch Out'}</Text>
                   </View>
                 ) : null}
               </View>
-            </View>
-          ) : null}
-        </View>
-      )}
+            ) : null}
+          </View>
+        ) : null}
 
+        {/* ===== Punch records list with Show all / Show less ===== */}
+        {(() => {
+          // Only real punches of days that have already come: inTime must be an actual clock time
+          // ("Weekly Off", "Paid Holiday", "Scheduled", "Approved Muster"... are not punches)
+          const allRows: DayAttendance[] = days
+            .filter((d) => d.date <= TODAY_DATE_STR && /\d{1,2}:\d{2}/.test(d.inTime || ''))
+            .slice()
+            .reverse();
+          const rows = showAllLogs ? allRows : allRows.slice(0, LOGS_COLLAPSED_COUNT);
+          const canToggle = allRows.length > LOGS_COLLAPSED_COUNT;
+
+          return (
+            <>
+              <View style={styles.logsHeader}>
+                <Text style={styles.logsTitle}>
+                  {isHindi ? 'पंच रिकॉर्ड' : 'Punch Records'}
+                  <Text style={styles.logsCount}>{`  ${allRows.length}`}</Text>
+                </Text>
+              </View>
+
+              {!loading && allRows.length === 0 ? (
+                <View style={styles.logsEmpty}>
+                  <Ionicons name="finger-print-outline" size={ms(28)} color="#9CA3AF" />
+                  <Text style={styles.logsEmptyText}>
+                    {isHindi ? 'इस महीने कोई पंच रिकॉर्ड नहीं' : 'No punch records this month'}
+                  </Text>
+                </View>
+              ) : (
+                <View>
+                  {rows.map((d) => {
+                    const isActiveRow = selectedDay?.date === d.date;
+                    return (
+                      <TouchableOpacity
+                        key={`log-${d.date}`}
+                        style={[styles.logRow, isActiveRow && styles.logRowActive]}
+                        activeOpacity={0.8}
+                        onPress={() => handleSelectDay(d)}
+                      >
+                        <View style={[styles.dateBadge, { backgroundColor: dayStatusColor(d) || '#94A3B8' }]}>
+                          <Text style={styles.badgeNum}>{d.date.split('-')[2]}</Text>
+                          <Text style={styles.badgeDay}>{weekdayShort(d.date)}</Text>
+                        </View>
+                        <View style={styles.logMetrics}>
+                          <View style={styles.metricCol}>
+                            <Text style={styles.metricVal} numberOfLines={1}>{d.inTime || '—'}</Text>
+                            <Text style={styles.metricLbl}>{isHindi ? 'पंच इन' : 'Punch In'}</Text>
+                          </View>
+                          <View style={styles.metricCol}>
+                            <Text style={styles.metricVal} numberOfLines={1}>
+                              {d.outTime && d.outTime !== 'No Punch' ? d.outTime : '—'}
+                            </Text>
+                            <Text style={styles.metricLbl}>{isHindi ? 'पंच आउट' : 'Punch Out'}</Text>
+                          </View>
+                          <View style={styles.metricCol}>
+                            <Text style={styles.metricVal} numberOfLines={1}>{fmtHours(d.totalHours)}</Text>
+                            <Text style={styles.metricLbl}>{isHindi ? 'कुल घंटे' : 'Total Hours'}</Text>
+                          </View>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+
+                  {canToggle ? (
+                    <TouchableOpacity
+                      style={styles.showMoreBtn}
+                      onPress={() => setShowAllLogs((v) => !v)}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={styles.showMoreText}>
+                        {showAllLogs
+                          ? isHindi ? 'कम देखें' : 'Show less'
+                          : isHindi
+                          ? `सभी देखें (${allRows.length})`
+                          : `Show all (${allRows.length})`}
+                      </Text>
+                      <Ionicons
+                        name={showAllLogs ? 'chevron-up' : 'chevron-down'}
+                        size={ms(15)}
+                        color="#C62828"
+                      />
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              )}
+            </>
+          );
+        })()}
+      </View>
       </>
       ) : (
-        /* TAB 2: BREAK TIME RECORDS (ILLUSTRATION BANNER + VERTICAL DIVIDER TIMELINE) */
-        <View
-          style={{
-            backgroundColor: '#FFFFFF',
-            borderRadius: ms(22),
-            overflow: 'hidden',
-            borderWidth: 1,
-            borderColor: '#ECEEF2',
-            marginBottom: ms(18),
-            elevation: 3,
-            shadowColor: '#0F172A',
-            shadowOffset: { width: 0, height: 6 },
-            shadowOpacity: 0.06,
-            shadowRadius: 14,
-          }}
-        >
-          {/* Top Illustration Banner */}
-          <View
-            style={{
-              backgroundColor: '#FDECEC',
-              paddingTop: ms(18),
-              paddingBottom: ms(16),
-              paddingHorizontal: ms(16),
-              alignItems: 'center',
-              justifyContent: 'center',
-              position: 'relative',
-            }}
-          >
-            <View
-              style={{
-                position: 'absolute',
-                top: ms(12),
-                right: ms(12),
-                backgroundColor: '#FFFFFF',
-                paddingVertical: ms(4),
-                paddingHorizontal: ms(10),
-                borderRadius: 999,
-                elevation: 2,
-              }}
-            >
-              <Text style={{ fontSize: ms(10.5), fontWeight: '700', color: '#C62828' }}>
-                {isHindi ? `कुल: ${totalBreakMins}m` : `Total: ${totalBreakMins}m`}
-              </Text>
+        /* TAB 2: BREAK TIME RECORDS (left illustration + snack icons, times on the right) */
+        <View style={styles.breakCard}>
+          {/* Banner: illustration left, totals right */}
+          <View style={styles.breakBanner}>
+            <View pointerEvents="none" style={styles.breakIllo}>
+              <View style={styles.breakIlloHalo}>
+                <View style={styles.breakIlloCup}>
+                  <Ionicons name="cafe" size={ms(34)} color="#C62828" />
+                </View>
+              </View>
+              <View style={[styles.breakIlloBadge, { left: 0, bottom: ms(4) }]}>
+                <Ionicons name="fast-food" size={ms(15)} color="#E59B25" />
+              </View>
+              <View style={[styles.breakIlloBadge, { right: ms(2), top: ms(2) }]}>
+                <Ionicons name="pizza" size={ms(14)} color="#EB5757" />
+              </View>
+              <View style={[styles.breakIlloBadge, { right: 0, bottom: ms(10) }]}>
+                <Ionicons name="ice-cream" size={ms(13)} color="#8B6CC9" />
+              </View>
+              <View style={styles.breakIlloShadow} />
             </View>
 
-            <View
-              style={{
-                width: ms(86),
-                height: ms(86),
-                borderRadius: ms(43),
-                backgroundColor: 'rgba(255,255,255,0.75)',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Ionicons name="cafe-outline" size={ms(42)} color="#C62828" />
+            <View style={styles.breakBannerText}>
+              <Text style={styles.breakBannerLabel}>{isHindi ? 'आज का ब्रेक' : "Today's Break"}</Text>
+              <View style={styles.breakTotalRow}>
+                <Text style={styles.breakTotalValue}>{totalBreakMins}</Text>
+                <Text style={styles.breakTotalUnit}>{isHindi ? 'मिनट' : 'mins'}</Text>
+              </View>
+              <View style={styles.breakCountPill}>
+                <Ionicons name="restaurant-outline" size={ms(12)} color="#C62828" />
+                <Text style={styles.breakCountText}>
+                  {breakRecords.length} {isHindi ? 'ब्रेक' : breakRecords.length === 1 ? 'break' : 'breaks'}
+                </Text>
+              </View>
             </View>
           </View>
 
-          {/* Break Records Body */}
-          <View style={{ padding: ms(18) }}>
-            <Text style={{ fontSize: ms(16), fontWeight: '700', color: '#262B36' }}>
-              {isHindi ? 'ब्रेक टाइम लॉग्स' : 'Break Time Logs'}
-            </Text>
-            <Text style={{ fontSize: ms(12), fontWeight: '500', color: '#9CA3AF', marginTop: ms(3), marginBottom: ms(14) }}>
-              {isHindi ? 'दैनिक चाय, लंच और विश्राम अंतराल' : 'Daily tea, lunch & rest intervals'} • {TODAY_DATE_STR}
+          {/* Break rows */}
+          <View style={styles.breakBody}>
+            <Text style={styles.breakTitle}>{isHindi ? 'ब्रेक टाइम लॉग्स' : 'Break Time Logs'}</Text>
+            <Text style={styles.breakSubtitle}>
+              {isHindi ? 'चाय, लंच और विश्राम अंतराल' : 'Tea, lunch & rest intervals'} • {TODAY_DATE_STR}
             </Text>
 
             {breakRecords.length === 0 ? (
-              <View style={{ alignItems: 'center', paddingVertical: ms(24) }}>
-                <Ionicons name="time-outline" size={ms(32)} color="#9CA3AF" />
-                <Text style={{ fontSize: ms(13), fontWeight: '600', color: '#4B5563', marginTop: ms(8) }}>
+              <View style={styles.logsEmpty}>
+                <Ionicons name="cafe-outline" size={ms(30)} color="#9CA3AF" />
+                <Text style={styles.logsEmptyText}>
                   {isHindi ? 'आज कोई ब्रेक रिकॉर्ड नहीं है' : 'No break records for today'}
                 </Text>
               </View>
             ) : (
-              <View>
-                {breakRecords.map((brk, idx) => {
-                  const barColor =
-                    brk.isActive
-                      ? '#C62828'
-                      : idx % 3 === 0
-                      ? '#E59B25'
-                      : idx % 3 === 1
-                      ? '#6EA84F'
-                      : '#C62828';
-                  return (
-                    <View
-                      key={brk.breakNo}
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        paddingVertical: ms(14),
-                        borderBottomWidth: idx === breakRecords.length - 1 ? 0 : 1,
-                        borderBottomColor: '#F1F3F6',
-                      }}
-                    >
-                      <View style={{ width: ms(92) }}>
-                        <Text style={{ fontSize: ms(13), fontWeight: '700', color: '#262B36' }}>
-                          {brk.startTime}
-                        </Text>
-                        <Text style={{ fontSize: ms(11), fontWeight: '500', color: '#9CA3AF', marginTop: ms(3) }}>
-                          {isHindi ? 'तक ' : 'to '}
-                          {brk.endTime}
-                        </Text>
-                      </View>
+              breakRecords.map((brk) => {
+                const kind = breakKind(brk.startTime);
+                return (
+                  <View key={brk.breakNo} style={styles.breakRow}>
+                    <View style={[styles.breakIconBox, { backgroundColor: `${kind.color}1F` }]}>
+                      <Ionicons name={kind.icon} size={ms(20)} color={kind.color} />
+                    </View>
 
+                    <View style={styles.breakRowMid}>
+                      <Text style={styles.breakRowTitle} numberOfLines={1}>
+                        {kind.label} #{brk.breakNo}
+                      </Text>
                       <View
-                        style={{
-                          width: ms(3),
-                          height: ms(34),
-                          borderRadius: 99,
-                          backgroundColor: barColor,
-                          marginHorizontal: ms(14),
-                        }}
-                      />
-
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: ms(13.5), fontWeight: '600', color: '#262B36' }}>
-                          {isHindi ? `ब्रेक #${brk.breakNo}` : `Break #${brk.breakNo}`}
-                        </Text>
-                        <Text style={{ fontSize: ms(11), fontWeight: '500', color: '#9CA3AF', marginTop: ms(2) }}>
+                        style={[
+                          styles.breakStatusPill,
+                          { backgroundColor: brk.isActive ? '#FCE8E8' : '#EEF6EA' },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.breakStatusDot,
+                            { backgroundColor: brk.isActive ? '#C62828' : '#6EA84F' },
+                          ]}
+                        />
+                        <Text
+                          style={[
+                            styles.breakStatusText,
+                            { color: brk.isActive ? '#C62828' : '#4E8A33' },
+                          ]}
+                        >
                           {brk.isActive
-                            ? isHindi ? 'ब्रेक अभी जारी है' : 'Break in progress'
-                            : isHindi ? `अवधि: ${brk.durationMins} मिनट` : `Duration: ${brk.durationMins} mins • Completed`}
+                            ? isHindi ? 'जारी है' : 'In progress'
+                            : isHindi ? `${brk.durationMins} मिनट` : `${brk.durationMins} mins`}
                         </Text>
                       </View>
                     </View>
-                  );
-                })}
-              </View>
+
+                    <View style={styles.breakTimes}>
+                      <Text style={styles.breakTimeStart}>{brk.startTime}</Text>
+                      <Text style={styles.breakTimeEnd}>
+                        {isHindi ? 'से ' : 'to '}
+                        {brk.endTime}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })
             )}
           </View>
         </View>

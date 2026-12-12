@@ -25,7 +25,15 @@ import { useAuthStore } from '../../../store/authStore';
 import { showToast } from '../../../store/toastStore';
 import { apiClient } from '../../../api/client';
 import { apiConfig } from '../../../api/config';
-import { saveAttendanceExcel, saveMonthlyCalendarExcel, ExcelAttendanceRow } from '../../../utils/excelExport';
+import {
+  saveAttendanceExcel,
+  saveMonthlyCalendarExcel,
+  ExcelAttendanceRow,
+  MonthlyPolicy,
+  extractDayOfMonth,
+  parseWeekOffDays,
+} from '../../../utils/excelExport';
+import { staffApi } from '../../../api';
 import { colors } from '../../../theme';
 import { useTranslation } from '../../../i18n';
 
@@ -98,7 +106,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
   const { isHindi } = useTranslation();
   const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   const now = new Date();
   const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
@@ -362,13 +370,55 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
         empName: item.EMP_NAME || 'Staff Member',
         unitName: item.unit_name || item.unit_code || 'Site',
         dateStr: String(item.Date_Time || fromStr).split(' ')[0],
+        inTime: item.camera_intime || item.attendances_intime || '',
+        outTime: item.camera_outtime || item.attendances_outtime || '',
       }));
+
+      // Gazetted holidays of the selected month (read-only GET)
+      const holidays: Record<number, string> = {};
+      try {
+        const hRes = await staffApi.getHolidays();
+        const hList: any[] = hRes.success && hRes.data
+          ? (Array.isArray(hRes.data.results) ? hRes.data.results : Array.isArray(hRes.data) ? hRes.data : [])
+          : [];
+        hList.forEach((h: any) => {
+          const day = extractDayOfMonth(String(h.holiday_date || ''), selectedYear, selectedMonth);
+          if (day !== null) holidays[day] = h.occassion || h.holiday_name || 'Paid Holiday';
+        });
+      } catch {
+        // holidays unavailable -> those days fall back to WO / A
+      }
+
+      // Each employee's attendance policy (full / half hours, week off), 6 requests at a time
+      const policies: Record<string, MonthlyPolicy> = {};
+      const empCodes = Array.from(new Set(punches.map((p) => String(p.empCode).trim()).filter(Boolean)));
+      for (let i = 0; i < empCodes.length; i += 6) {
+        await Promise.all(
+          empCodes.slice(i, i + 6).map(async (code) => {
+            try {
+              const pRes = await staffApi.getPolicyThresholds(code);
+              if (pRes.success && pRes.data) {
+                const pData = pRes.data as any;
+                policies[code] = {
+                  workingHours: Number(pData.working_hours) || 8,
+                  shortHours: Number(pData.short_hours) || 4,
+                  weekOffDays: parseWeekOffDays(pData.weak_off) || [0],
+                };
+              }
+            } catch {
+              // fall back to default policy (8h / 4h / Sunday)
+            }
+          })
+        );
+      }
+
       const savedPath = await saveMonthlyCalendarExcel(
         fileName,
         punches,
         selectedYear,
         selectedMonth,
-        `Monthly ${mStr}-${yStr}`
+        `Monthly ${mStr}-${yStr}`,
+        { policies, holidays }
       );
       showToast({ type: 'success', title: 'Monthly Excel Downloaded', message: `Saved to ${savedPath}` });
     } catch (e: any) {
@@ -512,7 +562,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
       <View style={uiStyles.summaryBanner}>
         <View style={uiStyles.summaryBannerLeft}>
           <View style={uiStyles.calendarIconWrap}>
-            <AppIcon name="calendar" size={16} color="#0D9488" />
+            <AppIcon name="calendar" size={16} color="#C62828" />
           </View>
           <View>
             <Text style={uiStyles.summaryDateTitle}>{selectedDateLabel}</Text>
@@ -966,8 +1016,8 @@ const uiStyles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   dayBoxToday: {
-    borderColor: '#0D9488',
-    backgroundColor: '#F0FDFA',
+    borderColor: '#C62828',
+    backgroundColor: '#FCE8E8',
   },
   dayNumText: {
     fontSize: 13,
@@ -1001,7 +1051,7 @@ const uiStyles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#F2C6C6',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1055,7 +1105,7 @@ const uiStyles = StyleSheet.create({
   },
   searchCountText: {
     fontSize: 11,
-    color: '#0D9488',
+    color: '#C62828',
     marginBottom: 12,
     marginTop: -2,
     fontWeight: '700',
@@ -1066,14 +1116,14 @@ const uiStyles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 8,
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: '#F2C6C6',
   },
   clearFilterBtnText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#0D9488',
+    color: '#C62828',
   },
   loadingBox: {
     paddingVertical: 40,
@@ -1125,7 +1175,7 @@ const uiStyles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#0D9488',
+    backgroundColor: '#C62828',
     alignItems: 'center',
     justifyContent: 'center',
   },

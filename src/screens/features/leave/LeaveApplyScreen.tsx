@@ -3,7 +3,6 @@ import { View, Text, TouchableOpacity, ActivityIndicator, RefreshControl } from 
 import { styles } from './LeaveApplyScreen.styles';
 import { AppScreenContainer, AppHeader, AppButton, AppTextInput, CustomAlertModal, CustomAlertButton } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
-import { useTenantStore } from '../../../store/tenantStore';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
 import { staffApi } from '../../../api';
@@ -90,10 +89,8 @@ export const LeaveApplyScreen: React.FC = () => {
 
   const [historyList, setHistoryList] = useState<LeaveHistoryItem[]>([]);
   const [loadingHistory, setLoadingHistory] = useState<boolean>(false);
-
-  const { currentCompany } = useTenantStore();
   const { goBack } = useNavigation();
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   // 1. Fetch live leave balances and allowed quota from SQL
   const fetchBalances = async () => {

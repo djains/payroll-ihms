@@ -11,7 +11,6 @@ import {
   CustomAlertModal,
 } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
-import { useTenantStore } from '../../../store/tenantStore';
 import { useAuthStore } from '../../../store/authStore';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
@@ -27,8 +26,6 @@ export const PoliceVerificationScreen: React.FC = () => {
   const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [currentRecord, setCurrentRecord] = useState<any>(null);
-
-  const { currentCompany } = useTenantStore();
   const { currentUser } = useAuthStore();
   const { goBack } = useNavigation();
 
@@ -168,7 +165,7 @@ export const PoliceVerificationScreen: React.FC = () => {
     }
   };
 
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   const statusVal = currentRecord
     ? currentRecord.reject === 2

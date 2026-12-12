@@ -7,20 +7,20 @@ import {
   Image,
 } from 'react-native';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './PettyCashScreen.styles';
 import { AppScreenContainer, AppButton, AppTextInput, AppIcon, CustomAlertModal } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
 import { useAuthStore } from '../../../store/authStore';
-import { useTenantStore } from '../../../store/tenantStore';
 import { showToast } from '../../../store/toastStore';
 import { staffApi } from '../../../api/staff.api';
 import { colors } from '../../../theme/colors';
+import { ms } from '../../../theme/responsive';
 import { useTranslation } from '../../../i18n';
 
 export const PettyCashScreen: React.FC = () => {
   const { isHindi } = useTranslation();
   const { currentUser } = useAuthStore();
-  const { currentCompany } = useTenantStore();
   const { goBack } = useNavigation();
 
   const [activeTab, setActiveTab] = useState<'NEW_CLAIM' | 'MY_HISTORY'>('NEW_CLAIM');
@@ -44,7 +44,7 @@ export const PettyCashScreen: React.FC = () => {
   const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState(false);
 
   const empCode = currentUser?.empCode || currentUser?.username || '';
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   // Fetch real Petty Cash claims from MySQL via backend
   const fetchMyClaims = async () => {
@@ -240,7 +240,7 @@ export const PettyCashScreen: React.FC = () => {
             activeOpacity={0.7}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
-            <AppIcon name="arrowLeft" size={20} color="#0F172A" />
+            <Ionicons name="chevron-back" size={ms(20)} color="#C62828" />
           </TouchableOpacity>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text
