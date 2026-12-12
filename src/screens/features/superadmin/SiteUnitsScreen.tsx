@@ -15,9 +15,9 @@ import {
   StyleSheet,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
-
 const WebViewComponent: any = WebView;
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './SiteUnitsScreen.styles';
 import { ms } from '../../../theme';
 import {
@@ -176,27 +176,11 @@ export const SiteUnitsScreen: React.FC = () => {
   /**
    * Performance & Diagnostics Profiler for Site Units APIs
    */
-  async function timedSiteUnitsApi<T>(name: string, fn: () => Promise<T>): Promise<T> {
-    const t0 = Date.now();
+  async function timedSiteUnitsApi<T>(_name: string, fn: () => Promise<T>): Promise<T> {
     try {
-      const res: any = await fn();
-      const cost = Date.now() - t0;
-      let detail = '';
-      if (res?.success && res?.data) {
-        const list = Array.isArray(res.data) ? res.data : res.data?.results;
-        if (Array.isArray(list)) {
-          detail = ` | Fetched ${list.length} records`;
-        } else if (typeof res.data === 'object') {
-          detail = ' | OK';
-        }
-      } else if (res && !res.success) {
-        detail = ` | Failed: ${res.error || 'Unknown error'}`;
-      }
-      console.log(`[SiteUnits API] ⏱️ ${name} -> ${cost}ms${detail}`);
-      return res;
+      return await fn();
     } catch (err) {
-      const cost = Date.now() - t0;
-      console.warn(`[SiteUnits API] ❌ ${name} failed after ${cost}ms:`, err);
+      console.warn(`[SiteUnits] API error:`, err);
       throw err;
     }
   }
@@ -206,19 +190,16 @@ export const SiteUnitsScreen: React.FC = () => {
       setUnits(cachedUnits);
       setLoading(false);
       setRefreshing(false);
-      console.log('[SiteUnits] Cache Hit: 0 APIs called (0ms)');
       return;
     }
 
     const tStart = Date.now();
-    try {
-      const res = await timedSiteUnitsApi('Units Master (GET /api/masters/units/)', () => superadminApi.getUnits());
+    try {      const res = await timedSiteUnitsApi('Units Master (GET /api/masters/units/)', () => superadminApi.getUnits());
       if (res.success && res.data) {
         const list = Array.isArray(res.data) ? res.data : (res.data as any).results || [];
         cachedUnits = list;
         setUnits(list);
       }
-      console.log(`[SiteUnits] Sync: 1 API in ~${Date.now() - tStart}ms`);
     } catch (e) {
       console.warn('[SiteUnits] fetch error:', e);
     } finally {
@@ -498,7 +479,6 @@ export const SiteUnitsScreen: React.FC = () => {
         })
       );
 
-      console.log('[SiteUnits] updateUnit response:', res);
       if (res.success) {
         const updatedList = units.map((u) =>
           u.id === selectedUnitForGps.id
@@ -864,97 +844,102 @@ export const SiteUnitsScreen: React.FC = () => {
   }, [availableCities, citySearch]);
 
   const renderUnitCard = ({ item }: { item: BackendUnit }) => {
-    // Backend Unit model uses unit_lattitude & unit_longtitude
     const rawLat = item.unit_lattitude || item.latitude;
     const rawLon = item.unit_longtitude || item.longitude;
     const numLat = rawLat ? parseFloat(rawLat) : NaN;
     const numLon = rawLon ? parseFloat(rawLon) : NaN;
+    const hasGps = !isNaN(numLat) && !isNaN(numLon) && numLat !== 0 && numLon !== 0;
 
-    const hasGps =
-      !isNaN(numLat) &&
-      !isNaN(numLon) &&
-      numLat !== 0 &&
-      numLon !== 0;
+    const locationStr = [item.unit_city, item.state_name].filter(Boolean).join(', ') || '—';
 
     return (
       <View style={styles.unitCard}>
+        {/* Header */}
         <View style={styles.unitHeader}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-            <View style={styles.unitIconWrap}>
-              <AppIcon name="location" size={18} color="#C62828" />
-            </View>
-            <View style={styles.unitTitleWrap}>
-              <Text style={styles.unitTitle} numberOfLines={1}>
-                {item.unit_name}
-              </Text>
-              <Text style={styles.unitCode}>
-                {isHindi ? 'कोड' : 'Code'}: {item.unit_code} • {isHindi ? 'कंपनी' : 'Comp'}: {item.comp_code || '-'}
-              </Text>
-            </View>
+          <View style={styles.unitIconWrap}>
+            <Ionicons name="location-outline" size={ms(20)} color="#C62828" />
           </View>
-
-          <View
-            style={[
-              styles.gpsBadge,
-              hasGps ? styles.gpsBadgeActive : styles.gpsBadgeInactive,
-            ]}
-          >
-            <AppIcon
-              name={hasGps ? 'location' : 'alert'}
-              size={11}
-              color={hasGps ? '#15803D' : '#DC2626'}
-            />
-            <Text style={hasGps ? styles.gpsBadgeTextActive : styles.gpsBadgeTextInactive}>
-              {hasGps
-                ? isHindi
-                  ? 'GPS मैप किया गया'
-                  : 'GPS Mapped'
-                : isHindi
-                  ? 'GPS गायब'
-                  : 'GPS Missing'}
-            </Text>
+          <View style={styles.unitTitleWrap}>
+            <Text style={styles.unitTitle} numberOfLines={1}>{item.unit_name}</Text>
+            <View style={styles.unitSubRow}>
+              <View style={styles.unitCodeBadge}>
+                <Text style={styles.unitCodeBadgeText}>{item.unit_code}</Text>
+              </View>
+              <View style={[styles.gpsBadge, hasGps ? styles.gpsBadgeActive : styles.gpsBadgeInactive]}>
+                <Ionicons
+                  name={hasGps ? 'checkmark-circle-outline' : 'alert-circle-outline'}
+                  size={ms(11)}
+                  color={hasGps ? '#15803D' : '#DC2626'}
+                />
+                <Text style={hasGps ? styles.gpsBadgeTextActive : styles.gpsBadgeTextInactive}>
+                  {hasGps ? (isHindi ? 'GPS सेट' : 'GPS Set') : (isHindi ? 'GPS नहीं' : 'No GPS')}
+                </Text>
+              </View>
+            </View>
           </View>
         </View>
 
-        <View style={styles.coordsRow}>
-          <AppIcon name="shield" size={12} color="#C62828" />
-          <Text style={styles.coordsText} numberOfLines={1}>
-            {hasGps
-              ? `${isHindi ? 'अक्षांश' : 'Lat'}: ${numLat.toFixed(4)}, ${isHindi ? 'देशांतर' : 'Lon'}: ${numLon.toFixed(4)}${item.area_meters ? ` • ${isHindi ? 'दायरा' : 'Radius'}: ${item.area_meters}m` : ''}`
-              : isHindi
-                ? 'पंच के लिए यूनिट मास्टर में निर्देशांक पंजीकृत होना आवश्यक है।'
-                : 'Punch requires coordinates registered in Unit master.'}
-          </Text>
+        {/* Info grid */}
+        <View style={styles.infoGrid}>
+          <View style={styles.infoRow}>
+            <View style={styles.infoIconWrap}>
+              <Ionicons name="location-outline" size={ms(12)} color="#64748B" />
+            </View>
+            <Text style={styles.infoLabel}>{isHindi ? 'स्थान' : 'Location'}</Text>
+            <Text style={styles.infoValue} numberOfLines={1}>{locationStr}</Text>
+          </View>
+          <View style={[styles.infoRow, styles.infoRowBorder]}>
+            <View style={styles.infoIconWrap}>
+              <Ionicons name="business-outline" size={ms(12)} color="#64748B" />
+            </View>
+            <Text style={styles.infoLabel}>{isHindi ? 'कंपनी' : 'Company'}</Text>
+            <Text style={styles.infoValue} numberOfLines={1}>{item.comp_code || '—'}</Text>
+          </View>
+          {hasGps && (
+            <View style={[styles.infoRow, styles.infoRowBorder]}>
+              <View style={styles.infoIconWrap}>
+                <Ionicons name="navigate-outline" size={ms(12)} color="#64748B" />
+              </View>
+              <Text style={styles.infoLabel}>{isHindi ? 'निर्देशांक' : 'Coordinates'}</Text>
+              <Text style={styles.infoValue} numberOfLines={1}>
+                {numLat.toFixed(4)}, {numLon.toFixed(4)}
+              </Text>
+            </View>
+          )}
+          {item.area_meters && (
+            <View style={[styles.infoRow, styles.infoRowBorder]}>
+              <View style={styles.infoIconWrap}>
+                <Ionicons name="radio-button-on-outline" size={ms(12)} color="#64748B" />
+              </View>
+              <Text style={styles.infoLabel}>{isHindi ? 'जियोफेंस दायरा' : 'Geofence Radius'}</Text>
+              <Text style={styles.infoValue}>{item.area_meters}m</Text>
+            </View>
+          )}
         </View>
 
-        {/* Manage Shifts & Edit GPS Quick Buttons */}
+        {/* Footer action buttons */}
         <View style={styles.unitCardFooter}>
-          <Text style={styles.unitStatusTag}>
-            {isHindi ? 'यूनिट' : 'Unit'}: {item.unit_code}
-          </Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <TouchableOpacity
-              style={[styles.manageShiftsBtn, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' }]}
-              activeOpacity={0.75}
-              onPress={() => handleOpenEditGps(item)}
-            >
-              <AppIcon name="location" size={12} color="#15803D" />
-              <Text style={[styles.manageShiftsBtnText, { color: '#15803D' }]}>
-                {isHindi ? 'GPS संपादित करें' : 'Edit GPS'}
-              </Text>
-            </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.footerBtn, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' }]}
+            activeOpacity={0.75}
+            onPress={() => handleOpenEditGps(item)}
+          >
+            <Ionicons name="map-outline" size={ms(13)} color="#15803D" />
+            <Text style={[styles.footerBtnText, { color: '#15803D' }]}>
+              {isHindi ? 'GPS संपादित करें' : 'Edit GPS'}
+            </Text>
+          </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.manageShiftsBtn}
-              activeOpacity={0.75}
-              onPress={() => handleOpenShifts(item)}
-            >
-              <AppIcon name="clock" size={12} color="#C62828" />
-              <Text style={styles.manageShiftsBtnText}>
-                {isHindi ? 'शिफ्ट प्रबंधित करें' : 'Manage Shifts'}
-              </Text>
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity
+            style={[styles.footerBtn, { backgroundColor: '#FCE8E8', borderColor: 'rgba(198,40,40,0.2)' }]}
+            activeOpacity={0.75}
+            onPress={() => handleOpenShifts(item)}
+          >
+            <Ionicons name="time-outline" size={ms(13)} color="#C62828" />
+            <Text style={[styles.footerBtnText, { color: '#C62828' }]}>
+              {isHindi ? 'शिफ्ट' : 'Shifts'}
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
     );
@@ -979,7 +964,7 @@ export const SiteUnitsScreen: React.FC = () => {
                 if (!cachedStates) fetchStates(false);
               }}
             >
-              <AppIcon name="plus" size={12} color="#FFFFFF" />
+              <Ionicons name="add-outline" size={12} color="#FFFFFF" />
               <Text style={styles.addSiteBtnText}>
                 {isHindi ? 'यूनिट जोड़ें' : 'Add Unit'}
               </Text>
@@ -1053,14 +1038,24 @@ export const SiteUnitsScreen: React.FC = () => {
             ]}
           >
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>
-                {isHindi ? 'नई साइट यूनिट जोड़ें' : 'Add New Site Unit'}
-              </Text>
+              <View style={styles.modalTitleWrap}>
+                <View style={styles.modalIconWrap}>
+                  <Ionicons name="add-circle-outline" size={ms(18)} color="#C62828" />
+                </View>
+                <View>
+                  <Text style={styles.modalTitle}>
+                    {isHindi ? 'नई साइट यूनिट जोड़ें' : 'Add New Site Unit'}
+                  </Text>
+                  <Text style={styles.modalSubtitle}>
+                    {isHindi ? 'जियोफेंस और GPS सेट करें' : 'Set up geofence & GPS'}
+                  </Text>
+                </View>
+              </View>
               <TouchableOpacity
                 style={styles.modalCloseBtn}
                 onPress={() => setModalVisible(false)}
               >
-                <AppIcon name="close" size={16} color="#C62828" />
+                <Ionicons name="close" size={ms(16)} color="#64748B" />
               </TouchableOpacity>
             </View>
 
@@ -1090,7 +1085,7 @@ export const SiteUnitsScreen: React.FC = () => {
                         ? 'क्लाइंट चुनें (डिफ़ॉल्ट: मुख्य कंपनी)'
                         : 'Select Client (Default: Main Company)')}
                 </Text>
-                <AppIcon name="chevron-down" size={16} color="#64748B" />
+                <Ionicons name="chevron-down-outline" size={16} color="#64748B" />
               </TouchableOpacity>
 
               <AppTextInput
@@ -1138,7 +1133,7 @@ export const SiteUnitsScreen: React.FC = () => {
                 <Text style={stateName ? styles.selectorBoxText : styles.selectorBoxPlaceholder}>
                   {stateName || (isHindi ? 'शाखा राज्य चुनें' : 'Select Branch State')}
                 </Text>
-                <AppIcon name="chevron-down" size={16} color="#64748B" />
+                <Ionicons name="chevron-down-outline" size={16} color="#64748B" />
               </TouchableOpacity>
               {errors.stateName ? (
                 <Text style={styles.fieldErrorText}>{errors.stateName}</Text>
@@ -1179,7 +1174,7 @@ export const SiteUnitsScreen: React.FC = () => {
                         ? 'पहले राज्य चुनें'
                         : 'Select State First')}
                 </Text>
-                <AppIcon name="chevron-down" size={16} color="#64748B" />
+                <Ionicons name="chevron-down-outline" size={16} color="#64748B" />
               </TouchableOpacity>
               {errors.unitCity ? (
                 <Text style={styles.fieldErrorText}>{errors.unitCity}</Text>
@@ -1248,7 +1243,7 @@ export const SiteUnitsScreen: React.FC = () => {
                   marginBottom: 12,
                 }}
               >
-                <AppIcon name="location" size={16} color="#047857" />
+                <Ionicons name="location-outline" size={16} color="#047857" />
                 <Text style={{ fontSize: 13, fontWeight: '800', color: '#047857' }}>
                   {isHindi
                     ? 'मानचित्र पर स्थान चुनें (स्वतः अक्षांश / देशांतर)'
@@ -1345,7 +1340,7 @@ export const SiteUnitsScreen: React.FC = () => {
                 style={styles.modalCloseBtn}
                 onPress={() => setShiftsModalVisible(false)}
               >
-                <AppIcon name="close" size={16} color="#C62828" />
+                <Ionicons name="close-outline" size={16} color="#C62828" />
               </TouchableOpacity>
             </View>
 
@@ -1367,7 +1362,7 @@ export const SiteUnitsScreen: React.FC = () => {
                   {unitShifts.map((s: any, idx: number) => (
                     <View key={s.id || idx} style={styles.shiftItemCard}>
                       <View style={styles.shiftItemLeft}>
-                        <AppIcon name="clock" size={14} color="#C62828" />
+                        <Ionicons name="time-outline" size={ms(14)} color="#C62828" />
                         <Text style={styles.shiftNameText}>{s.shift_name}</Text>
                       </View>
                       <View style={styles.shiftTimeBadge}>
@@ -1477,7 +1472,7 @@ export const SiteUnitsScreen: React.FC = () => {
                 style={styles.modalCloseBtn}
                 onPress={() => setEditGpsModalVisible(false)}
               >
-                <AppIcon name="close" size={16} color="#C62828" />
+                <Ionicons name="close-outline" size={16} color="#C62828" />
               </TouchableOpacity>
             </View>
 
@@ -1514,7 +1509,7 @@ export const SiteUnitsScreen: React.FC = () => {
                   marginBottom: 14,
                 }}
               >
-                <AppIcon name="location" size={16} color="#047857" />
+                <Ionicons name="location-outline" size={16} color="#047857" />
                 <Text style={{ fontSize: 13, fontWeight: '800', color: '#047857' }}>
                   {isHindi ? 'मानचित्र खोलें और स्थान चुनें' : 'Open Map & Select Location'}
                 </Text>
@@ -1617,7 +1612,7 @@ export const SiteUnitsScreen: React.FC = () => {
               style={styles.modalCloseBtn}
               onPress={() => setMapPickerVisible(false)}
             >
-              <AppIcon name="close" size={16} color="#C62828" />
+              <Ionicons name="close-outline" size={16} color="#C62828" />
             </TouchableOpacity>
           </View>
 
@@ -1708,7 +1703,7 @@ export const SiteUnitsScreen: React.FC = () => {
               style={styles.modalCloseBtn}
               onPress={() => setClientPickerVisible(false)}
             >
-              <AppIcon name="close" size={16} color="#C62828" />
+              <Ionicons name="close-outline" size={16} color="#C62828" />
             </TouchableOpacity>
           </View>
 
@@ -1755,7 +1750,7 @@ export const SiteUnitsScreen: React.FC = () => {
                         {isHindi ? 'कोड' : 'Code'}: {item.client_code}
                       </Text>
                     </View>
-                    {isSelected ? <AppIcon name="check" size={16} color="#C62828" /> : null}
+                    {isSelected ? <Ionicons name="checkmark" size={ms(16)} color="#C62828" /> : null}
                   </TouchableOpacity>
                 );
               }}
@@ -1794,7 +1789,7 @@ export const SiteUnitsScreen: React.FC = () => {
               style={styles.modalCloseBtn}
               onPress={() => setStatePickerVisible(false)}
             >
-              <AppIcon name="close" size={16} color="#C62828" />
+              <Ionicons name="close-outline" size={16} color="#C62828" />
             </TouchableOpacity>
           </View>
 
@@ -1840,7 +1835,7 @@ export const SiteUnitsScreen: React.FC = () => {
                     }}
                   >
                     <Text style={styles.pickerItemText}>{item.sName}</Text>
-                    {isSelected ? <AppIcon name="check" size={16} color="#C62828" /> : null}
+                    {isSelected ? <Ionicons name="checkmark" size={ms(16)} color="#C62828" /> : null}
                   </TouchableOpacity>
                 );
               }}
@@ -1879,7 +1874,7 @@ export const SiteUnitsScreen: React.FC = () => {
               style={styles.modalCloseBtn}
               onPress={() => setCityPickerVisible(false)}
             >
-              <AppIcon name="close" size={16} color="#C62828" />
+              <Ionicons name="close-outline" size={16} color="#C62828" />
             </TouchableOpacity>
           </View>
 
@@ -1920,7 +1915,7 @@ export const SiteUnitsScreen: React.FC = () => {
                     }}
                   >
                     <Text style={styles.pickerItemText}>{item}</Text>
-                    {isSelected ? <AppIcon name="check" size={16} color="#C62828" /> : null}
+                    {isSelected ? <Ionicons name="checkmark" size={ms(16)} color="#C62828" /> : null}
                   </TouchableOpacity>
                 );
               }}

@@ -1,4 +1,4 @@
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Platform } from 'react-native';
 import { spacing, borderRadius, shadows, fontSizes, ms } from '../../../theme';
 
 export const styles = StyleSheet.create({
@@ -6,6 +6,8 @@ export const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F4F6F9',
   },
+
+  // ── Header action button ─────────────────────────────────────────────────
   headerActionBtn: {
     paddingHorizontal: ms(12),
     paddingVertical: ms(6),
@@ -21,12 +23,12 @@ export const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
 
-  // Search Section
+  // ── Search bar ───────────────────────────────────────────────────────────
   searchSection: {
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
+    paddingTop: spacing.sm,
     paddingBottom: ms(8),
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F6F9',
   },
   searchInputWrap: {
     flexDirection: 'row',
@@ -50,74 +52,99 @@ export const styles = StyleSheet.create({
     padding: ms(4),
   },
 
-  // List Container
+  // ── List container ───────────────────────────────────────────────────────
   listContent: {
     paddingHorizontal: spacing.md,
-    paddingTop: ms(6),
+    paddingTop: ms(8),
     paddingBottom: ms(90),
+    gap: ms(12),
   },
 
-  // Company Card - Exactly Aligned like WorkersListScreen Card
+  // ── Company card — white card with 3.5px crimson top accent ─────────────
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.xl,
-    padding: ms(16),
-    marginBottom: ms(12),
+    borderRadius: ms(20),
+    borderTopWidth: 3.5,
+    borderTopColor: '#C62828',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    ...shadows.sm,
+    overflow: 'hidden',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.07,
+    shadowRadius: 12,
+    elevation: 3,
   },
-  cardTopRow: {
+
+  // ── Card header row ──────────────────────────────────────────────────────
+  cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: ms(12),
+    paddingHorizontal: ms(16),
+    paddingTop: ms(14),
+    paddingBottom: ms(12),
+    gap: ms(12),
   },
   companyAvatar: {
-    width: ms(44),
-    height: ms(44),
-    borderRadius: ms(22),
-    backgroundColor: '#E0F2FE',
+    width: ms(46),
+    height: ms(46),
+    borderRadius: ms(14),
+    backgroundColor: '#FCE8E8',
     borderWidth: 1.5,
-    borderColor: '#BAE6FD',
+    borderColor: 'rgba(198,40,40,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: ms(12),
   },
   companyAvatarText: {
-    fontSize: fontSizes.md,
+    fontSize: ms(18),
     fontWeight: '800',
-    color: '#0284C7',
+    color: '#C62828',
   },
-  companyMeta: {
+  companyMetaWrap: {
     flex: 1,
+    minWidth: 0,
   },
   companyName: {
     fontSize: fontSizes.sm + 1,
     fontWeight: '800',
     color: '#0F172A',
-    marginBottom: ms(3),
+    marginBottom: ms(4),
+    fontFamily: Platform.select({ ios: 'AvenirNext-Bold', android: 'sans-serif-condensed' }),
   },
   pillRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: ms(6),
+    flexWrap: 'wrap',
   },
   codeBadge: {
     backgroundColor: '#F1F5F9',
-    paddingHorizontal: ms(8),
+    paddingHorizontal: ms(7),
     paddingVertical: ms(2),
     borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
   codeBadgeText: {
     fontSize: fontSizes.xxs + 1,
     fontWeight: '700',
     color: '#334155',
+    letterSpacing: 0.3,
   },
   activePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: ms(4),
     backgroundColor: '#DCFCE7',
-    paddingHorizontal: ms(6),
+    paddingHorizontal: ms(7),
     paddingVertical: ms(2),
     borderRadius: borderRadius.sm,
+  },
+  activeDot: {
+    width: ms(5),
+    height: ms(5),
+    borderRadius: ms(3),
+    backgroundColor: '#16A34A',
   },
   activePillText: {
     fontSize: fontSizes.xxs,
@@ -125,37 +152,84 @@ export const styles = StyleSheet.create({
     color: '#15803D',
   },
 
-  // Structured Info Box
-  infoBox: {
+  // ── Info grid (2-column key-value) ───────────────────────────────────────
+  infoGrid: {
     backgroundColor: '#F8FAFC',
-    borderRadius: borderRadius.lg,
-    padding: ms(12),
+    marginHorizontal: ms(12),
+    marginBottom: ms(12),
+    borderRadius: ms(14),
     borderWidth: 1,
     borderColor: '#EDF2F7',
-    gap: ms(8),
+    overflow: 'hidden',
   },
   infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    paddingHorizontal: ms(12),
+    paddingVertical: ms(8),
   },
-  infoLeftWrap: {
-    flexDirection: 'row',
+  infoRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: '#EDF2F7',
+  },
+  infoIconWrap: {
+    width: ms(26),
+    height: ms(26),
+    borderRadius: ms(8),
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
-    gap: ms(6),
+    justifyContent: 'center',
+    marginRight: ms(10),
   },
   infoLabel: {
     fontSize: fontSizes.xs,
     color: '#64748B',
     fontWeight: '600',
+    flex: 1,
   },
   infoValue: {
     fontSize: fontSizes.xs,
     color: '#0F172A',
     fontWeight: '700',
+    textAlign: 'right',
+    maxWidth: '55%',
   },
 
-  // Loading & Empty state
+  // ── Root admin footer strip ──────────────────────────────────────────────
+  adminFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: ms(16),
+    paddingVertical: ms(10),
+    backgroundColor: '#FFF7F7',
+    borderTopWidth: 1,
+    borderTopColor: '#FEE2E2',
+    gap: ms(8),
+  },
+  adminFooterIconWrap: {
+    width: ms(28),
+    height: ms(28),
+    borderRadius: ms(8),
+    backgroundColor: '#FCE8E8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  adminFooterLabel: {
+    fontSize: fontSizes.xs,
+    color: '#64748B',
+    fontWeight: '600',
+    flex: 1,
+  },
+  adminFooterValue: {
+    fontSize: fontSizes.xs,
+    color: '#C62828',
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+
+  // ── Empty / loading states ───────────────────────────────────────────────
   centerBox: {
     paddingVertical: ms(60),
     alignItems: 'center',
@@ -165,7 +239,7 @@ export const styles = StyleSheet.create({
     width: ms(64),
     height: ms(64),
     borderRadius: ms(32),
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#FCE8E8',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: ms(14),
@@ -182,10 +256,11 @@ export const styles = StyleSheet.create({
     textAlign: 'center',
     paddingHorizontal: ms(30),
     marginBottom: ms(18),
+    lineHeight: ms(18),
   },
   emptyActionBtn: {
     backgroundColor: '#C62828',
-    paddingHorizontal: ms(18),
+    paddingHorizontal: ms(20),
     paddingVertical: ms(10),
     borderRadius: ms(12),
   },

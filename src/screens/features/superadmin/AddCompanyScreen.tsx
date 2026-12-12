@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './AddCompanyScreen.styles';
 import {
   AppScreenContainer,
@@ -15,6 +16,7 @@ import { superadminApi } from '../../../api';
 import { showToast } from '../../../store/toastStore';
 import { companyStep1Schema } from '../../../utils/validation';
 import { useTranslation } from '../../../i18n';
+import { ms } from '../../../theme';
 
 export const AddCompanyScreen: React.FC = () => {
   const { goBack } = useNavigation();
@@ -222,7 +224,7 @@ export const AddCompanyScreen: React.FC = () => {
               ]}
             >
               {currentStep > 1 ? (
-                <AppIcon name="check-circle" size={14} color="#FFFFFF" />
+                <AppIcon name="tick" size={14} color="#FFFFFF" />
               ) : (
                 <Text
                   style={[
@@ -256,7 +258,7 @@ export const AddCompanyScreen: React.FC = () => {
               ]}
             >
               {currentStep > 2 ? (
-                <AppIcon name="check-circle" size={14} color="#FFFFFF" />
+                <AppIcon name="tick" size={14} color="#FFFFFF" />
               ) : (
                 <Text
                   style={[
@@ -313,7 +315,7 @@ export const AddCompanyScreen: React.FC = () => {
           <View style={styles.formCard}>
             <View style={styles.cardHeader}>
               <View style={styles.cardIconCircle}>
-                <AppIcon name="building" size={18} color="#0284C7" />
+                <Ionicons name="business-outline" size={ms(18)} color="#C62828" />
               </View>
               <View style={styles.cardHeaderTextWrap}>
                 <Text style={styles.cardSectionTitle}>{isHindi ? 'इकाई प्रोफ़ाइल' : 'Entity Profile'}</Text>
@@ -331,7 +333,7 @@ export const AddCompanyScreen: React.FC = () => {
                 setCompanyName(v);
                 if (errors.companyName) setErrors((prev) => ({ ...prev, companyName: '' }));
               }}
-              iconLeft="building"
+              iconLeft="ion:business-outline"
               error={errors.companyName}
             />
 
@@ -344,7 +346,7 @@ export const AddCompanyScreen: React.FC = () => {
                 if (errors.fileNo) setErrors((prev) => ({ ...prev, fileNo: '' }));
               }}
               keyboardType="number-pad"
-              iconLeft="folder"
+              iconLeft="ion:document-text-outline"
               error={errors.fileNo}
             />
 
@@ -359,7 +361,7 @@ export const AddCompanyScreen: React.FC = () => {
               }}
               autoCapitalize="characters"
               maxLength={10}
-              iconLeft="shield"
+              iconLeft="ion:card-outline"
               error={errors.companyPan}
             />
 
@@ -374,7 +376,7 @@ export const AddCompanyScreen: React.FC = () => {
               }}
               keyboardType="phone-pad"
               maxLength={10}
-              iconLeft="phone"
+              iconLeft="ion:call-outline"
               error={errors.companyContact}
             />
           </View>
@@ -384,8 +386,8 @@ export const AddCompanyScreen: React.FC = () => {
         {currentStep === 2 && (
           <View style={styles.formCard}>
             <View style={styles.cardHeader}>
-              <View style={[styles.cardIconCircle, { backgroundColor: '#F2C6C6' }]}>
-                <AppIcon name="map-pin" size={18} color="#C62828" />
+              <View style={styles.cardIconCircle}>
+                <Ionicons name="location-outline" size={ms(18)} color="#C62828" />
               </View>
               <View style={styles.cardHeaderTextWrap}>
                 <Text style={styles.cardSectionTitle}>{isHindi ? 'पंजीकृत कार्यालय पता' : 'Registered Office Address'}</Text>
@@ -403,7 +405,7 @@ export const AddCompanyScreen: React.FC = () => {
                 setAddress1(v);
                 if (errors.address1) setErrors((prev) => ({ ...prev, address1: '' }));
               }}
-              iconLeft="map-pin"
+              iconLeft="ion:home-outline"
               error={errors.address1}
             />
 
@@ -412,7 +414,7 @@ export const AddCompanyScreen: React.FC = () => {
               placeholder={isHindi ? 'क्षेत्र / लैंडमार्क' : 'Area / Landmark'}
               value={address2}
               onChangeText={setAddress2}
-              iconLeft="map-pin"
+              iconLeft="ion:home-outline"
             />
 
             <AppTextInput
@@ -423,7 +425,7 @@ export const AddCompanyScreen: React.FC = () => {
                 setCity(v);
                 if (errors.city) setErrors((prev) => ({ ...prev, city: '' }));
               }}
-              iconLeft="location"
+              iconLeft="ion:location-outline"
               error={errors.city}
             />
 
@@ -435,7 +437,7 @@ export const AddCompanyScreen: React.FC = () => {
                 setState(v);
                 if (errors.state) setErrors((prev) => ({ ...prev, state: '' }));
               }}
-              iconLeft="map-pin"
+              iconLeft="ion:map-outline"
               error={errors.state}
             />
 
@@ -449,7 +451,7 @@ export const AddCompanyScreen: React.FC = () => {
               }}
               keyboardType="number-pad"
               maxLength={6}
-              iconLeft="lock"
+              iconLeft="ion:mail-outline"
               error={errors.pin}
             />
           </View>
@@ -459,8 +461,8 @@ export const AddCompanyScreen: React.FC = () => {
         {currentStep === 3 && (
           <View style={styles.formCard}>
             <View style={styles.cardHeader}>
-              <View style={[styles.cardIconCircle, { backgroundColor: '#EDE9FE' }]}>
-                <AppIcon name="lock" size={18} color="#7C3AED" />
+              <View style={styles.cardIconCircle}>
+                <Ionicons name="shield-outline" size={ms(18)} color="#C62828" />
               </View>
               <View style={styles.cardHeaderTextWrap}>
                 <Text style={styles.cardSectionTitle}>{isHindi ? 'रूट एडमिन क्रेडेंशियल' : 'Root Admin Credentials'}</Text>
@@ -479,7 +481,7 @@ export const AddCompanyScreen: React.FC = () => {
                 if (errors.adminUserId) setErrors((prev) => ({ ...prev, adminUserId: '' }));
               }}
               autoCapitalize="none"
-              iconLeft="person"
+              iconLeft="ion:person-outline"
               error={errors.adminUserId}
             />
 
@@ -492,7 +494,7 @@ export const AddCompanyScreen: React.FC = () => {
                 if (errors.adminPassword) setErrors((prev) => ({ ...prev, adminPassword: '' }));
               }}
               isPassword
-              iconLeft="lock"
+              iconLeft="ion:lock-closed-outline"
               error={errors.adminPassword}
             />
           </View>
@@ -526,7 +528,7 @@ export const AddCompanyScreen: React.FC = () => {
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
-              style={[styles.nextButton, { backgroundColor: '#0284C7' }]}
+              style={styles.nextButton}
               activeOpacity={0.8}
               onPress={handleFinalSubmit}
               disabled={submitting}

@@ -9,6 +9,7 @@ export const styles = StyleSheet.create({
     left: ms(16),
     right: ms(16),
     zIndex: 99999,
+    elevation: 99999,
     alignItems: 'center',
     justifyContent: 'center',
   },

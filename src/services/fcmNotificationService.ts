@@ -80,7 +80,7 @@ async function checkNotificationPermission(): Promise<boolean> {
         const granted = await PermissionsAndroid.check(
           PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
         );
-        console.log('[FCM] Android POST_NOTIFICATIONS check:', granted);
+
         return granted;
       }
       return true;
@@ -88,7 +88,7 @@ async function checkNotificationPermission(): Promise<boolean> {
 
     const messagingInstance = getMessaging();
     const authStatus = await requestPermission(messagingInstance);
-    console.log('[FCM] Firebase requestPermission status:', authStatus);
+
     return (
       authStatus === AuthorizationStatus.AUTHORIZED ||
       authStatus === AuthorizationStatus.PROVISIONAL
@@ -138,7 +138,7 @@ export async function syncFcmTokenToBackend(params: {
   fcmToken: string;
 }): Promise<void> {
   try {
-    console.log('[FCM] Syncing token to backend for:', params.empCode, 'role:', params.role || 'EMPLOYEE');
+
     const response = await apiClient.post(
       '/api/mobile/fcm-token/',
       {
@@ -150,7 +150,7 @@ export async function syncFcmTokenToBackend(params: {
       },
       { 'X-API-Key': ANDROID_API_KEY }
     );
-    console.log('[FCM] Token sync response:', response);
+
   } catch (err) {
     // Non-blocking: backend endpoint may not be deployed yet
     console.warn('[FCM] Token sync failed:', err);
@@ -170,13 +170,13 @@ export async function initFcmNotifications(user: {
   }
 
   const hasPerm = await checkNotificationPermission();
-  console.log('[FCM] Notification permission granted:', hasPerm);
+
 
   const messagingInstance = getMessaging();
 
   try {
     const token = await getToken(messagingInstance);
-    console.log('[FCM] Device FCM Token:', token);
+
     if (token) {
       await syncFcmTokenToBackend({
         empCode,
@@ -200,7 +200,7 @@ export async function initFcmNotifications(user: {
   isInitialized = true;
 
   unsubscribeOnRefresh = onTokenRefresh(messagingInstance, async (newToken: string) => {
-    console.log('[FCM] Token refreshed:', newToken);
+
     await syncFcmTokenToBackend({
       empCode,
       compCode: user.companyId || undefined,
@@ -210,7 +210,7 @@ export async function initFcmNotifications(user: {
   });
 
   unsubscribeOnMessage = onMessage(messagingInstance, async (remoteMessage: any) => {
-    console.log('[FCM] Foreground message received:', remoteMessage);
+
     await displayLocalNotification(remoteMessage);
   });
 

@@ -144,6 +144,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: ms(16),
+    paddingBottom: ms(32),
     gap: ms(12),
   },
   clearBtn: {

@@ -55,21 +55,18 @@ export const checkForInAppUpdate = async (autoShowModal = true): Promise<UpdateI
     const result: UpdateInfo = await InAppUpdateModule.checkNeedsUpdate();
 
     if (result && result.shouldUpdate) {
-      console.log(
-        `[InAppUpdates] Update available from Play Store. Current: ${result.currentVersionName} (${result.currentVersionCode}) -> Store: ${result.availableVersionCode}`
-      );
 
       if (autoShowModal) {
         useUpdateStore.getState().showModal(result);
       }
       return result;
     } else {
-      console.log('[InAppUpdates] App is currently up-to-date.');
+
       return null;
     }
   } catch (error: any) {
     // Normal in debug mode, emulators without Google Play, or sideloaded builds
-    console.log('[InAppUpdates] Check skipped (non-PlayStore install or no connection):', error?.message || error);
+
     return null;
   }
 };

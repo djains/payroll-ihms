@@ -1,175 +1,263 @@
-import { StyleSheet, Dimensions } from 'react-native';
+import { StyleSheet, Platform } from 'react-native';
 import { spacing, borderRadius, shadows, fontSizes, ms } from '../../../theme';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const GRID_GAP = ms(10);
-const CARD_WIDTH = Math.floor((SCREEN_WIDTH - spacing.md * 2 - GRID_GAP * 2 - 2) / 3);
-
 export const styles = StyleSheet.create({
-  container: {
+  scrollContent: {
     paddingHorizontal: spacing.md,
     paddingTop: spacing.xs,
   },
 
-  // Header Bar
-  headerBar: {
+  // ── Hero Banner ──────────────────────────────────────────────────────────
+  heroBanner: {
+    marginHorizontal: -spacing.md,
+    marginTop: -spacing.xs,
+    backgroundColor: '#FFF7F7',
+    borderTopWidth: 1.5,
+    borderTopColor: 'rgba(198, 40, 40, 0.18)',
+    paddingHorizontal: spacing.md,
+    paddingTop: ms(14),
+    paddingBottom: ms(20),
+    overflow: 'hidden',
+  },
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: spacing.sm,
-    marginBottom: spacing.xs,
+    marginBottom: ms(10),
   },
-  headerProfileGroup: {
+  headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
     marginRight: ms(10),
-    gap: ms(10),
+    gap: ms(12),
   },
   avatarCircle: {
-    width: ms(42),
-    height: ms(42),
-    borderRadius: ms(21),
-    backgroundColor: '#0F172A',
+    width: ms(54),
+    height: ms(54),
+    borderRadius: ms(27),
+    backgroundColor: '#C62828',
+    borderWidth: 2.5,
+    borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
     ...shadows.sm,
   },
   avatarInitials: {
     color: '#FFFFFF',
     fontWeight: '800',
-    fontSize: fontSizes.sm,
+    fontSize: ms(18),
   },
-  headerTextWrap: {
+  headerTextGroup: {
     flex: 1,
   },
-  greetingTitle: {
-    fontSize: fontSizes.md,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  greetingSubtitle: {
-    fontSize: fontSizes.xs,
-    color: '#C62828',
+  roleLabel: {
+    fontSize: ms(12),
     fontWeight: '700',
-    marginTop: ms(1),
+    color: '#C62828',
+    lineHeight: ms(15),
   },
-  logoutButton: {
-    width: ms(36),
-    height: ms(36),
-    borderRadius: ms(18),
-    backgroundColor: '#FEE2E2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  // KPI Overview Grid (2x2 equal fit square grid)
-  kpiGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    marginBottom: spacing.md,
-  },
-  kpiTile: {
-    width: (SCREEN_WIDTH - spacing.md * 2 - ms(10)) / 2,
-    backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.xl,
-    paddingHorizontal: ms(12),
-    paddingVertical: ms(12),
-    marginBottom: ms(10),
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    ...shadows.sm,
-  },
-  kpiTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: ms(8),
-    gap: ms(4),
-  },
-  kpiLabel: {
-    flex: 1,
-    fontSize: ms(10.5),
+  nameText: {
+    fontSize: ms(18),
     fontWeight: '800',
-    color: '#64748B',
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
+    fontFamily: Platform.select({ ios: 'AvenirNext-Bold', android: 'sans-serif-condensed' }),
+    color: '#111827',
+    lineHeight: ms(22),
   },
-  kpiIconDot: {
-    width: ms(26),
-    height: ms(26),
-    borderRadius: ms(8),
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  kpiValue: {
-    fontSize: fontSizes.xl,
-    fontWeight: '900',
-    color: '#0F172A',
-    letterSpacing: -0.5,
-  },
-  kpiSubtext: {
-    fontSize: fontSizes.xxs,
+  usernameText: {
+    fontSize: ms(11.5),
     fontWeight: '600',
-    color: '#94A3B8',
+    color: '#4B5563',
     marginTop: ms(2),
   },
-
-  // Section Header
-  sectionHeaderTitle: {
-    fontSize: fontSizes.xxs + 1,
-    fontWeight: '800',
-    color: '#64748B',
-    letterSpacing: 0.8,
-    marginBottom: spacing.sm,
-  },
-
-  // 3-Column Square Cards Grid (Exact matching UnifiedDashboardScreen)
-  cardsGrid: {
+  headerRightGroup: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: GRID_GAP,
-    marginBottom: spacing.md,
+    alignItems: 'center',
+    gap: ms(8),
+    flexShrink: 0,
   },
-  featureCard: {
-    width: CARD_WIDTH,
-    minHeight: CARD_WIDTH + ms(10),
+  iconBtn: {
+    width: ms(38),
+    height: ms(38),
+    borderRadius: ms(19),
     backgroundColor: '#FFFFFF',
-    borderRadius: ms(18),
-    paddingHorizontal: ms(6),
-    paddingVertical: ms(10),
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#F2C6C6',
     alignItems: 'center',
     justifyContent: 'center',
     ...shadows.sm,
   },
-  cardIconWrap: {
-    width: ms(38),
-    height: ms(38),
-    borderRadius: ms(12),
+  identityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: ms(8),
+    marginTop: ms(2),
+  },
+  saBadge: {
+    backgroundColor: '#C62828',
+    paddingHorizontal: ms(8),
+    paddingVertical: ms(3),
+    borderRadius: borderRadius.full,
+  },
+  saBadgeText: {
+    fontSize: ms(9.5),
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.6,
+  },
+  orgText: {
+    fontSize: ms(11.5),
+    fontWeight: '600',
+    color: '#4B5563',
+    flex: 1,
+  },
+
+  // ── Section heading ──────────────────────────────────────────────────────
+  sectionHeading: {
+    fontSize: ms(15),
+    fontWeight: '800',
+    fontFamily: Platform.select({ ios: 'AvenirNext-Bold', android: 'sans-serif-condensed' }),
+    color: '#111827',
+    marginBottom: ms(8),
+    marginTop: ms(12),
+  },
+
+  // ── Crimson overview strip ───────────────────────────────────────────────
+  overviewStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: ms(10),
+    backgroundColor: '#C62828',
+    borderRadius: ms(16),
+    paddingHorizontal: ms(12),
+    paddingVertical: ms(8),
+    marginBottom: ms(6),
+    overflow: 'hidden',
+  },
+  overviewStripIconCircle: {
+    width: ms(40),
+    height: ms(40),
+    borderRadius: ms(20),
+    backgroundColor: 'rgba(255,255,255,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: ms(5),
   },
-  cardTitle: {
-    fontSize: fontSizes.xs - 0.5,
-    fontWeight: '700',
-    color: '#0F172A',
+  overviewStripPct: {
+    fontSize: ms(13),
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  overviewStripTitle: {
+    fontSize: ms(13.5),
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  overviewStripSub: {
+    fontSize: ms(11),
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.85)',
+    marginTop: ms(1),
+  },
+
+  // ── KPI tiles (horizontal scroll) ───────────────────────────────────────
+  // width/height set dynamically in TSX so exactly 3 tiles + peek fit on screen
+  kpiTile: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: ms(14),
+    borderWidth: 1,
+    borderColor: 'rgba(198,40,40,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#7F1D1D',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  kpiIconCircle: {
+    width: ms(32),
+    height: ms(32),
+    borderRadius: ms(10),
+    backgroundColor: '#FCE8E8',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: ms(2),
+  },
+  kpiValue: {
+    fontSize: ms(15),
+    fontWeight: '800',
+    fontFamily: Platform.select({ ios: 'AvenirNext-Bold', android: 'sans-serif-condensed' }),
+    color: '#111827',
+    lineHeight: ms(18),
+  },
+  kpiLabel: {
+    fontSize: ms(9),
+    fontWeight: '600',
+    color: '#6B7280',
+    marginTop: ms(0),
     textAlign: 'center',
-    letterSpacing: -0.2,
-    lineHeight: ms(14),
-    paddingHorizontal: ms(2),
   },
-  cardBadgeValue: {
-    fontSize: fontSizes.xxs,
-    fontWeight: '700',
-    color: '#C62828',
+
+  // Scroll indicator
+  scrollIndicatorWrap: {
+    alignItems: 'center',
     marginTop: ms(3),
+    marginBottom: ms(0),
+  },  scrollIndicatorTrack: {
+    width: ms(48),
+    height: ms(3),
+    borderRadius: ms(2),
+    backgroundColor: '#F2C6C6',
+    overflow: 'hidden',
+  },
+  scrollIndicatorThumb: {
+    position: 'absolute',
+    height: '100%',
+    borderRadius: ms(2),
+    backgroundColor: '#C62828',
+  },
+
+  // ── Admin module cards (2 per row, side by side) ─────────────────────────
+  modulesRow: {
+    flexDirection: 'row',
+    gap: ms(12),
+    marginBottom: ms(8),
+  },
+  // Each card: white, rounded, square-ish, centres icon wrap + label
+  moduleCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: ms(18),
+    borderWidth: 1,
+    borderColor: 'rgba(198,40,40,0.14)',
+    paddingVertical: ms(14),
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: ms(6),
+    shadowColor: '#7F1D1D',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  // Icon wrap: pink rounded square inside card
+  moduleIconWrap: {
+    width: ms(52),
+    height: ms(52),
+    borderRadius: ms(16),
+    backgroundColor: '#FCE8E8',
+    borderWidth: 1,
+    borderColor: 'rgba(198,40,40,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moduleLabel: {
+    fontSize: ms(12),
+    fontWeight: '700',
+    color: '#1C2434',
     textAlign: 'center',
+    paddingHorizontal: ms(8),
+    lineHeight: ms(16),
   },
 });

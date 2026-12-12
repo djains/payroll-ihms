@@ -760,8 +760,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     Keychain.resetGenericPassword().catch(() => { });
     apiClient.setSessionCookie('');
 
-    // Keep notifications (old alerts stay until the user clears them); only hide the badge.
-    // After the next login each user sees only their own notifications.
+    // Clear notifications from memory on logout so the next user never sees previous session's alerts.
     useNotificationStore.getState().resetScope();
 
     set({

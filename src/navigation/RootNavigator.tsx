@@ -23,7 +23,6 @@ import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 import { SuperAdminDashboardScreen } from '../screens/features/superadmin/SuperAdminDashboardScreen';
 import { CompanyListScreen } from '../screens/features/superadmin/CompanyListScreen';
 import { AddCompanyScreen } from '../screens/features/superadmin/AddCompanyScreen';
-import { FeatureSwitchboardScreen } from '../screens/features/superadmin/FeatureSwitchboardScreen';
 import { ImpersonateUserScreen } from '../screens/features/superadmin/ImpersonateUserScreen';
 import { RolePermissionsScreen } from '../screens/features/superadmin/RolePermissionsScreen';
 import { CreateRoleScreen } from '../screens/features/superadmin/CreateRoleScreen';
@@ -90,7 +89,6 @@ const SCREEN_COMPONENTS: Record<string, ScreenRenderer> = {
   CompanyList: CompanyListScreen,
   CompaniesTab: CompanyListScreen,
   AddCompany: AddCompanyScreen,
-  FeatureSwitchboard: FeatureSwitchboardScreen,
   RolePermissions: RolePermissionsScreen,
   CreateRole: CreateRoleScreen,
   ImpersonateUser: ImpersonateUserScreen,

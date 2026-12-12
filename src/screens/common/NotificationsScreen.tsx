@@ -105,7 +105,6 @@ export const NotificationsScreen: React.FC = () => {
     Boolean((currentUser as any)?.isCompanyAdmin);
 
   const visibleNotifications = notifications.filter((n) => {
-    if (isCompanyAdmin) return true;
     if (!n.empCode) return true;
     return n.empCode.toLowerCase() === userEmpCode;
   });
@@ -153,7 +152,7 @@ export const NotificationsScreen: React.FC = () => {
       scrollable
       backgroundColor="#F8FAFC"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#C62828']} tintColor="#C62828" />}
-      contentContainerStyle={[styles.container, { backgroundColor: '#F8FAFC', paddingTop: ms(8) }]}
+      contentContainerStyle={[styles.container, { backgroundColor: '#F8FAFC', paddingTop: ms(8), paddingBottom: ms(100) }]}
     >
       {/* Minimal Top Bar (No Header Card): Back + 3 Tabs (Inbox | Tasks | Notifications) + Mark Read */}
       <View

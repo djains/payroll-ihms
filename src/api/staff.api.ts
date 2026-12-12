@@ -414,10 +414,7 @@ export const staffApi = {
    */
   async getUnitCoords(empCode: string) {
     const url = `${API_ENDPOINTS.MOBILE_UNIT_COORDS}?EMP_CODE=${encodeURIComponent(empCode)}`;
-    console.log(`[API CALL] 🌐 GET ${url}`);
     const res = await apiClient.get(url, { 'X-API-Key': ANDROID_API_KEY });
-    const count = Array.isArray(res.data) ? res.data.length : (res.data ? 1 : 0);
-    console.log(`[API RESPONSE] 📥 GET ${url} -> Success: ${res.success}, Records: ${count}`);
     return res;
   },
 
@@ -450,13 +447,10 @@ export const staffApi = {
    * Record Attendance Punch (Official Android Attendance Punch API)
    */
   async recordPunch(payload: AndroidPunchPayload) {
-    const actionLabel = String(payload.attendances_click).toLowerCase().includes('in') ? 'SHIFT_IN' : 'SHIFT_OUT';
-    console.log(`[API CALL] 🚀 POST ${API_ENDPOINTS.ATTENDANCE_PUNCH} | Emp: ${payload.emp_code} | Action: ${actionLabel}`);
     const res = await apiClient.post(API_ENDPOINTS.ATTENDANCE_PUNCH, payload, {
       'X-API-Key': ANDROID_API_KEY,
       'Content-Type': 'application/json',
     });
-    console.log(`[API RESPONSE] 📥 POST ${API_ENDPOINTS.ATTENDANCE_PUNCH} -> Success: ${res.success}`);
     return res;
   },
 

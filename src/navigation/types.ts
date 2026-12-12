@@ -14,7 +14,6 @@ export type ScreenName =
   | 'CompanyList'
   | 'CompanyDetail'
   | 'AddCompany'
-  | 'FeatureSwitchboard'
   | 'RolePermissions'
   | 'CreateRole'
   | 'ImpersonateUser'

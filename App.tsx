@@ -19,8 +19,8 @@ export default function App() {
       <RootNavigator />
       <LiveShiftTracker />
       <OfflineBanner />
-      <AppToast />
       <UpdatePromptModal />
+      <AppToast />
     </SafeAreaProvider>
   );
 }

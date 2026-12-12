@@ -16,7 +16,8 @@ let activeScope: { empCode: string; isAdmin: boolean } | null = null;
 
 function isInScope(n: NotificationItem): boolean {
   if (!activeScope) return true;
-  if (activeScope.isAdmin) return true;
+  // Every user — including admins — only sees notifications addressed to them
+  // or broadcast notifications with no empCode
   return !n.empCode || n.empCode.toLowerCase() === activeScope.empCode;
 }
 
@@ -191,7 +192,9 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
 
   resetScope: () => {
     activeScope = null;
-    set({ unreadCount: 0, isOpen: false });
+    // Clear in-memory list on logout so the next user never sees the previous session's notifications
+    hydratePromise = null;
+    set({ notifications: [], unreadCount: 0, isOpen: false });
   },
 
   /**
