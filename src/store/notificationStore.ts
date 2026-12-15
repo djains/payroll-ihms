@@ -112,7 +112,7 @@ export interface NotificationItem {
   read: boolean;
   targetScreen?: string;
   targetParams?: any;
-  category: 'GEOFENCE' | 'PUNCH_IN' | 'PUNCH_OUT' | 'SALARY' | 'LEAVE' | 'NOTICE';
+  category: 'GEOFENCE' | 'PUNCH_IN' | 'PUNCH_OUT' | 'SALARY' | 'LEAVE' | 'NOTICE' | 'FCM_ALERT' | 'TASK';
   empCode?: string;
   empName?: string;
   unitCode?: string;
@@ -129,6 +129,7 @@ interface NotificationState {
   markAllAsRead: () => void;
   hydrateNotifications: () => Promise<void>;
   clearNotifications: () => void;
+  clearNotificationsByIds: (ids: string[]) => void;
   /** Logout: hide the badge but keep every saved notification. */
   resetScope: () => void;
   syncNotifications: (currentUser: any) => Promise<void>;
@@ -186,6 +187,13 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   clearNotifications: () => {
     // The ONLY place notifications are removed: the user's own "Clear All"
     const remaining = get().notifications.filter((n) => !isInScope(n));
+    set({ notifications: remaining, unreadCount: countUnread(remaining) });
+    saveNotifications(remaining);
+  },
+
+  clearNotificationsByIds: (ids: string[]) => {
+    const idSet = new Set(ids);
+    const remaining = get().notifications.filter((n) => !idSet.has(n.id));
     set({ notifications: remaining, unreadCount: countUnread(remaining) });
     saveNotifications(remaining);
   },

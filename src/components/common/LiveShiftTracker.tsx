@@ -9,6 +9,8 @@ import { showToast } from '../../store/toastStore';
 import { apiClient, API_ENDPOINTS, staffApi } from '../../api';
 import { ANDROID_API_KEY, apiConfig } from '../../api/config';
 import { reportSiteLeaveAlert } from '../../services/fcmNotificationService';
+import { mobileSettingsApi } from '../../api/mobileSettings.api';
+import { isDeviceGpsEnabled } from '../../utils/deviceId';
 
 const { LiveLocationModule } = NativeModules;
 const WebViewComponent: any = WebView;
@@ -229,6 +231,33 @@ export const LiveShiftTracker: React.FC = () => {
 
   // 3. Android Native Foreground Service & Background Location Permission
   const useNativeAndroidTracker = Platform.OS === 'android' && Boolean(LiveLocationModule);
+  const lastGpsOffAlertRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!isTrackableWorker || !isShiftActive || Platform.OS !== 'android') return;
+    let active = true;
+    const checkGps = async () => {
+      const enabled = await isDeviceGpsEnabled();
+      if (!active || enabled) return;
+      const now = Date.now();
+      if (now - lastGpsOffAlertRef.current < 5 * 60 * 1000) return;
+      lastGpsOffAlertRef.current = now;
+      mobileSettingsApi
+        .reportGpsOff(
+          empCode,
+          currentUser?.name || empCode,
+          currentUser?.companyId || (currentUser?.scope as any)?.comp_code || '',
+          currentUser?.branchOrUnit || ''
+        )
+        .catch(() => {});
+    };
+    checkGps();
+    const timer = setInterval(checkGps, 30_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [isTrackableWorker, isShiftActive, empCode, currentUser]);
 
   useEffect(() => {
     if (!useNativeAndroidTracker) {

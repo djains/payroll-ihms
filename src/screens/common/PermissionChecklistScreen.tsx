@@ -21,7 +21,7 @@ import { styles } from './PermissionChecklistScreen.styles';
 import { useTranslation } from '../../i18n';
 
 interface PermItem {
-  key: 'location' | 'background' | 'camera' | 'notifications';
+  key: 'location' | 'background' | 'camera' | 'notifications' | 'deviceLock';
   title: string;
   description: string;
   icon: string;
@@ -32,11 +32,21 @@ export const PermissionChecklistScreen: React.FC = () => {
   const {
     status,
     isBackgroundGranted,
+    isDeviceLocked,
+    isDeviceLockSupported,
     checkPermissions,
     requestPermissions,
     requestBackgroundPermission,
+    lockCurrentDevice,
   } = usePermissionStore();
-  const { logout } = useAuthStore();
+  const { currentUser, logout } = useAuthStore();
+  const isEmployeeUser = Boolean(
+    currentUser &&
+      currentUser.role !== 'SUPER_ADMIN' &&
+      currentUser.role !== 'COMPANY_ADMIN'
+  );
+  const empCode = currentUser?.empCode || currentUser?.username || '';
+  const compCode = currentUser?.companyId || (currentUser?.scope as any)?.comp_code || '';
   const { isHindi } = useTranslation();
   const { ms, maxContentWidth, isTablet } = useResponsive();
   const { height } = useWindowDimensions();
@@ -80,12 +90,36 @@ export const PermissionChecklistScreen: React.FC = () => {
       icon: 'notifications-outline',
       granted: Boolean(status?.notifications),
     },
+    ...(isEmployeeUser && isDeviceLockSupported
+      ? [
+          {
+            key: 'deviceLock' as const,
+            title: isHindi ? 'डिवाइस लॉक' : 'Device Lock',
+            description: isHindi
+              ? 'इस मोबाइल डिवाइस को अपने खाते से लॉक करना अनिवार्य है।'
+              : 'Compulsory: Lock this mobile device to your employee account.',
+            icon: 'phone-portrait-outline',
+            granted: Boolean(isDeviceLocked),
+          },
+        ]
+      : []),
   ];
 
   const grantedCount = items.filter((i) => i.granted).length;
 
   const handleAllowSingle = async (key: PermItem['key']) => {
-    if (busy || Platform.OS !== 'android') return;
+    if (busy) return;
+    if (key === 'deviceLock') {
+      if (!empCode) return;
+      setBusy(true);
+      try {
+        await lockCurrentDevice(empCode, compCode);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (Platform.OS !== 'android') return;
     setBusy(true);
     try {
       if (key === 'location') {
@@ -284,7 +318,13 @@ export const PermissionChecklistScreen: React.FC = () => {
                 >
                   <Ionicons name="checkmark-circle" size={15} color="#15803D" />
                   <Text style={[styles.statusTextGranted, { fontSize: ms(11) }]}>
-                    {isHindi ? 'स्वीकृत' : 'Allowed'}
+                    {item.key === 'deviceLock'
+                      ? isHindi
+                        ? 'लॉक्ड'
+                        : 'Locked'
+                      : isHindi
+                      ? 'स्वीकृत'
+                      : 'Allowed'}
                   </Text>
                 </View>
               ) : (
@@ -298,7 +338,13 @@ export const PermissionChecklistScreen: React.FC = () => {
                   activeOpacity={0.8}
                 >
                   <Text style={[styles.allowSmallText, { fontSize: ms(11.5) }]}>
-                    {isHindi ? 'अनुमति दें' : 'Allow'}
+                    {item.key === 'deviceLock'
+                      ? isHindi
+                        ? 'लॉक करें'
+                        : 'Lock Device'
+                      : isHindi
+                      ? 'अनुमति दें'
+                      : 'Allow'}
                   </Text>
                 </TouchableOpacity>
               )}

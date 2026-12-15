@@ -51,6 +51,10 @@ export type ScreenName =
   | 'LeaveApply'
   | 'PettyCash'
   | 'SalarySlip'
+  | 'AttendanceQuery'
+  | 'AttendanceQueryAdmin'
+  | 'AssignedTasks'
+  | 'UnitPunchRecords'
 
   // Supervisor Features
   | 'SupervisorDashboard'

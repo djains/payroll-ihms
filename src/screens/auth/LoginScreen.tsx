@@ -23,7 +23,7 @@ import { useResponsive } from '../../theme/responsive';
 import { adminLoginSchema } from '../../utils/validation';
 import { CompanyOption } from './CompanySelectScreen';
 
-const ngGlobalLogo = require('../../assests/ng_global_logo.png');
+const ngGlobalLogo = require('../../assests/ng_global_logo.webp');
 
 interface LoginScreenProps {
   selectedCompany?: CompanyOption | null;

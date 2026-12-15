@@ -12,8 +12,8 @@ export const ANDROID_API_KEY = 'c_iwIXRC1zx-ejzyaazVOTWbx8mlCR9fZRdN7gBoAoc';
 
 // Live Render Cloud Backend
 // const DEFAULT_HOST = 'https://ihms-backend-2.onrender.com';
-// const DEFAULT_HOST = 'https://abhi-render-payroll.onrender.com';
-const DEFAULT_HOST = 'https://payroll.coreal.in'
+const DEFAULT_HOST = 'https://abhi-render-payroll.onrender.com';
+// const DEFAULT_HOST = 'https://payroll.coreal.in'
 // const DEFAULT_HOST = 'http://192.168.1.24:8000';
 class ApiConfig {
   private baseUrl: string = DEFAULT_HOST;
@@ -58,6 +58,8 @@ export const API_ENDPOINTS = {
   ATTENDANCE_LOGS: '/api/attendance/android-logs/',
   ATTENDANCE_PUNCH: '/api/attendance/android-punch/',
   ATTENDANCE_BREAK: '/api/attendance/break-punch/',
+  MOBILE_SETTINGS: '/api/attendance/mobile-settings/',
+  MOBILE_GPS_OFF_ALERT: '/api/mobile/gps-off-alert/',
   MOBILE_MONTH_ATTENDANCE: '/api/mobile/Getemployeemonthattendances/',
   MOBILE_EMPLOYEE_SHIFT: '/api/mobile/GetEmployeeShift/',
   MOBILE_INOUT_TIME: '/api/mobile/GETINOUTTIME/',
@@ -78,6 +80,7 @@ export const API_ENDPOINTS = {
   STAFF_SALARY_PRO_LIST: '/api/payroll/staff-salary-details/pro_list/',
   STAFF_SALARY_PDF: '/api/payroll/staff-salary-details/salary_pdf/',
   EMPLOYEES: '/api/hr/employees/',
+  ASSIGNED_TASKS: '/api/hr/assigned-tasks/',
 
   // Supervisor Operations
   SITE_AUDITS: '/api/masters/site-audits/',

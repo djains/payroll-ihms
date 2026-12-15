@@ -41,8 +41,16 @@ function pushFcmToNotificationStore(remoteMessage: any): void {
       ? 'PUNCH_IN'
       : rawType === 'PUNCH_OUT_REMINDER'
       ? 'PUNCH_OUT'
-      : 'NOTICE';
-  const type = rawType === 'SITE_LEAVE' ? 'warning' : 'info';
+      : rawType === 'TASK_ASSIGNED'
+      ? 'TASK'
+      : 'FCM_ALERT';
+  const type =
+    rawType === 'PUNCH_IN_REMINDER' ||
+    rawType === 'PUNCH_OUT_REMINDER' ||
+    rawType === 'EMPLOYEE_LOGOUT' ||
+    rawType === 'TASK_ASSIGNED'
+      ? 'info'
+      : 'warning';
 
   useNotificationStore.getState().addNotification({
     title,
@@ -55,6 +63,8 @@ function pushFcmToNotificationStore(remoteMessage: any): void {
     targetScreen:
       rawType === 'PUNCH_IN_REMINDER' || rawType === 'PUNCH_OUT_REMINDER'
         ? 'GeofencePunch'
+        : rawType === 'TASK_ASSIGNED'
+        ? 'AssignedTasks'
         : 'UnifiedDashboard',
   });
 }

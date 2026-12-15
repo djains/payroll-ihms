@@ -36,6 +36,9 @@ import { AdminSalarySlipScreen } from '../screens/features/superadmin/AdminSalar
 import { DocumentVerifyScreen } from '../screens/features/superadmin/DocumentVerifyScreen';
 import { CompanyAttendanceReviewScreen } from '../screens/features/superadmin/CompanyAttendanceReviewScreen';
 import { CompanyWorkImagesReviewScreen } from '../screens/features/superadmin/CompanyWorkImagesReviewScreen';
+import { AttendanceQueryAdminScreen } from '../screens/features/superadmin/AttendanceQueryAdminScreen';
+import { AssignedTasksScreen } from '../screens/features/operations/AssignedTasksScreen';
+import { UnitPunchRecordsScreen } from '../screens/features/superadmin/UnitPunchRecordsScreen';
 
 // Common Dashboard Screens
 import { ProfileScreen } from '../screens/common/ProfileScreen';
@@ -53,6 +56,7 @@ import { SalarySlipScreen } from '../screens/features/salary/SalarySlipScreen';
 import { LeaveApplyScreen } from '../screens/features/leave/LeaveApplyScreen';
 import { HKLeaveApplyScreen } from '../screens/features/leave/HKLeaveApplyScreen';
 import { LeaveApprovalScreen } from '../screens/features/leave/LeaveApprovalScreen';
+import { AttendanceQueryScreen } from '../screens/features/attendance/AttendanceQueryScreen';
 
 // Feature: Audit & Quality
 import { SiteAuditScreen } from '../screens/features/audit/SiteAuditScreen';
@@ -102,6 +106,9 @@ const SCREEN_COMPONENTS: Record<string, ScreenRenderer> = {
   DocumentVerify: DocumentVerifyScreen,
   CompanyAttendanceReview: CompanyAttendanceReviewScreen,
   CompanyWorkImagesReview: CompanyWorkImagesReviewScreen,
+  AttendanceQueryAdmin: AttendanceQueryAdminScreen,
+  AssignedTasks: AssignedTasksScreen,
+  UnitPunchRecords: UnitPunchRecordsScreen,
 
   // Common Tabs & Dashboards
   UnifiedDashboard: UnifiedDashboardScreen,
@@ -126,6 +133,7 @@ const SCREEN_COMPONENTS: Record<string, ScreenRenderer> = {
   DocumentStatus: DocumentStatusScreen,
   LeaveApply: LeaveApplyScreen,
   LeaveApproval: LeaveApprovalScreen,
+  AttendanceQuery: AttendanceQueryScreen,
   PettyCash: PettyCashScreen,
   SalarySlip: SalarySlipScreen,
 
@@ -171,8 +179,17 @@ const NavigationRouter: React.FC = () => {
   const {
     status: permStatus,
     isBackgroundGranted,
+    isDeviceLocked,
     checkPermissions,
+    checkDeviceLockStatus,
   } = usePermissionStore();
+  const isEmployeeUser = Boolean(
+    currentUser &&
+      currentUser.role !== 'SUPER_ADMIN' &&
+      currentUser.role !== 'COMPANY_ADMIN'
+  );
+  const empCode = currentUser?.empCode || currentUser?.username || '';
+  const compCode = currentUser?.companyId || (currentUser?.scope as any)?.comp_code || '';
   const { currentRoute, history } = useNavigationState();
   const { reset, goBack } = useNavigation();
 
@@ -190,19 +207,23 @@ const NavigationRouter: React.FC = () => {
   useEffect(() => {
     if (!isAuthenticated) return;
     checkPermissions(true);
+    if (isEmployeeUser && empCode) {
+      checkDeviceLockStatus(empCode, compCode);
+    }
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'active') {
         checkPermissions(true);
       }
     });
     return () => sub.remove();
-  }, [isAuthenticated, currentRoute.name, checkPermissions]);
+  }, [isAuthenticated, currentRoute.name, checkPermissions, isEmployeeUser, empCode, compCode, checkDeviceLockStatus]);
 
   const allPermissionsGranted =
     Boolean(permStatus?.location) &&
     Boolean(permStatus?.camera) &&
     Boolean(permStatus?.notifications) &&
-    Boolean(isBackgroundGranted);
+    Boolean(isBackgroundGranted) &&
+    (!isEmployeeUser || Boolean(isDeviceLocked));
 
   useEffect(() => {
     if (isAuthenticated && allPermissionsGranted && currentUser) {

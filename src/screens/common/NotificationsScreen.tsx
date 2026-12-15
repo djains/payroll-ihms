@@ -35,7 +35,7 @@ function formatRelativeTime(isoStr: string, isHindi: boolean): string {
 export const NotificationsScreen: React.FC = () => {
   const { isHindi } = useTranslation();
   const { currentUser } = useAuthStore();
-  const { notifications, unreadCount, markAsRead, markAllAsRead, clearNotifications, syncNotifications } =
+  const { notifications, unreadCount, markAsRead, markAllAsRead, clearNotificationsByIds, syncNotifications } =
     useNotificationStore();
   const { goBack, navigate } = useNavigation();
 
@@ -106,17 +106,27 @@ export const NotificationsScreen: React.FC = () => {
 
   const visibleNotifications = notifications.filter((n) => {
     if (!n.empCode) return true;
+    if (isCompanyAdmin && (n.category === 'FCM_ALERT' || n.category === 'GEOFENCE')) {
+      return true;
+    }
     return n.empCode.toLowerCase() === userEmpCode;
   });
   const myUnreadCount = visibleNotifications.filter((n) => !n.read).length;
 
-  // Alerts & reminders (site-leave / geofence warnings, punch IN / OUT reminders) appear ONLY in the Alerts tab
+  // Alerts & reminders (site-leave / geofence warnings, punch IN / OUT reminders, FCM alerts) appear ONLY in the Alerts tab
   const isAlertOrReminder = (n: { category: string }) =>
-    n.category === 'GEOFENCE' || n.category === 'PUNCH_IN' || n.category === 'PUNCH_OUT';
+    n.category === 'GEOFENCE' ||
+    n.category === 'PUNCH_IN' ||
+    n.category === 'PUNCH_OUT' ||
+    n.category === 'FCM_ALERT';
 
   const alertNotifications = visibleNotifications.filter(isAlertOrReminder);
-  const inboxNotifications = visibleNotifications.filter((n) => !isAlertOrReminder(n));
-  const taskNotifications = inboxNotifications.filter((n) => Boolean(n.targetScreen));
+  const inboxNotifications = visibleNotifications.filter(
+    (n) => !isAlertOrReminder(n) && n.category !== 'TASK'
+  );
+  const taskNotifications = visibleNotifications.filter(
+    (n) => n.category === 'TASK' || (!isAlertOrReminder(n) && Boolean(n.targetScreen))
+  );
 
   const displayedList =
     activeTab === 'inbox'
@@ -412,12 +422,17 @@ export const NotificationsScreen: React.FC = () => {
           let iconName = 'notifications-outline';
           let actionLabel = isHindi ? 'विवरण देखें' : 'View Details';
 
-          if (item.category === 'GEOFENCE') {
+          if (item.category === 'GEOFENCE' || item.category === 'FCM_ALERT') {
             iconName = 'warning-outline';
-            actionLabel = isHindi ? 'लोकेशन देखें' : 'View Location';
+            actionLabel = item.category === 'GEOFENCE'
+              ? isHindi ? 'लोकेशन देखें' : 'View Location'
+              : isHindi ? 'विवरण देखें' : 'View Details';
           } else if (item.category === 'PUNCH_IN' || item.category === 'PUNCH_OUT') {
             iconName = 'time-outline';
             actionLabel = isHindi ? 'पंच पर जाएं' : 'Go to Punch';
+          } else if (item.category === 'TASK') {
+            iconName = 'checkbox-outline';
+            actionLabel = isHindi ? 'कार्य देखें' : 'View Task';
           } else if (item.category === 'SALARY') {
             iconName = 'document-text-outline';
             actionLabel = isHindi ? 'वेतन पर्ची देखें' : 'View Salary Slip';
@@ -474,16 +489,26 @@ export const NotificationsScreen: React.FC = () => {
       )}
       </Animated.View>
 
-      {/* Footer Clear All */}
-      {visibleNotifications.length > 0 && (
+      {/* Footer Clear All (Tab-wise) */}
+      {displayedList.length > 0 && (
         <View style={styles.footerActions}>
           <TouchableOpacity
             style={styles.clearBtn}
-            onPress={clearNotifications}
+            onPress={() => clearNotificationsByIds(displayedList.map((n) => n.id))}
             activeOpacity={0.7}
           >
             <Text style={styles.clearBtnText}>
-              {isHindi ? 'सभी सूचनाएं हटाएं' : 'Clear All Notifications'}
+              {activeTab === 'inbox'
+                ? isHindi
+                  ? 'इनबॉक्स खाली करें'
+                  : 'Clear Inbox'
+                : activeTab === 'tasks'
+                ? isHindi
+                  ? 'सभी कार्य हटाएं'
+                  : 'Clear Tasks'
+                : isHindi
+                ? 'सभी अलर्ट हटाएं'
+                : 'Clear Alerts'}
             </Text>
           </TouchableOpacity>
         </View>

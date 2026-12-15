@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -16,6 +17,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Base64
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -343,5 +345,33 @@ class LiveLocationModule(private val reactContext: ReactApplicationContext) :
                 .build()
             nm.notify(fileName.hashCode(), notif)
         } catch (_: Exception) {}
+    }
+
+    @ReactMethod
+    fun getDeviceId(promise: Promise) {
+        try {
+            val id = Settings.Secure.getString(reactContext.contentResolver, Settings.Secure.ANDROID_ID) ?: ""
+            promise.resolve(id)
+        } catch (e: Exception) {
+            promise.reject("DEVICE_ID_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun isGpsEnabled(promise: Promise) {
+        try {
+            val lm = reactContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            val enabled = if (lm == null) {
+                false
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                lm.isLocationEnabled
+            } else {
+                lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                    lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            }
+            promise.resolve(enabled)
+        } catch (_: Exception) {
+            promise.resolve(true)
+        }
     }
 }

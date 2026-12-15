@@ -2091,6 +2091,18 @@ export const UnifiedDashboardScreen: React.FC = () => {
       targetScreen: 'LeaveApply',
       requiredMenus: ['Leave Apply'],
     },
+    // 3b. Attendance Query
+    {
+      id: 'attendance_query',
+      title: 'Attendance Query',
+      getSubtitle: () => 'Missed Punch',
+      icon: 'calendar',
+      bgColor: '#FEF3C7',
+      iconColor: '#D97706',
+      badgeColor: '#B45309',
+      targetScreen: 'AttendanceQuery',
+      requiredMenus: ['Attendance Sheet', 'Android Attendance Logs'],
+    },
     // 4. KYC Dossier
     {
       id: 'kyc',
@@ -2408,6 +2420,43 @@ export const UnifiedDashboardScreen: React.FC = () => {
       targetScreen: 'CompanyWorkImagesReview',
       isAvailable: () => isCompanyAdmin,
     },
+    // 28. Attendance Query Review (Company Admin)
+    {
+      id: 'admin_attendance_query',
+      title: 'Query Review',
+      getSubtitle: () => 'Punch Corrections',
+      icon: 'calendar',
+      bgColor: '#FEF3C7',
+      iconColor: '#D97706',
+      badgeColor: '#B45309',
+      targetScreen: 'AttendanceQueryAdmin',
+      isAvailable: () => isCompanyAdmin,
+    },
+    // 29. Assign Tasks (Company Admin)
+    {
+      id: 'admin_assign_tasks',
+      title: 'Assign Tasks',
+      getSubtitle: () => 'Employee & Unit Tasks',
+      icon: 'checkbox',
+      bgColor: '#FEE2E2',
+      iconColor: '#C62828',
+      badgeColor: '#991B1B',
+      targetScreen: 'AssignedTasks',
+      isAvailable: () => isCompanyAdmin,
+    },
+    // 30. My Tasks (Employee — gated by Role RBAC 'To Do List')
+    {
+      id: 'emp_assigned_tasks',
+      title: 'My Tasks',
+      getSubtitle: () => 'View & Update Tasks',
+      icon: 'checkbox',
+      bgColor: '#E0F2FE',
+      iconColor: '#0284C7',
+      badgeColor: '#0369A1',
+      targetScreen: 'AssignedTasks',
+      requiredMenus: ['To Do List'],
+      isAvailable: (hasAccess) => !isCompanyAdmin && hasAccess('To Do List'),
+    },
   ];
 
   // Dynamic Filtering: Render features based on user role & backend permissions
@@ -2420,6 +2469,8 @@ export const UnifiedDashboardScreen: React.FC = () => {
         'admin_workers_list',
         'admin_attendance_review',
         'admin_work_images_review',
+        'admin_attendance_query',
+        'admin_assign_tasks',
         'admin_salary_slips',
         'admin_doc_verify',
         'admin_create_role',
@@ -2436,6 +2487,8 @@ export const UnifiedDashboardScreen: React.FC = () => {
       // These cards are strictly Company Admin only — never show to any other role
       if (card.id === 'admin_attendance_review') return false;
       if (card.id === 'admin_work_images_review') return false;
+      if (card.id === 'admin_attendance_query') return false;
+      if (card.id === 'admin_assign_tasks') return false;
       if (card.id === 'admin_leave_policy') return false;
       if (card.id === 'admin_add_staff') return false;
       if (card.id === 'admin_workers_list') return false;
@@ -2463,6 +2516,205 @@ export const UnifiedDashboardScreen: React.FC = () => {
     !isCompanyAdmin &&
     (hasMenuAccess('Attendance Sheet') || hasMenuAccess('Android Attendance Logs'));
 
+  const stickyCompanyDetailsHeader =
+    !isCompanyAdmin && (assignedUnitName || companyName)
+      ? (() => {
+          const cityLine =
+            [assignedUnitCity, assignedUnitState].filter(Boolean).join(', ') ||
+            [companyCity, companyState].filter(Boolean).join(', ');
+          const dash = '—';
+          const cells = [
+            { icon: 'briefcase-outline', label: isHindi ? 'शिफ्ट' : 'Shift', value: branchInfo?.shift || dash },
+            { icon: 'log-in-outline', label: isHindi ? 'शिफ्ट समय' : 'Shift Time', value: branchInfo?.time || dash },
+            { icon: 'hourglass-outline', label: isHindi ? 'ड्यूटी घंटे' : 'Duty Hours', value: branchInfo?.hours || dash },
+            { icon: 'people-outline', label: isHindi ? 'पद' : 'Designation', value: currentUser?.designation || (currentUser as any)?.role || dash },
+            { icon: 'pricetag-outline', label: isHindi ? 'यूनिट कोड' : 'Unit Code', value: branchInfo?.unitCode || dash },
+            { icon: 'navigate-outline', label: isHindi ? 'शहर / क्षेत्र' : 'City / Region', value: cityLine || dash },
+          ];
+          return (
+            <View
+              style={{
+                zIndex: isBranchOpen ? 45 : 20,
+              }}
+            >
+              <View
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  borderWidth: 1,
+                  borderColor: isBranchOpen ? 'rgba(198,40,40,0.30)' : 'rgba(229, 231, 235, 0.95)',
+                  borderRadius: ms(14),
+                  elevation: 3,
+                  shadowColor: '#0F172A',
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: 0.06,
+                  shadowRadius: 6,
+                  position: 'relative',
+                  zIndex: 60,
+                }}
+              >
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    const next = !isBranchOpen;
+                    setIsBranchOpen(next);
+                    if (next) loadBranchInfo();
+                  }}
+                  style={{
+                    paddingVertical: ms(10),
+                    paddingHorizontal: ms(12),
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: ms(8),
+                  }}
+                >
+                  <View
+                    style={{
+                      width: ms(30),
+                      height: ms(30),
+                      borderRadius: ms(9),
+                      backgroundColor: '#FCE8E8',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Ionicons name="business-outline" size={ms(16)} color="#C62828" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: ms(12), fontWeight: '700', color: '#111827' }} numberOfLines={1}>
+                      {assignedUnitName || companyName}
+                    </Text>
+                    {cityLine ? (
+                      <Text style={{ fontSize: ms(10.5), fontWeight: '500', color: '#6B7280', marginTop: ms(1) }} numberOfLines={1}>
+                        {cityLine}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {companyName && assignedUnitName && companyName !== assignedUnitName ? (
+                    <View
+                      style={{
+                        backgroundColor: '#FCE8E8',
+                        paddingVertical: ms(4),
+                        paddingHorizontal: ms(10),
+                        borderRadius: 999,
+                        maxWidth: '38%',
+                      }}
+                    >
+                      <Text style={{ fontSize: ms(10), fontWeight: '800', color: '#C62828' }} numberOfLines={1}>
+                        {companyName}
+                      </Text>
+                    </View>
+                  ) : null}
+                  <View
+                    style={{
+                      width: ms(22),
+                      height: ms(22),
+                      borderRadius: ms(11),
+                      backgroundColor: '#FCE8E8',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Ionicons name={isBranchOpen ? 'chevron-down' : 'chevron-up'} size={ms(14)} color="#C62828" />
+                  </View>
+                </TouchableOpacity>
+
+                {isBranchOpen && (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      right: 0,
+                      bottom: '100%',
+                      marginBottom: ms(6),
+                      backgroundColor: '#FFFFFF',
+                      borderWidth: 1,
+                      borderColor: 'rgba(198,40,40,0.30)',
+                      borderRadius: ms(14),
+                      paddingHorizontal: ms(8),
+                      paddingTop: ms(8),
+                      paddingBottom: ms(10),
+                      elevation: 14,
+                      shadowColor: '#7F1D1D',
+                      shadowOffset: { width: 0, height: -6 },
+                      shadowOpacity: 0.14,
+                      shadowRadius: 14,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(6), paddingHorizontal: ms(4), paddingBottom: ms(6), marginBottom: ms(2), borderBottomWidth: 1, borderBottomColor: '#F3F4F6' }}>
+                      <Ionicons name="information-circle-outline" size={ms(14)} color="#C62828" />
+                      <Text style={{ flex: 1, fontSize: ms(11.5), fontWeight: '800', color: '#111827' }} numberOfLines={1}>
+                        {isHindi ? 'शाखा और शिफ्ट विवरण' : 'Branch & Shift Details'}
+                      </Text>
+                    </View>
+                    {branchLoading && !branchInfo ? (
+                      <View style={{ paddingVertical: ms(14), alignItems: 'center' }}>
+                        <ActivityIndicator size="small" color="#C62828" />
+                      </View>
+                    ) : (
+                      <>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                          {cells.map((cell) => (
+                            <View
+                              key={cell.label}
+                              style={{ width: '50%', flexDirection: 'row', alignItems: 'center', gap: ms(7), paddingHorizontal: ms(4), paddingVertical: ms(6) }}
+                            >
+                              <View
+                                style={{
+                                  width: ms(26),
+                                  height: ms(26),
+                                  borderRadius: ms(8),
+                                  backgroundColor: '#FCE8E8',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                <Ionicons name={cell.icon} size={ms(13)} color="#C62828" />
+                              </View>
+                              <View style={{ flex: 1, minWidth: 0 }}>
+                                <Text style={{ fontSize: ms(9.5), fontWeight: '600', color: '#9CA3AF' }} numberOfLines={1}>
+                                  {cell.label}
+                                </Text>
+                                <Text
+                                  style={{ fontSize: ms(12), fontWeight: '700', color: '#262B36', marginTop: ms(1) }}
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                  minimumFontScale={0.75}
+                                >
+                                  {cell.value}
+                                </Text>
+                              </View>
+                            </View>
+                          ))}
+                        </View>
+                        {branchInfo?.address ? (
+                          <View
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: ms(6),
+                              backgroundColor: '#F6F7F9',
+                              borderRadius: ms(10),
+                              paddingHorizontal: ms(10),
+                              paddingVertical: ms(7),
+                              marginTop: ms(4),
+                            }}
+                          >
+                            <Ionicons name="location-outline" size={ms(13)} color="#C62828" />
+                            <Text style={{ flex: 1, fontSize: ms(11), fontWeight: '500', color: '#4B5563' }} numberOfLines={2}>
+                              {branchInfo.address}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </>
+                    )}
+                  </View>
+                )}
+              </View>
+            </View>
+          );
+        })()
+      : null;
+
   return (
     <View style={{ flex: 1, backgroundColor: '#F8FAFC', overflow: 'hidden' }}>
       <AppScreenContainer
@@ -2478,7 +2730,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
             progressBackgroundColor="#FFFFFF"
           />
         }
-        contentContainerStyle={[styles.container, { paddingBottom: Math.max(insets.bottom, ms(16)) + ms(96) }]}
+        contentContainerStyle={[styles.container, { paddingBottom: ms(18) }]}
       >
       {/* Balanced Light-Blush Hero Banner (Reference Design, Full Width Edge-to-Edge) */}
       <View
@@ -3080,6 +3332,8 @@ export const UnifiedDashboardScreen: React.FC = () => {
             RolePermissions: 'lock-closed-outline',
             LeavePolicy: 'calendar-outline',
             LeaveApproval: 'checkmark-done-outline',
+            AttendanceQueryAdmin: 'document-text-outline',
+            AssignedTasks: 'checkbox-outline',
           };
           const ADMIN_TITLES: Record<string, [string, string]> = {
             SiteUnits: ['Site Units', 'साइट यूनिट्स'],
@@ -3087,6 +3341,8 @@ export const UnifiedDashboardScreen: React.FC = () => {
             WorkersList: ['Workers', 'कर्मचारी सूची'],
             CompanyAttendanceReview: ['Punch Photos', 'पंच फ़ोटो'],
             CompanyWorkImagesReview: ['Work Photos', 'कार्य फ़ोटो'],
+            AttendanceQueryAdmin: ['Query Review', 'क्वेरी समीक्षा'],
+            AssignedTasks: ['Assign Tasks', 'कार्य आवंटन'],
             AdminSalarySlip: ['Salary Slip', 'सैलरी स्लिप'],
             DocumentVerify: ['Doc Verify', 'दस्तावेज़ सत्यापन'],
             CreateRole: ['Create Role', 'भूमिका बनाएं'],
@@ -3095,7 +3351,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
             LeaveApproval: ['Approvals', 'छुट्टी स्वीकृति'],
           };
           // Same tile look as the employee bottom tab bar: pink rounded tile + crimson icon + label below
-          const COLS = 4;
+          const COLS = 3;
           const adminTile = Math.min(ms(58), Math.floor((winWidth - ms(32) - ms(24)) / COLS) - ms(14));
           const adminTileH = Math.round(adminTile * 0.92);
           const adminTileR = Math.round(adminTile * 0.3);
@@ -4048,199 +4304,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
           </View>
         )}
 
-        {/* Branch & Company Details Card (dropdown: shift & unit details) */}
-        {!isCompanyAdmin && (assignedUnitName || companyName) && (() => {
-          const cityLine =
-            [assignedUnitCity, assignedUnitState].filter(Boolean).join(', ') ||
-            [companyCity, companyState].filter(Boolean).join(', ');
-          const dash = '—';
-          const cells = [
-            { icon: 'briefcase-outline', label: isHindi ? 'शिफ्ट' : 'Shift', value: branchInfo?.shift || dash },
-            { icon: 'log-in-outline', label: isHindi ? 'शिफ्ट समय' : 'Shift Time', value: branchInfo?.time || dash },
-            { icon: 'hourglass-outline', label: isHindi ? 'ड्यूटी घंटे' : 'Duty Hours', value: branchInfo?.hours || dash },
-            { icon: 'people-outline', label: isHindi ? 'पद' : 'Designation', value: currentUser?.designation || (currentUser as any)?.role || dash },
-            { icon: 'pricetag-outline', label: isHindi ? 'यूनिट कोड' : 'Unit Code', value: branchInfo?.unitCode || dash },
-            { icon: 'navigate-outline', label: isHindi ? 'शहर / क्षेत्र' : 'City / Region', value: cityLine || dash },
-          ];
-          return (
-            <View
-              style={{
-                backgroundColor: '#FFFFFF',
-                borderWidth: 1,
-                borderColor: isBranchOpen ? 'rgba(198,40,40,0.30)' : 'rgba(229, 231, 235, 0.95)',
-                borderRadius: ms(14),
-                marginTop: ms(8),
-                marginBottom: ms(6),
-                elevation: 2,
-                shadowColor: '#0F172A',
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.04,
-                shadowRadius: 6,
-                position: 'relative',
-                zIndex: 50,
-              }}
-            >
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => {
-                  const next = !isBranchOpen;
-                  setIsBranchOpen(next);
-                  if (next) loadBranchInfo();
-                }}
-                style={{
-                  paddingVertical: ms(10),
-                  paddingHorizontal: ms(12),
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: ms(8),
-                }}
-              >
-                <View
-                  style={{
-                    width: ms(30),
-                    height: ms(30),
-                    borderRadius: ms(9),
-                    backgroundColor: '#FCE8E8',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Ionicons name="business-outline" size={ms(16)} color="#C62828" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: ms(12), fontWeight: '700', color: '#111827' }} numberOfLines={1}>
-                    {assignedUnitName || companyName}
-                  </Text>
-                  {cityLine ? (
-                    <Text style={{ fontSize: ms(10.5), fontWeight: '500', color: '#6B7280', marginTop: ms(1) }} numberOfLines={1}>
-                      {cityLine}
-                    </Text>
-                  ) : null}
-                </View>
-                {companyName && assignedUnitName && companyName !== assignedUnitName ? (
-                  <View
-                    style={{
-                      backgroundColor: '#FCE8E8',
-                      paddingVertical: ms(4),
-                      paddingHorizontal: ms(10),
-                      borderRadius: 999,
-                      maxWidth: '38%',
-                    }}
-                  >
-                    <Text style={{ fontSize: ms(10), fontWeight: '800', color: '#C62828' }} numberOfLines={1}>
-                      {companyName}
-                    </Text>
-                  </View>
-                ) : null}
-                <View
-                  style={{
-                    width: ms(22),
-                    height: ms(22),
-                    borderRadius: ms(11),
-                    backgroundColor: '#FCE8E8',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Ionicons name={isBranchOpen ? 'chevron-down' : 'chevron-up'} size={ms(14)} color="#C62828" />
-                </View>
-              </TouchableOpacity>
-
-              {/* Drop-up panel: opens above the card, so nothing below moves */}
-              {isBranchOpen && (
-                <View
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    bottom: '100%',
-                    marginBottom: ms(6),
-                    backgroundColor: '#FFFFFF',
-                    borderWidth: 1,
-                    borderColor: 'rgba(198,40,40,0.30)',
-                    borderRadius: ms(14),
-                    paddingHorizontal: ms(8),
-                    paddingTop: ms(8),
-                    paddingBottom: ms(10),
-                    elevation: 14,
-                    shadowColor: '#7F1D1D',
-                    shadowOffset: { width: 0, height: -6 },
-                    shadowOpacity: 0.14,
-                    shadowRadius: 14,
-                  }}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(6), paddingHorizontal: ms(4), paddingBottom: ms(6), marginBottom: ms(2), borderBottomWidth: 1, borderBottomColor: '#F3F4F6' }}>
-                    <Ionicons name="information-circle-outline" size={ms(14)} color="#C62828" />
-                    <Text style={{ flex: 1, fontSize: ms(11.5), fontWeight: '800', color: '#111827' }} numberOfLines={1}>
-                      {isHindi ? 'शाखा और शिफ्ट विवरण' : 'Branch & Shift Details'}
-                    </Text>
-                  </View>
-                  {branchLoading && !branchInfo ? (
-                    <View style={{ paddingVertical: ms(14), alignItems: 'center' }}>
-                      <ActivityIndicator size="small" color="#C62828" />
-                    </View>
-                  ) : (
-                    <>
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                        {cells.map((cell) => (
-                          <View
-                            key={cell.label}
-                            style={{ width: '50%', flexDirection: 'row', alignItems: 'center', gap: ms(7), paddingHorizontal: ms(4), paddingVertical: ms(6) }}
-                          >
-                            <View
-                              style={{
-                                width: ms(26),
-                                height: ms(26),
-                                borderRadius: ms(8),
-                                backgroundColor: '#FCE8E8',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                              }}
-                            >
-                              <Ionicons name={cell.icon} size={ms(13)} color="#C62828" />
-                            </View>
-                            <View style={{ flex: 1, minWidth: 0 }}>
-                              <Text style={{ fontSize: ms(9.5), fontWeight: '600', color: '#9CA3AF' }} numberOfLines={1}>
-                                {cell.label}
-                              </Text>
-                              <Text
-                                style={{ fontSize: ms(12), fontWeight: '700', color: '#262B36', marginTop: ms(1) }}
-                                numberOfLines={1}
-                                adjustsFontSizeToFit
-                                minimumFontScale={0.75}
-                              >
-                                {cell.value}
-                              </Text>
-                            </View>
-                          </View>
-                        ))}
-                      </View>
-                      {branchInfo?.address ? (
-                        <View
-                          style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: ms(6),
-                            backgroundColor: '#F6F7F9',
-                            borderRadius: ms(10),
-                            paddingHorizontal: ms(10),
-                            paddingVertical: ms(7),
-                            marginTop: ms(4),
-                          }}
-                        >
-                          <Ionicons name="location-outline" size={ms(13)} color="#C62828" />
-                          <Text style={{ flex: 1, fontSize: ms(11), fontWeight: '500', color: '#4B5563' }} numberOfLines={2}>
-                            {branchInfo.address}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </>
-                  )}
-                </View>
-              )}
-            </View>
-          );
-        })()}
+        {/* Branch & Company Details Card is pinned in AppScreenContainer header above */}
 
       {/* Global Custom Logout Alert Modal Card */}
       <CustomAlertModal
@@ -4278,6 +4342,20 @@ export const UnifiedDashboardScreen: React.FC = () => {
         onClose={() => setAlertConfig((prev) => ({ ...prev, visible: false }))}
       />
     </AppScreenContainer>
+
+    {/* Zero-Overlap Bottom Dock: Company Details Card + Bottom Tabs stacked in normal flex flow */}
+    {((!isCompanyAdmin && (assignedUnitName || companyName)) || (!isCompanyAdmin && visibleCards.length > 0)) && (
+      <View
+        style={{
+          paddingHorizontal: ms(14),
+          paddingTop: ms(6),
+          paddingBottom: Math.max(insets.bottom + ms(8), ms(14)),
+          gap: ms(8),
+          backgroundColor: '#F8FAFC',
+          zIndex: 35,
+        }}
+      >
+        {stickyCompanyDetailsHeader}
 
     {/* EXPANDABLE LIGHT-THEME BOTTOM TABS BAR (3 Icons + Up/Down Expand Arrow) */}
     {!isCompanyAdmin && visibleCards.length > 0 && (() => {
@@ -4340,6 +4418,8 @@ export const UnifiedDashboardScreen: React.FC = () => {
       // Short labels under the bottom-bar icons (full titles are too long for a tab)
       const SHORT_LABELS: Record<string, [string, string]> = {
         MonthlyCalendar: ['Attendance', 'उपस्थिति'],
+        AttendanceQuery: ['Query', 'क्वेरी'],
+        AssignedTasks: ['My Tasks', 'मेरे कार्य'],
         SalarySlip: ['Salary', 'सैलरी'],
         LeaveApply: ['Leave', 'छुट्टी'],
         DocumentStatus: ['KYC', 'KYC'],
@@ -4389,10 +4469,6 @@ export const UnifiedDashboardScreen: React.FC = () => {
       return (
         <View
           style={{
-            position: 'absolute',
-            left: ms(14),
-            right: ms(14),
-            bottom: Math.max(insets.bottom + ms(8), ms(18)),
             zIndex: 30,
             backgroundColor: '#FFF5F5',
             borderWidth: 1,
@@ -4495,55 +4571,64 @@ export const UnifiedDashboardScreen: React.FC = () => {
               <ScrollView
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{
-                  flexDirection: 'row',
-                  flexWrap: 'wrap',
                   paddingTop: ms(2),
                   paddingBottom: ms(2),
                 }}
               >
-                {extraCards.map((card) => {
-                  const ionIconName = ION_MAP[card.targetScreen] || 'apps-outline';
-                  return (
-                    <TouchableOpacity
-                      key={card.id}
-                      activeOpacity={0.78}
-                      onPress={() => {
-                        if (isBottomDrawerOpen) toggleBottomDrawer();
-                        navigate(card.targetScreen);
-                      }}
-                      accessibilityLabel={card.title}
-                      style={{
-                        width: '25%',
-                        alignItems: 'center',
-                        marginBottom: ms(8),
-                      }}
-                    >
-                      <View
-                        style={{
-                          width: tileWidth,
-                          height: tileHeight,
-                          borderRadius: tileRadius,
-                          backgroundColor: '#FCE8E8',
-                          borderWidth: 1,
-                          borderColor: 'rgba(198, 40, 40, 0.14)',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Ionicons name={ionIconName} size={tileIconSize} color="#C62828" />
-                      </View>
-                      <Text style={labelStyle} numberOfLines={1}>
-                        {tabLabel(card)}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
+                {Array.from({ length: Math.ceil(extraCards.length / 3) }, (_, rowIdx) =>
+                  extraCards.slice(rowIdx * 3, rowIdx * 3 + 3)
+                ).map((rowCards, rowIdx) => (
+                  <View
+                    key={`extra-row-${rowIdx}`}
+                    style={{ flexDirection: 'row', alignItems: 'flex-start' }}
+                  >
+                    {rowCards.map((card) => {
+                      const ionIconName = ION_MAP[card.targetScreen] || 'apps-outline';
+                      return (
+                        <TouchableOpacity
+                          key={card.id}
+                          activeOpacity={0.78}
+                          onPress={() => {
+                            if (isBottomDrawerOpen) toggleBottomDrawer();
+                            navigate(card.targetScreen);
+                          }}
+                          accessibilityLabel={card.title}
+                          style={{
+                            width: '25%',
+                            alignItems: 'center',
+                            marginBottom: ms(8),
+                          }}
+                        >
+                          <View
+                            style={{
+                              width: tileWidth,
+                              height: tileHeight,
+                              borderRadius: tileRadius,
+                              backgroundColor: '#FCE8E8',
+                              borderWidth: 1,
+                              borderColor: 'rgba(198, 40, 40, 0.14)',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Ionicons name={ionIconName} size={tileIconSize} color="#C62828" />
+                          </View>
+                          <Text style={labelStyle} numberOfLines={1}>
+                            {tabLabel(card)}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                ))}
               </ScrollView>
             </Animated.View>
           )}
         </View>
       );
     })()}
+      </View>
+    )}
     </View>
   );
 };

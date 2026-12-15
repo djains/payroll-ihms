@@ -145,8 +145,9 @@ export const SuperAdminDashboardScreen: React.FC = () => {
   const maxScrollX    = Math.max(kpiContentW - kpiLayoutW, 1);
   const thumbX        = Math.round((trackW - thumbW) * Math.min(1, kpiScrollX / maxScrollX));
   const MODULES = [
-    { id: 'company_list', icon: 'briefcase-outline',    titleEn: 'Company Directory', titleHi: 'कंपनी निर्देशिका', screen: 'CompanyList' },
-    { id: 'add_company',  icon: 'add-circle-outline',   titleEn: 'Add Company',       titleHi: 'कंपनी जोड़ें',      screen: 'AddCompany'  },
+    { id: 'company_list', icon: 'briefcase-outline',    titleEn: 'Company Directory',  titleHi: 'कंपनी निर्देशिका',    screen: 'CompanyList' },
+    { id: 'add_company',  icon: 'add-circle-outline',   titleEn: 'Add Company',        titleHi: 'कंपनी जोड़ें',       screen: 'AddCompany'  },
+    { id: 'unit_punch',   icon: 'calendar-outline',     titleEn: 'Unit Punch Records', titleHi: 'यूनिट पंच रिकॉर्ड',   screen: 'UnitPunchRecords' },
   ] as const;
 
   return (
@@ -277,12 +278,11 @@ export const SuperAdminDashboardScreen: React.FC = () => {
         </View>
       )}
 
-      {/* ── Admin Modules — 2 cards, side by side ── */}
+      {/* ── Admin Modules — 2 cards per row ── */}
       <Text style={styles.sectionHeading}>
         {isHindi ? 'एडमिन मॉड्यूल' : 'Admin Modules'}
       </Text>
 
-      {/* Row: 2 equal cards with flex:1 each, gap between */}
       <View style={styles.modulesRow}>
         {MODULES.map((mod) => (
           <TouchableOpacity

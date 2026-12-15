@@ -218,15 +218,17 @@ export const styles = StyleSheet.create({
     backgroundColor: '#C62828',
   },
 
-  // ── Admin module cards (2 per row, side by side) ─────────────────────────
+  // ── Admin module cards (2 per row, wrapping cleanly) ─────────────────────────
   modulesRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: ms(12),
     marginBottom: ms(8),
   },
   // Each card: white, rounded, square-ish, centres icon wrap + label
   moduleCard: {
-    flex: 1,
+    width: '48%',
+    flexGrow: 0,
     backgroundColor: '#FFFFFF',
     borderRadius: ms(18),
     borderWidth: 1,

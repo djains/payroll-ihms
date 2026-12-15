@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { styles } from './SplashScreen.styles';
 
-const ngGlobalLogo = require('../../assests/ng_global_logo.png');
+const ngGlobalLogo = require('../../assests/ng_global_logo.webp');
 
 interface SplashScreenProps {
   onFinish?: () => void;

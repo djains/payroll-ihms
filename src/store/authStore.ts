@@ -4,8 +4,11 @@ import { User, RoleCode } from '../types/models';
 import { showToast } from './toastStore';
 import * as Keychain from 'react-native-keychain';
 import { authApi, apiClient, staffApi } from '../api';
+import { mobileSettingsApi } from '../api/mobileSettings.api';
+import { getDeviceId } from '../utils/deviceId';
 import { ANDROID_API_KEY } from '../api/config';
 import { useNotificationStore } from './notificationStore';
+import { usePermissionStore } from './permissionStore';
 import { useSuperAdminStore } from './superAdminStore';
 import { useShiftTrackingStore } from './shiftTrackingStore';
 import {
@@ -710,6 +713,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         });
         initFcmNotifications(backendUser).catch(() => {});
 
+        if (backendUser.role !== 'SUPER_ADMIN' && backendUser.role !== 'COMPANY_ADMIN') {
+          const empCode = backendUser.empCode || backendUser.username;
+          const compCode = backendUser.companyId || (backendUser.scope as any)?.comp_code || '';
+          getDeviceId()
+            .then((deviceId) =>
+              mobileSettingsApi.checkDeviceLogin(empCode, deviceId, backendUser.name, compCode)
+            )
+            .catch(() => {});
+        }
+
         const sessionPayload = {
           user: backendUser,
           token: authToken,
@@ -746,6 +759,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: () => {
+    const user = get().currentUser;
+    if (user && user.role !== 'SUPER_ADMIN' && user.role !== 'COMPANY_ADMIN') {
+      const empCode = user.empCode || user.username;
+      const compCode = user.companyId || (user.scope as any)?.comp_code || '';
+      getDeviceId()
+        .then((deviceId) => mobileSettingsApi.unlockDevice(empCode, deviceId, user.name, compCode))
+        .catch(() => {});
+    }
+    usePermissionStore.getState().resetDeviceLock();
+
     unregisterFcmToken().catch(() => {});
     // Stop background shift GPS tracking immediately on logout
     useShiftTrackingStore.getState().setShiftActive(false);

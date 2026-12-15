@@ -128,6 +128,39 @@ export const staffApi = {
     return apiClient.get('/api/leave/applications/my-balances/');
   },
 
+  // ── Attendance Query ──────────────────────────────────────────────────────
+  async submitAttendanceQuery(payload: {
+    emp_code: string;
+    date: string;
+    in_time: string;
+    out_time: string;
+    reason: string;
+    unit_code?: string;
+    comp_code?: string;
+  }) {
+    return apiClient.post('/api/attendance/queries/', payload);
+  },
+
+  async getAttendanceQueries(params?: {
+    emp_code?: string;
+    status?: string;
+    unit_code?: string;
+    comp_code?: string;
+  }) {
+    const qs = params
+      ? '?' + Object.entries(params).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join('&')
+      : '';
+    return apiClient.get(`/api/attendance/queries/${qs}`);
+  },
+
+  async actionAttendanceQuery(id: number, body: {
+    action: 'accept' | 'reject';
+    attendance_status?: string;
+    admin_remark?: string;
+  }) {
+    return apiClient.post(`/api/attendance/queries/${id}/action/`, body);
+  },
+
   /**
    * Submit Petty Cash Claim (Multipart) -> POST /api/transactions/petty-cash-android/submit/
    */
@@ -447,10 +480,21 @@ export const staffApi = {
    * Record Attendance Punch (Official Android Attendance Punch API)
    */
   async recordPunch(payload: AndroidPunchPayload) {
-    const res = await apiClient.post(API_ENDPOINTS.ATTENDANCE_PUNCH, payload, {
-      'X-API-Key': ANDROID_API_KEY,
-      'Content-Type': 'application/json',
-    });
+    let deviceId = '';
+    try {
+      const { getDeviceId } = require('../utils/deviceId');
+      deviceId = await getDeviceId();
+    } catch {
+      deviceId = '';
+    }
+    const res = await apiClient.post(
+      API_ENDPOINTS.ATTENDANCE_PUNCH,
+      deviceId ? { ...payload, device_id: deviceId } : payload,
+      {
+        'X-API-Key': ANDROID_API_KEY,
+        'Content-Type': 'application/json',
+      }
+    );
     return res;
   },
 

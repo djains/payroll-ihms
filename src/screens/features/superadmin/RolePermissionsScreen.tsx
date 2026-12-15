@@ -55,6 +55,7 @@ const MODULE_FEATURES: FeatureModuleConfig[] = [
   // doc_verify gates the Document Verify card on Menu 145 ('Document Verify') + grants Menu 70 for backend review PATCH
   { id: 'doc_verify', name: 'Document Verify (KYC Review & Approve)', nameHi: 'दस्तावेज़ सत्यापन (केवाईसी समीक्षा और स्वीकृति)', icon: 'shield', menuIds: [145, 70], syncMenuIds: [145], menuName: 'Document Verify', category: 'Payroll & HR', categoryHi: 'वेतन और एचआर' },
   { id: 'holiday_master', name: 'Holiday Master (Gazetted Holidays)', nameHi: 'अवकाश मास्टर (राजपत्रित अवकाश)', icon: 'calendar', menuIds: [], menuName: 'Holiday Master', category: 'Core Operations', categoryHi: 'मुख्य संचालन' },
+  { id: 'task_assign', name: 'Task Assignment (View & Update Tasks)', nameHi: 'कार्य आवंटन (कार्य देखें और अपडेट करें)', icon: 'checkbox', menuIds: [], menuName: 'To Do List', category: 'Core Operations', categoryHi: 'मुख्य संचालन' },
 ];
 
 export const RolePermissionsScreen: React.FC = () => {

@@ -876,19 +876,67 @@ export const WorkersListScreen: React.FC = () => {
       const historyDateStr = `${yyyy}-${mm}-${dd}`;
 
       const unitParam = (worker.unit_code || '').trim();
-      const historyUrl = `/api/attendance/tracking/history/?emp_code=${encodeURIComponent(
-        worker.emp_code
-      )}&date=${encodeURIComponent(historyDateStr)}`;
+      const formatYmd = (dt: Date) => {
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const d = String(dt.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      };
       const legacyUrl = `/api/masters/portal/ho/tracking/?unit_code=${encodeURIComponent(
         unitParam
       )}&from=${encodeURIComponent(formatDdmmyyyy(fromDt))}&to=${encodeURIComponent(
         formatDdmmyyyy(toDt)
       )}`;
 
+      const historyDates: string[] = [];
+      if (daysRange === 7) {
+        for (let offset = 6; offset >= 0; offset--) {
+          const d = new Date(toDt);
+          d.setDate(toDt.getDate() - offset);
+          historyDates.push(formatYmd(d));
+        }
+      } else {
+        historyDates.push(formatYmd(toDt));
+      }
+
+      const fetchModernHistory = async () => {
+        if (daysRange === 1) {
+          const historyUrl = `/api/attendance/tracking/history/?emp_code=${encodeURIComponent(
+            worker.emp_code
+          )}&date=${encodeURIComponent(historyDates[0])}`;
+          return apiClient.get<any>(historyUrl);
+        }
+        if (daysRange === 7) {
+          const dayResponses = await Promise.allSettled(
+            historyDates.map((dStr) =>
+              apiClient.get<any>(
+                `/api/attendance/tracking/history/?emp_code=${encodeURIComponent(
+                  worker.emp_code
+                )}&date=${encodeURIComponent(dStr)}`
+              )
+            )
+          );
+          const mergedPoints: any[] = [];
+          let latestMeta: any = null;
+          dayResponses.forEach((res, idx) => {
+            if (res.status === 'fulfilled' && res.value.success && res.value.data) {
+              const pts = Array.isArray(res.value.data.points) ? res.value.data.points : [];
+              if (pts.length > 0) {
+                latestMeta = res.value.data;
+                pts.forEach((p: any) => mergedPoints.push({ ...p, _sessionDate: historyDates[idx] }));
+              }
+            }
+          });
+          return {
+            success: mergedPoints.length > 0,
+            data: latestMeta ? { ...latestMeta, points: mergedPoints } : { points: [] },
+          };
+        }
+        return { success: false, data: { points: [] } };
+      };
+
       const [historyResult, punchResult] = await Promise.allSettled([
-        timedWorkersApi(`Tracking History (${worker.emp_code})`, () =>
-          apiClient.get<any>(historyUrl)
-        ),
+        timedWorkersApi(`Tracking History (${worker.emp_code}, ${daysRange}d)`, fetchModernHistory),
         timedWorkersApi(`Tracking Punch Logs (${worker.emp_code}) (GET /api/attendance/android-logs/)`, () =>
           staffApi.getLivePunchLogs(worker.emp_code)
         ),
@@ -902,7 +950,7 @@ export const WorkersListScreen: React.FC = () => {
           ? historyResult.value.data.points
           : [];
 
-      if (historyPts.length > 0 && daysRange === 1 && historyResult.status === 'fulfilled') {
+      if (historyPts.length > 0 && (daysRange === 1 || daysRange === 7) && historyResult.status === 'fulfilled') {
         const hData = historyResult.value.data;
         setTrackingMeta({
           mode: hData.mode || undefined,
@@ -1009,13 +1057,23 @@ export const WorkersListScreen: React.FC = () => {
         setTodayPunchLabel(isHindi ? 'आज पंच इन नहीं किया गया' : 'Not Punched In Today');
       }
 
-      if (historyPts.length > 0 && daysRange === 1) {
-        const formatUtcToLocal = (rawDt: string, rawTime: string): string => {
+      if (historyPts.length > 0 && (daysRange === 1 || daysRange === 7)) {
+        const formatUtcToLocal = (rawDt: string, rawTime: string, fallbackDate?: string): string => {
           try {
             if (rawDt) {
               const normalized = rawDt.includes(' ') ? rawDt.replace(' ', 'T') : rawDt;
               const d = new Date(normalized);
               if (!isNaN(d.getTime())) {
+                if (daysRange === 7) {
+                  return d.toLocaleString('en-IN', {
+                    day: '2-digit',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: true,
+                    timeZone: 'Asia/Kolkata',
+                  });
+                }
                 return d.toLocaleTimeString('en-IN', {
                   hour: '2-digit',
                   minute: '2-digit',
@@ -1026,7 +1084,7 @@ export const WorkersListScreen: React.FC = () => {
               }
             }
           } catch {}
-          return rawTime || rawDt || '';
+          return fallbackDate ? `${fallbackDate} ${rawTime || ''}`.trim() : rawTime || rawDt || '';
         };
 
         const mappedRows = historyPts.map((pt: any) => {
@@ -1041,7 +1099,7 @@ export const WorkersListScreen: React.FC = () => {
             emp_code: worker.emp_code,
             cur_latitude: String(pt.lat),
             cur_longtitude: String(pt.lng),
-            cur_date: formatUtcToLocal(pt.datetime || '', pt.time || ''),
+            cur_date: formatUtcToLocal(pt.datetime || '', pt.time || '', pt._sessionDate),
             _ts: ts,
             cur_address:
               pt.type === 'START'
@@ -1229,7 +1287,7 @@ export const WorkersListScreen: React.FC = () => {
       }
     });
 
-    const alphabet = 'BCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const alphabet = hasPointA ? 'BCDEFGHIJKLMNOPQRSTUVWXYZ' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
     filteredPings.forEach((ping, idx) => {
       const pLat = parseFloat(ping.cur_latitude);
       const pLng = parseFloat(ping.cur_longtitude);
@@ -2273,6 +2331,55 @@ NG GLOBAL Administration`,
               </View>
             </View>
 
+            {/* Range Tabs: Today | Last 7 Days */}
+            <View
+              style={{
+                flexDirection: 'row',
+                backgroundColor: '#F1F5F9',
+                borderRadius: 10,
+                padding: 4,
+                marginBottom: 10,
+                gap: 6,
+              }}
+            >
+              {([
+                { days: 1 as const, label: isHindi ? 'आज' : 'Today' },
+                { days: 7 as const, label: isHindi ? 'पिछले 7 दिन' : 'Last 7 Days' },
+              ]).map((tab) => {
+                const active = trackingDaysRange === tab.days;
+                return (
+                  <TouchableOpacity
+                    key={tab.days}
+                    onPress={() => {
+                      if (trackingDaysRange === tab.days) return;
+                      setTrackingDaysRange(tab.days);
+                      if (selectedWorkerForTracking) {
+                        fetchWorkerLiveTracking(selectedWorkerForTracking, tab.days);
+                      }
+                    }}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 7,
+                      borderRadius: 8,
+                      alignItems: 'center',
+                      backgroundColor: active ? '#1D4ED8' : 'transparent',
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: '700',
+                        color: active ? '#FFFFFF' : '#475569',
+                      }}
+                    >
+                      {tab.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
             <ScrollView
               showsVerticalScrollIndicator={false}
               nestedScrollEnabled={true}
@@ -2298,7 +2405,7 @@ NG GLOBAL Administration`,
                 <View style={{ paddingVertical: 36, alignItems: 'center' }}>
                   <AppIcon name="location" size={32} color="#94A3B8" />
                   <Text style={{ marginTop: 10, fontSize: 14, fontWeight: '700', color: '#334155' }}>
-                    {todayPunchStatus === 'not_punched'
+                    {trackingDaysRange !== 7 && todayPunchStatus === 'not_punched'
                       ? isHindi
                         ? 'आज पंच इन नहीं किया गया'
                         : 'Not Punched In Today'
@@ -2307,7 +2414,11 @@ NG GLOBAL Administration`,
                         : 'No GPS Route Coordinates'}
                   </Text>
                   <Text style={{ marginTop: 4, fontSize: 11, color: '#64748B', textAlign: 'center', paddingHorizontal: 16 }}>
-                    {todayPunchStatus === 'not_punched'
+                    {trackingDaysRange === 7
+                      ? isHindi
+                        ? 'पिछले 7 दिनों में कोई GPS निर्देशांक कैप्चर नहीं हुए।'
+                        : 'No GPS coordinates were captured in the last 7 days.'
+                      : todayPunchStatus === 'not_punched'
                       ? isHindi
                         ? 'कर्मचारी ने आज पंच इन नहीं किया है। पंच इन करने के बाद पंच-इन से नवीनतम स्थान तक का रूट मैप दिखाई देगा।'
                         : 'Worker has not punched in today. Route map from Punch-In to latest location will appear once they punch in.'

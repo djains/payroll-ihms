@@ -20,9 +20,9 @@ import { GET_STARTED_SVG } from './getStartedSvg';
 import { styles } from './GetStartedScreen.styles';
 
 const WebViewComponent: any = WebView;
-const ngGlobalLogo = require('../../assests/ng_global_logo.png');
-const slide2Img = require('../../assests/leave_png.png');
-const slide3Img = require('../../assests/collab_png.png');
+const ngGlobalLogo = require('../../assests/ng_global_logo.webp');
+const slide2Img = require('../../assests/leave_png.webp');
+const slide3Img = require('../../assests/collab_png.webp');
 
 interface GetStartedScreenProps {
   onGetStarted: () => void;
