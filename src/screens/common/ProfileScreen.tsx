@@ -166,6 +166,45 @@ export const ProfileScreen: React.FC = () => {
         }
 
         await Promise.allSettled(uploadPromises);
+
+        // Re-fetch the saved server photo URL and bust image cache so Profile & Dashboard show the updated photo
+        try {
+          const freshDocs = await staffApi.getEmployeeDocuments(empCode);
+          let serverPath = '';
+          if (freshDocs.success && freshDocs.data) {
+            const raw = freshDocs.data as any;
+            const list: any[] = Array.isArray(raw) ? raw : raw.results || [];
+            const sorted = [...list].sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+            const latestPhoto = sorted.find((d: any) => {
+              const key = String(d.document_type || d.image_name || '').toLowerCase();
+              return (key.includes('photo') || key.includes('passport')) && (d.file || d.file_url || d.image_path || d.image_url);
+            });
+            if (latestPhoto) {
+              serverPath = latestPhoto.file || latestPhoto.file_url || latestPhoto.image_path || latestPhoto.image_url;
+            }
+          }
+          if (!serverPath) {
+            const compCode = (currentUser as any)?.scope?.comp_code || (currentUser as any)?.companyId || '';
+            if (compCode) {
+              serverPath = `/media/employee_documents/${compCode}/${empCode}/photo.jpg`;
+            }
+          }
+          if (serverPath) {
+            const sep = serverPath.includes('?') ? '&' : '?';
+            const bustedPath = `${serverPath}${sep}v=${Date.now()}`;
+            const freshSrc = apiClient.getImageSource(bustedPath);
+            if (freshSrc?.uri) {
+              setAvatarSource(freshSrc);
+              setAvatarError(false);
+              updateCurrentUser({ avatarUrl: freshSrc.uri });
+              if (cachedProfileData) {
+                cachedProfileData.avatarSource = freshSrc;
+              }
+            }
+          }
+        } catch {
+          // keep optimistic local uri if re-fetch fails
+        }
       }
     } catch (e) {
       console.warn('Background avatar upload note:', e);
@@ -421,11 +460,12 @@ export const ProfileScreen: React.FC = () => {
           }
         }
 
-        // 4. Resolve Employee Photo from modern employee documents (hr_employee_document / employee_documents)
+        // 4. Resolve Employee Photo from modern employee documents (pick newest by id descending)
         if (!resolvedPhotoPath && modernDocsRes.status === 'fulfilled' && modernDocsRes.value.success && modernDocsRes.value.data) {
           const mRaw = modernDocsRes.value.data;
           const mList: any[] = Array.isArray(mRaw) ? mRaw : (mRaw as any).results || [];
-          const mPhoto = mList.find((d: any) => {
+          const sortedM = [...mList].sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+          const mPhoto = sortedM.find((d: any) => {
             const key = String(d.document_type || d.image_name || '').toLowerCase();
             return (key.includes('photo') || key.includes('passport')) && (d.file || d.file_url || d.image_path || d.image_url);
           });
@@ -438,7 +478,8 @@ export const ProfileScreen: React.FC = () => {
         if (!resolvedPhotoPath && docsRes.status === 'fulfilled' && docsRes.value.success && docsRes.value.data) {
           const dRaw = docsRes.value.data;
           const dList: any[] = Array.isArray(dRaw) ? dRaw : (dRaw as any).results || [];
-          const photoDoc = dList.find((d: any) => {
+          const sortedD = [...dList].sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+          const photoDoc = sortedD.find((d: any) => {
             const key = String(d.image_name || d.document_type || d.image_raw || '').toLowerCase();
             return (
               key.includes('photo') ||
@@ -477,11 +518,13 @@ export const ProfileScreen: React.FC = () => {
           }
         }
 
-        // 6. Direct deterministic fallback for verified web portal uploads:
+        // 6. Direct deterministic fallback for verified web portal uploads when compCode is known:
         // /media/employee_documents/<comp_code>/<emp_code>/photo.jpg
         if (!resolvedPhotoPath && empCode) {
-          const compCode = (currentUser as any)?.scope?.comp_code || (currentUser as any)?.companyId || 'C15';
-          resolvedPhotoPath = `/media/employee_documents/${compCode}/${empCode}/photo.jpg`;
+          const compCode = (currentUser as any)?.scope?.comp_code || (currentUser as any)?.companyId || '';
+          if (compCode) {
+            resolvedPhotoPath = `/media/employee_documents/${compCode}/${empCode}/photo.jpg`;
+          }
         }
 
         if (resolvedPhotoPath) {
@@ -489,12 +532,11 @@ export const ProfileScreen: React.FC = () => {
           if (imgSource) {
             newAvatar = imgSource;
             const curAvatar = currentUser?.avatarUrl || '';
-            if (!curAvatar.startsWith('file://')) {
-              if (!avatarSource) {
-                setAvatarSource(imgSource);
-                setAvatarError(false);
-              }
-              if (curAvatar !== imgSource.uri) {
+            const curBase = curAvatar.split('?')[0];
+            if (!curAvatar.startsWith('file://') || curBase !== imgSource.uri) {
+              setAvatarSource(imgSource);
+              setAvatarError(false);
+              if (curBase !== imgSource.uri) {
                 updateCurrentUser({ avatarUrl: imgSource.uri });
               }
             }
@@ -754,23 +796,6 @@ export const ProfileScreen: React.FC = () => {
           }
         } catch (uErr) {
           console.warn('[ProfileScreen] Error fetching unit master:', uErr);
-        }
-
-        // If units API is restricted (403 for staff), resolve authentic DB unit from KNOWN_UNITS_MAP
-        const KNOWN_UNITS_MAP: Record<string, any> = {
-          u001: { unit_code: 'U001', unit_name: 'RTX5060', client_code: 'H01', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune' },
-          rtx5060: { unit_code: 'U001', unit_name: 'RTX5060', client_code: 'H01', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune' },
-          u002: { unit_code: 'U002', unit_name: 'RX590', client_code: 'H02', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune' },
-          rx590: { unit_code: 'U002', unit_name: 'RX590', client_code: 'H02', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune' },
-          u003: { unit_code: 'U003', unit_name: 'RTX5070', client_code: 'H01', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune' },
-          rtx5070: { unit_code: 'U003', unit_name: 'RTX5070', client_code: 'H01', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune' },
-          u007: { unit_code: 'U007', unit_name: 'HDFC', client_code: '7', unit_city: 'Pune', state_name: 'Assam', region: 'Assam', unit_add1: 'Viman Nagar' },
-          u008: { unit_code: 'U008', unit_name: 'It Secter', client_code: '7', unit_city: 'GUNTUR', state_name: 'ANDHRA PRADESH', region: 'ANDHRA PRADESH', unit_add1: 'pune' },
-          'ng it': { unit_code: 'NG IT', unit_name: 'It sector', client_code: 'C01', unit_city: 'Pune', state_name: 'Maharashtra', region: 'Maharashtra', unit_add1: 'Phenx mall' },
-        };
-
-        if (!matched && KNOWN_UNITS_MAP[tLower]) {
-          matched = KNOWN_UNITS_MAP[tLower];
         }
 
         if (matched) {

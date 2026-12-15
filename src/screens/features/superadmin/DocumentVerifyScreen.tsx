@@ -13,10 +13,10 @@ import {
   StyleSheet,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import {
   AppScreenContainer,
   AppHeader,
-  AppIcon,
   CustomAlertModal,
 } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
@@ -60,13 +60,13 @@ const DOC_LABEL: Record<string, string> = {
 };
 
 const DOC_ICON: Record<string, string> = {
-  police_verification_form: 'police-shield',
-  adhar_card_upload:        'id-card',
-  Pan_card_upload:          'pan-card',
-  joining_form:             'joining-form',
-  bank_passbook:            'bank-passbook',
-  passprt_size_photo:       'passport-photo',
-  Employee_photo_upload:    'camera',
+  police_verification_form: 'shield-checkmark-outline',
+  adhar_card_upload:        'id-card-outline',
+  Pan_card_upload:          'card-outline',
+  joining_form:             'document-text-outline',
+  bank_passbook:            'wallet-outline',
+  passprt_size_photo:       'person-circle-outline',
+  Employee_photo_upload:    'camera-outline',
 };
 
 interface DocRecord {
@@ -105,6 +105,8 @@ export const DocumentVerifyScreen: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedUnit, setSelectedUnit] = useState('ALL');
+  const [unitDropdownOpen, setUnitDropdownOpen] = useState(false);
+  const [unitDropdownSearch, setUnitDropdownSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('ALL');
   const [actionLoading, setActionLoading] = useState(false);
 
@@ -454,7 +456,7 @@ export const DocumentVerifyScreen: React.FC = () => {
     const st = STATUS_CFG[rv] ?? STATUS_CFG[0];
     const statusLabel = getStatusLabel(rv);
     const docLabel = getDocLabel(item.image_raw, item.image_name);
-    const docIcon  = DOC_ICON[item.image_raw] || 'document';
+    const docIcon  = DOC_ICON[item.image_raw] || 'document-text-outline';
     const imgUrl   = item.image_url ? apiConfig.getEndpoint(item.image_url) : null;
     const isPending = rv === 0;
     const initials = (item.emp_name || item.emp_code || '?').substring(0, 2).toUpperCase();
@@ -483,12 +485,12 @@ export const DocumentVerifyScreen: React.FC = () => {
                 <Text style={styles.codeBadgeText}>{item.emp_code}</Text>
               </View>
               <View style={styles.unitPill}>
-                <AppIcon name="unit" size={10} color="#C62828" />
+                <Ionicons name="business-outline" size={11} color="#C62828" />
                 <Text style={styles.unitPillText}>{displayUnit}</Text>
               </View>
               {item.working_city ? (
                 <View style={styles.cityBadge}>
-                  <AppIcon name="map-pin" size={10} color="#64748B" />
+                  <Ionicons name="location-outline" size={11} color="#64748B" />
                   <Text style={styles.cityBadgeText}>{item.working_city}</Text>
                 </View>
               ) : null}
@@ -499,7 +501,7 @@ export const DocumentVerifyScreen: React.FC = () => {
         {/* ── 2. Document Banner Row ── */}
         <View style={styles.docTypeBanner}>
           <View style={styles.docIconWrap}>
-            <AppIcon name={docIcon} size={15} color="#C62828" />
+            <Ionicons name={docIcon} size={15} color="#C62828" />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.docTypeText}>{docLabel}</Text>
@@ -511,7 +513,7 @@ export const DocumentVerifyScreen: React.FC = () => {
               onPress={() => { setPreviewDoc(item); setPreviewVisible(true); }}
               activeOpacity={0.8}
             >
-              <AppIcon name="search" size={11} color="#C62828" />
+              <Ionicons name="expand-outline" size={12} color="#C62828" />
               <Text style={styles.viewDocText}>{isHindi ? 'पूरा देखें' : 'Full View'}</Text>
             </TouchableOpacity>
           ) : null}
@@ -520,7 +522,7 @@ export const DocumentVerifyScreen: React.FC = () => {
         {/* ── 3. Rejection Reason Banner (if rejected) ── */}
         {rv === 1 && !!item.comments && (
           <View style={styles.rejectComment}>
-            <AppIcon name="alert" size={13} color="#DC2626" />
+            <Ionicons name="alert-circle-outline" size={14} color="#DC2626" />
             <View style={{ flex: 1 }}>
               <Text style={styles.rejectCommentTitle}>{isHindi ? 'अस्वीकृति का कारण:' : 'Rejection Reason:'}</Text>
               <Text style={styles.rejectCommentText}>{item.comments}</Text>
@@ -539,14 +541,14 @@ export const DocumentVerifyScreen: React.FC = () => {
               <Image source={{ uri: imgUrl }} style={styles.previewCardImage} resizeMode="cover" />
               <View style={styles.previewCardOverlay}>
                 <View style={styles.previewCardPill}>
-                  <AppIcon name="eye" size={13} color="#FFFFFF" />
+                  <Ionicons name="eye-outline" size={13} color="#FFFFFF" />
                   <Text style={styles.previewCardPillText}>{isHindi ? 'दस्तावेज़ देखने के लिए टैप करें' : 'Tap to inspect document'}</Text>
                 </View>
               </View>
             </>
           ) : (
             <View style={styles.emptyPreviewBox}>
-              <AppIcon name="document" size={26} color="#94A3B8" />
+              <Ionicons name="document-outline" size={26} color="#94A3B8" />
               <Text style={styles.emptyPreviewText}>{isHindi ? 'दस्तावेज़ छवि लोड नहीं हुई' : 'Document image not loaded'}</Text>
             </View>
           )}
@@ -561,7 +563,7 @@ export const DocumentVerifyScreen: React.FC = () => {
               disabled={actionLoading}
               activeOpacity={0.8}
             >
-              <AppIcon name="check" size={14} color="#FFFFFF" />
+              <Ionicons name="checkmark-outline" size={15} color="#FFFFFF" />
               <Text style={styles.actionBtnText} numberOfLines={1}>{isHindi ? 'स्वीकृत करें' : 'Approve'}</Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -570,13 +572,13 @@ export const DocumentVerifyScreen: React.FC = () => {
               disabled={actionLoading}
               activeOpacity={0.8}
             >
-              <AppIcon name="close" size={14} color="#DC2626" />
+              <Ionicons name="close-outline" size={15} color="#DC2626" />
               <Text style={[styles.actionBtnText, { color: '#DC2626' }]} numberOfLines={1}>{isHindi ? 'अस्वीकार करें' : 'Reject'}</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <View style={[styles.verifiedStatusBanner, { backgroundColor: st.bg, borderColor: st.border }]}>
-            <AppIcon name={rv === 2 ? 'check-circle' : 'close'} size={14} color={st.color} />
+            <Ionicons name={rv === 2 ? 'checkmark-circle-outline' : 'close-circle-outline'} size={15} color={st.color} />
             <Text style={[styles.verifiedStatusText, { color: st.color }]} numberOfLines={1}>
               {rv === 2
                 ? (isHindi ? 'दस्तावेज़ सत्यापित और स्वीकृत' : 'Document Verified & Approved')
@@ -604,10 +606,10 @@ export const DocumentVerifyScreen: React.FC = () => {
       {/* ── Summary KPI Tiles (All / Pending / Approved / Rejected) ── */}
       <View style={styles.summaryRow}>
         {([
-          { key: 'ALL', label: isHindi ? 'सभी' : 'All Docs', count: docs.length, color: '#C62828', bg: '#FCE8E8', border: '#F2C6C6', icon: 'document' },
-          { key: 'PENDING', label: isHindi ? 'लंबित' : 'Pending', count: pendingCount, color: '#D97706', bg: '#FFFBEB', border: '#FDE68A', icon: 'clock' },
-          { key: 'APPROVED', label: isHindi ? 'स्वीकृत' : 'Approved', count: approvedCount, color: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0', icon: 'check-circle' },
-          { key: 'REJECTED', label: isHindi ? 'अस्वीकृत' : 'Rejected', count: rejectedCount, color: '#DC2626', bg: '#FEF2F2', border: '#FECACA', icon: 'close' },
+          { key: 'ALL', label: isHindi ? 'सभी' : 'All Docs', count: docs.length, color: '#C62828', bg: '#FCE8E8', border: '#F2C6C6', icon: 'documents-outline' },
+          { key: 'PENDING', label: isHindi ? 'लंबित' : 'Pending', count: pendingCount, color: '#D97706', bg: '#FFFBEB', border: '#FDE68A', icon: 'time-outline' },
+          { key: 'APPROVED', label: isHindi ? 'स्वीकृत' : 'Approved', count: approvedCount, color: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0', icon: 'checkmark-circle-outline' },
+          { key: 'REJECTED', label: isHindi ? 'अस्वीकृत' : 'Rejected', count: rejectedCount, color: '#DC2626', bg: '#FEF2F2', border: '#FECACA', icon: 'close-circle-outline' },
         ] as const).map(t => {
           const isSel = filterStatus === t.key;
           return (
@@ -622,7 +624,7 @@ export const DocumentVerifyScreen: React.FC = () => {
             >
               <View style={styles.summaryTop}>
                 <Text style={[styles.summaryCount, { color: t.color }]}>{t.count}</Text>
-                <AppIcon name={t.icon} size={13} color={t.color} />
+                <Ionicons name={t.icon} size={14} color={t.color} />
               </View>
               <Text style={[styles.summaryLabel, isSel && { color: t.color, fontWeight: '800' }]}>
                 {t.label}
@@ -635,7 +637,7 @@ export const DocumentVerifyScreen: React.FC = () => {
       {/* ── Search Bar ── */}
       <View style={styles.searchSection}>
         <View style={styles.searchInputWrap}>
-          <AppIcon name="search" size={16} color="#C62828" />
+          <Ionicons name="search-outline" size={16} color="#C62828" />
           <TextInput
             style={styles.searchInput}
             placeholder={isHindi ? 'कर्मचारी नाम, आईडी, दस्तावेज़ या यूनिट से खोजें...' : 'Search by worker name, ID, doc or unit...'}
@@ -645,46 +647,129 @@ export const DocumentVerifyScreen: React.FC = () => {
           />
           {!!search && (
             <TouchableOpacity onPress={() => setSearch('')} style={styles.clearBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <AppIcon name="close" size={14} color="#64748B" />
+              <Ionicons name="close-circle" size={16} color="#64748B" />
             </TouchableOpacity>
           )}
         </View>
       </View>
 
-      {/* ── Unit Tabs (Pre-fetched from Units Master) ── */}
-      <View style={styles.unitTabsWrapper}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.unitFilterScroll}
-        >
-          {unitOptions.map((opt) => {
-            const isSel = selectedUnit === opt.code;
-            return (
+      {/* ── Unit Filter Dropdown (Pre-fetched from Units Master) ── */}
+      {unitOptions.length > 1 ? (() => {
+        const activeUnitOpt = unitOptions.find((o) => o.code === selectedUnit) || unitOptions[0];
+        const filteredUnitOpts = unitDropdownSearch.trim()
+          ? unitOptions.filter(
+              (o) =>
+                o.label.toLowerCase().includes(unitDropdownSearch.trim().toLowerCase()) ||
+                o.code.toLowerCase().includes(unitDropdownSearch.trim().toLowerCase())
+            )
+          : unitOptions;
+        return (
+          <>
+            <View style={styles.unitDropdownWrap}>
               <TouchableOpacity
-                key={opt.code}
-                style={[styles.unitChip, isSel && styles.unitChipActive]}
-                onPress={() => setSelectedUnit(opt.code)}
-                activeOpacity={0.75}
+                style={styles.unitDropdownTrigger}
+                onPress={() => setUnitDropdownOpen(true)}
+                activeOpacity={0.8}
               >
-                <AppIcon
-                  name={opt.code === 'ALL' ? 'users' : 'unit'}
-                  size={12}
-                  color={isSel ? '#FFFFFF' : '#C62828'}
-                />
-                <Text style={[styles.unitChipText, isSel && styles.unitChipTextActive]}>
-                  {opt.label}
-                </Text>
-                <View style={[styles.unitCountBadge, isSel && styles.unitCountBadgeActive]}>
-                  <Text style={[styles.unitCountBadgeText, isSel && styles.unitCountBadgeTextActive]}>
-                    {opt.count}
+                <View style={styles.unitDropdownLeft}>
+                  <View style={styles.unitDropdownIconBox}>
+                    <Ionicons
+                      name={activeUnitOpt?.code === 'ALL' ? 'people-outline' : 'business-outline'}
+                      size={15}
+                      color="#C62828"
+                    />
+                  </View>
+                  <Text style={styles.unitDropdownText} numberOfLines={1}>
+                    {activeUnitOpt?.label || (isHindi ? 'सभी यूनिट्स' : 'All Units')}
                   </Text>
                 </View>
+                <View style={styles.unitDropdownRight}>
+                  <View style={styles.unitDropdownCountPill}>
+                    <Text style={styles.unitDropdownCountText}>{activeUnitOpt?.count ?? 0}</Text>
+                  </View>
+                  <Ionicons name="chevron-down" size={16} color="#64748B" />
+                </View>
               </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
+            </View>
+
+            <Modal
+              visible={unitDropdownOpen}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setUnitDropdownOpen(false)}
+            >
+              <TouchableOpacity
+                style={styles.unitModalOverlay}
+                activeOpacity={1}
+                onPress={() => setUnitDropdownOpen(false)}
+              >
+                <TouchableOpacity
+                  style={styles.unitModalCard}
+                  activeOpacity={1}
+                  onPress={() => {}}
+                >
+                  <View style={styles.unitModalHeader}>
+                    <Text style={styles.unitModalTitle}>
+                      {isHindi ? 'यूनिट चुनें' : 'Select Unit'}
+                    </Text>
+                    <TouchableOpacity onPress={() => setUnitDropdownOpen(false)}>
+                      <Ionicons name="close" size={20} color="#64748B" />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.unitModalSearchWrap}>
+                    <Ionicons name="search" size={15} color="#64748B" />
+                    <TextInput
+                      style={styles.unitModalSearchInput}
+                      placeholder={isHindi ? 'यूनिट खोजें...' : 'Search unit...'}
+                      placeholderTextColor="#94A3B8"
+                      value={unitDropdownSearch}
+                      onChangeText={setUnitDropdownSearch}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    {unitDropdownSearch ? (
+                      <TouchableOpacity onPress={() => setUnitDropdownSearch('')}>
+                        <Ionicons name="close-circle" size={16} color="#94A3B8" />
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+
+                  <ScrollView style={{ paddingHorizontal: 12, marginBottom: 12 }} keyboardShouldPersistTaps="handled">
+                    {filteredUnitOpts.map((opt) => {
+                      const isSel = selectedUnit === opt.code;
+                      return (
+                        <TouchableOpacity
+                          key={opt.code}
+                          style={[styles.unitModalOption, isSel && styles.unitModalOptionActive]}
+                          onPress={() => {
+                            setSelectedUnit(opt.code);
+                            setUnitDropdownOpen(false);
+                          }}
+                          activeOpacity={0.75}
+                        >
+                          <Text
+                            style={[styles.unitModalOptionText, isSel && styles.unitModalOptionTextActive]}
+                            numberOfLines={1}
+                          >
+                            {opt.label}
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <View style={styles.unitDropdownCountPill}>
+                              <Text style={styles.unitDropdownCountText}>{opt.count}</Text>
+                            </View>
+                            {isSel ? <Ionicons name="checkmark" size={16} color="#C62828" /> : null}
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </TouchableOpacity>
+              </TouchableOpacity>
+            </Modal>
+          </>
+        );
+      })() : null}
 
       {/* ── Count banner ── */}
       <View style={styles.countBanner}>
@@ -713,7 +798,7 @@ export const DocumentVerifyScreen: React.FC = () => {
           }
         >
           <View style={styles.centerBox}>
-            <AppIcon name="document" size={48} color="#CBD5E1" />
+            <Ionicons name="document-text-outline" size={48} color="#CBD5E1" />
             <Text style={styles.emptyTitle}>{isHindi ? 'कोई दस्तावेज़ नहीं मिला' : 'No Documents Found'}</Text>
             <Text style={styles.emptySubtitle}>
               {filterStatus !== 'ALL'
@@ -772,7 +857,7 @@ export const DocumentVerifyScreen: React.FC = () => {
                   onPress={() => { setPreviewVisible(false); handleApprove(previewDoc); }}
                   activeOpacity={0.8}
                 >
-                  <AppIcon name="check" size={14} color="#FFFFFF" />
+                  <Ionicons name="checkmark-outline" size={15} color="#FFFFFF" />
                   <Text style={styles.actionBtnText}>{isHindi ? 'स्वीकृत करें' : 'Approve'}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -780,7 +865,7 @@ export const DocumentVerifyScreen: React.FC = () => {
                   onPress={() => { setPreviewVisible(false); openRejectModal(previewDoc); }}
                   activeOpacity={0.8}
                 >
-                  <AppIcon name="close" size={14} color="#DC2626" />
+                  <Ionicons name="close-outline" size={15} color="#DC2626" />
                   <Text style={[styles.actionBtnText, { color: '#DC2626' }]}>{isHindi ? 'अस्वीकार करें' : 'Reject'}</Text>
                 </TouchableOpacity>
               </View>
@@ -830,7 +915,7 @@ export const DocumentVerifyScreen: React.FC = () => {
                 activeOpacity={0.8}
                 disabled={actionLoading}
               >
-                <AppIcon name="close" size={13} color="#FFFFFF" />
+                <Ionicons name="close-circle-outline" size={14} color="#FFFFFF" />
                 <Text style={styles.actionBtnText}>{isHindi ? 'अस्वीकृति की पुष्टि करें' : 'Confirm Reject'}</Text>
               </TouchableOpacity>
             </View>
@@ -1449,5 +1534,128 @@ const styles = StyleSheet.create({
   sheetBtns: {
     flexDirection: 'row',
     gap: ms(10),
+  },
+  unitDropdownWrap: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: ms(6),
+  },
+  unitDropdownTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: ms(14),
+    paddingHorizontal: ms(12),
+    paddingVertical: ms(10),
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  unitDropdownLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: ms(8),
+    flex: 1,
+    marginRight: ms(8),
+  },
+  unitDropdownIconBox: {
+    width: ms(28),
+    height: ms(28),
+    borderRadius: ms(8),
+    backgroundColor: '#FCE8E8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unitDropdownText: {
+    flex: 1,
+    fontSize: ms(13),
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  unitDropdownRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: ms(6),
+  },
+  unitDropdownCountPill: {
+    backgroundColor: '#FCE8E8',
+    paddingHorizontal: ms(8),
+    paddingVertical: ms(2),
+    borderRadius: borderRadius.full,
+  },
+  unitDropdownCountText: {
+    fontSize: ms(11),
+    fontWeight: '800',
+    color: '#C62828',
+  },
+  unitModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    padding: ms(18),
+  },
+  unitModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: ms(18),
+    maxHeight: '75%',
+    overflow: 'hidden',
+  },
+  unitModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: ms(16),
+    paddingVertical: ms(13),
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  unitModalTitle: {
+    fontSize: ms(15),
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  unitModalSearchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: ms(8),
+    margin: ms(12),
+    paddingHorizontal: ms(12),
+    height: ms(40),
+    backgroundColor: '#F8FAFC',
+    borderRadius: ms(10),
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  unitModalSearchInput: {
+    flex: 1,
+    fontSize: ms(13),
+    color: '#0F172A',
+    paddingVertical: 0,
+  },
+  unitModalOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: ms(10),
+    paddingHorizontal: ms(12),
+    borderRadius: ms(10),
+    marginBottom: ms(4),
+  },
+  unitModalOptionActive: {
+    backgroundColor: '#FEF2F2',
+  },
+  unitModalOptionText: {
+    flex: 1,
+    fontSize: ms(13),
+    fontWeight: '700',
+    color: '#0F172A',
+    marginRight: ms(8),
+  },
+  unitModalOptionTextActive: {
+    color: '#C62828',
   },
 });

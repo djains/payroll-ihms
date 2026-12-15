@@ -1175,7 +1175,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
           designation: staffMember?.designation_code || item.job_type || 'Staff',
           joining_date: staffMember?.joining_date || item.joining_date,
           client: unitObj?.client_code || '—',
-          state: unitObj?.state_name || staffMember?.location || 'Maharashtra',
+          state: unitObj?.state_name || staffMember?.location || '—',
           location: unitObj?.unit_city || staffMember?.location_city || unitObj?.unit_name || selectedUnit,
           payable_days: pDays,
           month_days: mDays,

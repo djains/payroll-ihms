@@ -108,14 +108,15 @@ export const TravelExpenseScreen: React.FC = () => {
 
   // Organization & Context Info
   const brandColor = colors.primary; // app theme (crimson)
-  const supervisorCode = currentUser?.username || currentUser?.empCode || 'sup_demo';
-  const unitCode = currentUser?.branchOrUnit || 'U2256';
+  const supervisorCode = currentUser?.username || currentUser?.empCode || '';
+  const unitCode = currentUser?.branchOrUnit || '';
 
   // Live Unit Master Details fetched from SQL (pay_unit_master / master_unit)
   const [unitCity, setUnitCity] = useState<string>('');
   const [unitName, setUnitName] = useState<string>('');
 
   useEffect(() => {
+    if (!unitCode) return;
     let isMounted = true;
     const fetchUnitFromSQL = async () => {
       try {

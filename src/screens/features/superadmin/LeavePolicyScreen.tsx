@@ -14,11 +14,11 @@ import {
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './LeavePolicyScreen.styles';
 import {
   AppScreenContainer,
   AppHeader,
-  AppIcon,
 } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
 import {
@@ -114,6 +114,8 @@ export const LeavePolicyScreen: React.FC = () => {
   const [units, setUnits] = useState<BackendUnit[]>([]);
   const [assignments, setAssignments] = useState<any[]>([]);
   const [selectedUnitFilter, setSelectedUnitFilter] = useState<string>('ALL');
+  const [unitDropdownOpen, setUnitDropdownOpen] = useState<boolean>(false);
+  const [unitDropdownSearch, setUnitDropdownSearch] = useState<string>('');
 
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -539,7 +541,7 @@ export const LeavePolicyScreen: React.FC = () => {
         {/* Top Header: Icon + Full-Width Policy Title & Validity */}
         <View style={styles.policyHeader}>
           <View style={styles.cardIconBox}>
-            <AppIcon name="calendar" size={18} color="#0284C7" />
+            <Ionicons name="calendar-outline" size={19} color="#C62828" />
           </View>
 
           <View style={styles.policyTitleWrap}>
@@ -547,7 +549,7 @@ export const LeavePolicyScreen: React.FC = () => {
               {item.policy_name}
             </Text>
             <View style={styles.policyDatesRow}>
-              <AppIcon name="clock" size={10} color="#64748B" />
+              <Ionicons name="time-outline" size={11} color="#64748B" />
               <Text style={styles.policyDates} numberOfLines={1}>
                 {isHindi ? 'वैधता' : 'Validity'}: {item.start_date || (isHindi ? 'वार्षिक' : 'Annual')} — {item.end_date || (isHindi ? 'वर्ष अंत' : 'Year End')}
               </Text>
@@ -558,7 +560,7 @@ export const LeavePolicyScreen: React.FC = () => {
         {/* Scope Bar: Unit Assignment & Total Quota Badge */}
         <View style={styles.cardScopeBar}>
           <View style={styles.scopeLeft}>
-            <AppIcon name="location" size={11} color="#C62828" />
+            <Ionicons name="business-outline" size={12} color="#C62828" />
             <Text style={styles.unitScopeText} numberOfLines={1}>
               {assignedUnits.length > 0
                 ? `${isHindi ? 'यूनिट' : 'Unit'}: ${assignedUnits.join(', ')}`
@@ -569,7 +571,7 @@ export const LeavePolicyScreen: React.FC = () => {
           </View>
 
           <View style={styles.totalDaysBadge}>
-            <AppIcon name="calendar" size={10} color="#C62828" />
+            <Ionicons name="calendar-outline" size={11} color="#C62828" />
             <Text style={styles.totalDaysText} numberOfLines={1}>
               {isHindi ? `${totalDays} दिन / वर्ष` : `${totalDays} Days / Yr`}
             </Text>
@@ -698,7 +700,7 @@ export const LeavePolicyScreen: React.FC = () => {
               onPress={() => handleOpenEditModal(item)}
               activeOpacity={0.8}
             >
-              <AppIcon name="edit" size={15} color="#4338CA" />
+              <Ionicons name="create-outline" size={15} color="#4338CA" />
               <Text style={styles.editBtnText} numberOfLines={1}>
                 {isHindi ? 'नीति संपादित करें' : 'Edit Policy'}
               </Text>
@@ -709,7 +711,7 @@ export const LeavePolicyScreen: React.FC = () => {
               onPress={() => handleOpenAssignModal(item)}
               activeOpacity={0.8}
             >
-              <AppIcon name="building" size={15} color="#0369A1" />
+              <Ionicons name="business-outline" size={15} color="#0369A1" />
               <Text style={styles.unitAssignBtnText} numberOfLines={1}>
                 {isHindi ? 'यूनिट असाइन करें' : 'Assign Unit'}
               </Text>
@@ -723,7 +725,7 @@ export const LeavePolicyScreen: React.FC = () => {
               onPress={() => handleDeletePolicy(item)}
               activeOpacity={0.7}
             >
-              <AppIcon name="trash" size={15} color="#DC2626" />
+              <Ionicons name="trash-outline" size={15} color="#DC2626" />
               <Text style={styles.deleteBtnText} numberOfLines={1}>
                 {isHindi ? 'हटाएं' : 'Delete'}
               </Text>
@@ -739,7 +741,7 @@ export const LeavePolicyScreen: React.FC = () => {
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
                 <>
-                  <AppIcon name="refresh-cw" size={15} color="#FFFFFF" />
+                  <Ionicons name={isSubmitted ? 'sync-outline' : 'checkmark-circle-outline'} size={15} color="#FFFFFF" />
                   <Text style={styles.activateBtnText} numberOfLines={1}>
                     {isSubmitted
                       ? isHindi
@@ -763,7 +765,7 @@ export const LeavePolicyScreen: React.FC = () => {
     return (
       <View style={styles.emptyContainer}>
         <View style={styles.emptyIconWrap}>
-          <AppIcon name="calendar" size={28} color="#0284C7" />
+          <Ionicons name="calendar-outline" size={28} color="#C62828" />
         </View>
         <Text style={styles.emptyTitle}>
           {isHindi ? 'कोई अवकाश नीति कॉन्फ़िगर नहीं' : 'No Leave Policy Configured'}
@@ -782,7 +784,7 @@ export const LeavePolicyScreen: React.FC = () => {
           onPress={handleOpenCreateModal}
           activeOpacity={0.85}
         >
-          <AppIcon name="plus" size={14} color="#FFFFFF" />
+          <Ionicons name="add-circle-outline" size={15} color="#FFFFFF" />
           <Text style={styles.emptyCtaText}>
             {isHindi ? 'मानक नीति बनाएं' : 'Create Standard Policy'}
           </Text>
@@ -806,7 +808,7 @@ export const LeavePolicyScreen: React.FC = () => {
               onPress={handleOpenCreateModal}
               activeOpacity={0.8}
             >
-              <AppIcon name="plus" size={13} color="#FFFFFF" />
+              <Ionicons name="add-circle-outline" size={14} color="#FFFFFF" />
               <Text style={styles.headerActionText}>
                 {isHindi ? 'नई नीति' : 'New Policy'}
               </Text>
@@ -831,62 +833,147 @@ export const LeavePolicyScreen: React.FC = () => {
         </View>
       </View>
 
-      {/* Dynamic Unit Selector Filter Chips Bar */}
-      <View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.unitFilterScroll}
-        >
-          {/* ALL UNITS CHIP */}
-          <TouchableOpacity
-            style={[
-              styles.unitChip,
-              selectedUnitFilter === 'ALL' && styles.unitChipActive,
-            ]}
-            onPress={() => setSelectedUnitFilter('ALL')}
-            activeOpacity={0.8}
-          >
-            <AppIcon
-              name="grid"
-              size={11}
-              color={selectedUnitFilter === 'ALL' ? '#FFFFFF' : '#64748B'}
-            />
-            <Text
-              style={[
-                styles.unitChipText,
-                selectedUnitFilter === 'ALL' && styles.unitChipTextActive,
-              ]}
-            >
-              {isHindi ? 'सभी यूनिट्स' : 'All Units'}
-            </Text>
-          </TouchableOpacity>
-
-          {/* DYNAMIC UNIT CHIPS FROM MYSQL */}
-          {units.map((u) => {
-            const isSelected = selectedUnitFilter === u.unit_code;
-            return (
+      {/* Searchable Unit Filter Dropdown */}
+      {(() => {
+        const selectedUnitObj = units.find((u) => u.unit_code === selectedUnitFilter);
+        const activeLabel =
+          selectedUnitFilter === 'ALL'
+            ? isHindi
+              ? 'सभी यूनिट्स'
+              : 'All Units'
+            : selectedUnitObj
+            ? `${selectedUnitObj.unit_code} - ${selectedUnitObj.unit_name}`
+            : selectedUnitFilter;
+        const filteredUnitsList = unitDropdownSearch.trim()
+          ? units.filter((u) => {
+              const q = unitDropdownSearch.trim().toLowerCase();
+              return (
+                u.unit_code.toLowerCase().includes(q) ||
+                u.unit_name.toLowerCase().includes(q)
+              );
+            })
+          : units;
+        return (
+          <>
+            <View style={styles.unitDropdownWrap}>
               <TouchableOpacity
-                key={u.unit_code}
-                style={[styles.unitChip, isSelected && styles.unitChipActive]}
-                onPress={() => setSelectedUnitFilter(u.unit_code)}
+                style={styles.unitDropdownTrigger}
+                onPress={() => setUnitDropdownOpen(true)}
                 activeOpacity={0.8}
               >
-                <AppIcon
-                  name="location"
-                  size={11}
-                  color={isSelected ? '#FFFFFF' : '#64748B'}
-                />
-                <Text
-                  style={[styles.unitChipText, isSelected && styles.unitChipTextActive]}
-                >
-                  {u.unit_code} - {u.unit_name}
-                </Text>
+                <View style={styles.unitDropdownLeft}>
+                  <View style={styles.unitDropdownIconBox}>
+                    <Ionicons
+                      name={selectedUnitFilter === 'ALL' ? 'people-outline' : 'business-outline'}
+                      size={15}
+                      color="#C62828"
+                    />
+                  </View>
+                  <Text style={styles.unitDropdownText} numberOfLines={1}>
+                    {activeLabel}
+                  </Text>
+                </View>
+                <View style={styles.unitDropdownRight}>
+                  <View style={styles.unitDropdownCountPill}>
+                    <Text style={styles.unitDropdownCountText}>{filteredPolicies.length}</Text>
+                  </View>
+                  <Ionicons name="chevron-down" size={16} color="#64748B" />
+                </View>
               </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
+            </View>
+
+            <Modal
+              visible={unitDropdownOpen}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setUnitDropdownOpen(false)}
+            >
+              <TouchableOpacity
+                style={styles.unitModalOverlay}
+                activeOpacity={1}
+                onPress={() => setUnitDropdownOpen(false)}
+              >
+                <TouchableOpacity
+                  style={styles.unitModalCard}
+                  activeOpacity={1}
+                  onPress={() => {}}
+                >
+                  <View style={styles.unitModalHeader}>
+                    <Text style={styles.unitModalTitle}>
+                      {isHindi ? 'यूनिट चुनें' : 'Select Unit'}
+                    </Text>
+                    <TouchableOpacity onPress={() => setUnitDropdownOpen(false)}>
+                      <Ionicons name="close" size={20} color="#64748B" />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.unitModalSearchWrap}>
+                    <Ionicons name="search" size={15} color="#64748B" />
+                    <TextInput
+                      style={styles.unitModalSearchInput}
+                      placeholder={isHindi ? 'यूनिट खोजें...' : 'Search unit...'}
+                      placeholderTextColor="#94A3B8"
+                      value={unitDropdownSearch}
+                      onChangeText={setUnitDropdownSearch}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    {unitDropdownSearch ? (
+                      <TouchableOpacity onPress={() => setUnitDropdownSearch('')}>
+                        <Ionicons name="close-circle" size={16} color="#94A3B8" />
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+
+                  <ScrollView style={{ paddingHorizontal: 12, marginBottom: 12 }} keyboardShouldPersistTaps="handled">
+                    <TouchableOpacity
+                      style={[styles.unitModalOption, selectedUnitFilter === 'ALL' && styles.unitModalOptionActive]}
+                      onPress={() => {
+                        setSelectedUnitFilter('ALL');
+                        setUnitDropdownOpen(false);
+                      }}
+                      activeOpacity={0.75}
+                    >
+                      <Text
+                        style={[styles.unitModalOptionText, selectedUnitFilter === 'ALL' && styles.unitModalOptionTextActive]}
+                        numberOfLines={1}
+                      >
+                        {isHindi ? 'सभी यूनिट्स' : 'All Units'}
+                      </Text>
+                      {selectedUnitFilter === 'ALL' ? (
+                        <Ionicons name="checkmark" size={16} color="#C62828" />
+                      ) : null}
+                    </TouchableOpacity>
+
+                    {filteredUnitsList.map((u) => {
+                      const isSel = selectedUnitFilter === u.unit_code;
+                      return (
+                        <TouchableOpacity
+                          key={u.unit_code}
+                          style={[styles.unitModalOption, isSel && styles.unitModalOptionActive]}
+                          onPress={() => {
+                            setSelectedUnitFilter(u.unit_code);
+                            setUnitDropdownOpen(false);
+                          }}
+                          activeOpacity={0.75}
+                        >
+                          <Text
+                            style={[styles.unitModalOptionText, isSel && styles.unitModalOptionTextActive]}
+                            numberOfLines={1}
+                          >
+                            {u.unit_code} - {u.unit_name}
+                          </Text>
+                          {isSel ? <Ionicons name="checkmark" size={16} color="#C62828" /> : null}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </TouchableOpacity>
+              </TouchableOpacity>
+            </Modal>
+          </>
+        );
+      })()}
 
       {/* Main Policies List */}
       {loading && !refreshing ? (
@@ -955,7 +1042,7 @@ export const LeavePolicyScreen: React.FC = () => {
                   setEditingPolicyId(null);
                 }}
               >
-                <AppIcon name="x" size={15} color="#64748B" />
+                <Ionicons name="close" size={17} color="#64748B" />
               </TouchableOpacity>
             </View>
 
@@ -1052,7 +1139,7 @@ export const LeavePolicyScreen: React.FC = () => {
                     style={styles.addTypeBtn}
                     onPress={handleAddCustomLeaveType}
                   >
-                    <AppIcon name="plus" size={11} color="#0369A1" />
+                    <Ionicons name="add" size={13} color="#0369A1" />
                     <Text style={styles.addTypeText}>
                       {isHindi ? 'प्रकार जोड़ें' : 'Add Type'}
                     </Text>
@@ -1074,7 +1161,7 @@ export const LeavePolicyScreen: React.FC = () => {
                           style={styles.removeTypeBtn}
                           onPress={() => handleRemoveLeaveType(idx)}
                         >
-                          <AppIcon name="trash" size={13} color="#EF4444" />
+                          <Ionicons name="trash-outline" size={14} color="#EF4444" />
                         </TouchableOpacity>
                       )}
                     </View>
@@ -1200,7 +1287,7 @@ export const LeavePolicyScreen: React.FC = () => {
                 style={styles.modalCloseBtn}
                 onPress={() => setAssignModalVisible(false)}
               >
-                <AppIcon name="x" size={15} color="#64748B" />
+                <Ionicons name="close" size={17} color="#64748B" />
               </TouchableOpacity>
             </View>
 
@@ -1235,7 +1322,7 @@ export const LeavePolicyScreen: React.FC = () => {
                         {isHindi ? 'यूनिट' : 'Unit'}: {u.unit_code} — {u.unit_name}
                       </Text>
                       {isSelected && (
-                        <AppIcon name="check" size={15} color="#C62828" />
+                        <Ionicons name="checkmark" size={16} color="#C62828" />
                       )}
                     </View>
                     <Text style={styles.leaveTypeMeta} numberOfLines={1}>

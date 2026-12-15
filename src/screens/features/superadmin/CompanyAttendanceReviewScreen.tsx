@@ -34,7 +34,7 @@ import {
   parseWeekOffDays,
 } from '../../../utils/excelExport';
 import { staffApi } from '../../../api';
-import { colors } from '../../../theme';
+import { colors, ms } from '../../../theme';
 import { useTranslation } from '../../../i18n';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -564,9 +564,11 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
           <View style={uiStyles.calendarIconWrap}>
             <AppIcon name="calendar" size={16} color="#C62828" />
           </View>
-          <View>
-            <Text style={uiStyles.summaryDateTitle}>{selectedDateLabel}</Text>
-            <Text style={uiStyles.summarySubText}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={uiStyles.summaryDateTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+              {selectedDateLabel}
+            </Text>
+            <Text style={uiStyles.summarySubText} numberOfLines={2}>
               {loading
                 ? (isHindi ? 'पंच प्राप्त किए जा रहे हैं...' : 'Fetching punches...')
                 : (isHindi ? `${records.length} कर्मचारियों ने उपस्थिति दर्ज की` : `${records.length} Employees Logged Attendance`)}
@@ -580,6 +582,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
               uiStyles.countBadgeText,
               { color: records.length > 0 ? '#16A34A' : '#64748B' },
             ]}
+            numberOfLines={1}
           >
             {records.length} {isHindi ? 'उपस्थित' : 'Present'}
           </Text>
@@ -587,17 +590,18 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
       </View>
 
       {/* 2a. Daily & Weekly Excel Download Buttons */}
-      <View style={{ flexDirection: 'row', gap: 10, marginHorizontal: 16, marginBottom: 12 }}>
+      <View style={{ flexDirection: 'row', gap: ms(10), marginBottom: ms(12) }}>
         <TouchableOpacity
           style={{
             flex: 1,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 6,
+            gap: ms(6),
             backgroundColor: '#0F172A',
-            paddingVertical: 10,
-            borderRadius: 10,
+            paddingVertical: ms(10),
+            paddingHorizontal: ms(8),
+            borderRadius: ms(10),
           }}
           onPress={handleExportDaily}
           disabled={exportingType !== null}
@@ -606,9 +610,9 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
           {exportingType === 'daily' ? (
             <ActivityIndicator size="small" color="#FFFFFF" />
           ) : (
-            <AppIcon name="download" size={16} color="#FFFFFF" />
+            <AppIcon name="download" size={15} color="#FFFFFF" />
           )}
-          <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>
+          <Text style={{ color: '#FFFFFF', fontSize: ms(12), fontWeight: '700' }} numberOfLines={1}>
             {isHindi ? 'दैनिक एक्सेल' : 'Daily Excel'}
           </Text>
         </TouchableOpacity>
@@ -619,10 +623,11 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 6,
+            gap: ms(6),
             backgroundColor: '#047857',
-            paddingVertical: 10,
-            borderRadius: 10,
+            paddingVertical: ms(10),
+            paddingHorizontal: ms(8),
+            borderRadius: ms(10),
           }}
           onPress={handleExportMonthly}
           disabled={exportingType !== null}
@@ -631,10 +636,10 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
           {exportingType === 'monthly' ? (
             <ActivityIndicator size="small" color="#FFFFFF" />
           ) : (
-            <AppIcon name="download" size={16} color="#FFFFFF" />
+            <AppIcon name="download" size={15} color="#FFFFFF" />
           )}
-          <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>
-            Monthly Excel
+          <Text style={{ color: '#FFFFFF', fontSize: ms(12), fontWeight: '700' }} numberOfLines={1}>
+            {isHindi ? 'मासिक एक्सेल' : 'Monthly Excel'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -1020,7 +1025,7 @@ const uiStyles = StyleSheet.create({
     backgroundColor: '#FCE8E8',
   },
   dayNumText: {
-    fontSize: 13,
+    fontSize: ms(12.5),
     fontWeight: '600',
     color: '#1E293B',
   },
@@ -1035,44 +1040,48 @@ const uiStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 14,
+    borderRadius: ms(14),
+    padding: ms(12),
+    marginBottom: ms(12),
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    gap: ms(8),
   },
   summaryBannerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: ms(10),
     flex: 1,
+    minWidth: 0,
   },
   calendarIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: ms(34),
+    height: ms(34),
+    borderRadius: ms(17),
     backgroundColor: '#F2C6C6',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   summaryDateTitle: {
-    fontSize: 14,
+    fontSize: ms(13.5),
     fontWeight: '800',
     color: '#0F172A',
   },
   summarySubText: {
-    fontSize: 12,
+    fontSize: ms(11.5),
     color: '#64748B',
-    marginTop: 2,
+    marginTop: ms(2),
   },
   countBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
+    flexShrink: 0,
+    paddingHorizontal: ms(10),
+    paddingVertical: ms(5),
+    borderRadius: ms(12),
   },
   countBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: ms(11.5),
+    fontWeight: '800',
   },
   searchContainer: {
     flexDirection: 'row',
@@ -1188,20 +1197,21 @@ const uiStyles = StyleSheet.create({
     flex: 1,
   },
   empNameText: {
-    fontSize: 15,
+    fontSize: ms(14.5),
     fontWeight: '800',
     color: '#0F172A',
+    flexShrink: 1,
   },
   empCodeBadge: {
-    fontSize: 12,
+    fontSize: ms(11.5),
     fontWeight: '600',
     color: '#64748B',
-    marginTop: 2,
+    marginTop: ms(2),
   },
   addressText: {
-    fontSize: 11,
+    fontSize: ms(11),
     color: '#94A3B8',
-    marginTop: 2,
+    marginTop: ms(2),
   },
   timingRow: {
     flexDirection: 'row',
@@ -1237,13 +1247,13 @@ const uiStyles = StyleSheet.create({
     backgroundColor: '#CBD5E1',
   },
   timingLabel: {
-    fontSize: 10,
+    fontSize: ms(10),
     fontWeight: '800',
     color: '#64748B',
     letterSpacing: 0.6,
   },
   timingValue: {
-    fontSize: 14,
+    fontSize: ms(13.5),
     fontWeight: '800',
     textAlign: 'center',
   },

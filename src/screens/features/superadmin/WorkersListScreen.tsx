@@ -5,6 +5,7 @@ import {
   FlatList,
   TextInput,
   TouchableOpacity,
+  Image,
   ScrollView,
   RefreshControl,
   ActivityIndicator,
@@ -18,6 +19,7 @@ import {
   UIManager,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './WorkersListScreen.styles';
 import {
   AppScreenContainer,
@@ -33,6 +35,7 @@ import { WebView } from 'react-native-webview';
 const WebViewComponent: any = WebView;
 import { apiClient, staffApi, superadminApi, API_ENDPOINTS } from '../../../api';
 import { showToast } from '../../../store/toastStore';
+import { useAuthStore } from '../../../store/authStore';
 import { useTranslation } from '../../../i18n';
 
 interface WorkerItem {
@@ -41,6 +44,7 @@ interface WorkerItem {
   emp_name: string;
   emp_mobile_no?: string;
   emp_email_id?: string;
+  comp_code?: string;
   unit_code?: string;
   client_code?: string;
   designation_code?: string;
@@ -50,6 +54,11 @@ interface WorkerItem {
   location_city?: string;
   location?: string;
   status?: string;
+  photo?: string;
+  emp_photo?: string;
+  profile_photo?: string;
+  avatar?: string;
+  image_url?: string;
 }
 
 // Performance profiler for Workers Directory APIs
@@ -442,14 +451,19 @@ const generateRouteMapHtml = (
 
 export const WorkersListScreen: React.FC = () => {
   const { isHindi } = useTranslation();
+  const { currentUser } = useAuthStore();
   const { goBack, navigate } = useNavigation();
   const insets = useSafeAreaInsets();
 
   const [workers, setWorkers] = useState<WorkerItem[]>([]);
+  const [avatarMap, setAvatarMap] = useState<Record<string, string>>({});
+  const [failedAvatars, setFailedAvatars] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedUnitFilter, setSelectedUnitFilter] = useState<string>('ALL');
+  const [unitDropdownOpen, setUnitDropdownOpen] = useState<boolean>(false);
+  const [unitDropdownSearch, setUnitDropdownSearch] = useState<string>('');
 
   // Expandable live attendance logs per worker
   const [attendanceData, setAttendanceData] = useState<
@@ -553,6 +567,29 @@ export const WorkersListScreen: React.FC = () => {
       }
 
       setWorkers(allWorkers);
+      // Fetch employee profile/passport photos in one bulk call for worker avatars
+      try {
+        const docsRes = await apiClient.get<any>(`${API_ENDPOINTS.EMPLOYEE_DOCUMENTS}?page_size=500`);
+        if (docsRes.success && docsRes.data) {
+          const dList: any[] = Array.isArray(docsRes.data)
+            ? docsRes.data
+            : docsRes.data.results || [];
+          const nextAvatars: Record<string, string> = {};
+          dList.forEach((d: any) => {
+            const code = String(d.emp_code || '').trim().toLowerCase();
+            const docKey = String(d.document_type || d.image_name || '').toLowerCase();
+            const fileUrl = d.file || d.file_url || d.image_path || d.image_url || '';
+            if (code && fileUrl && (docKey.includes('photo') || docKey.includes('passport'))) {
+              nextAvatars[code] = fileUrl;
+            }
+          });
+          if (Object.keys(nextAvatars).length > 0) {
+            setAvatarMap(nextAvatars);
+          }
+        }
+      } catch {
+        // fallback to deterministic /media/employee_documents/ or initials
+      }
     } catch (e) {
       console.warn('[WorkersListScreen] Error fetching employees:', e);
       showToast({
@@ -1552,13 +1589,30 @@ NG GLOBAL Administration`,
     const isExpanded = !!expandedCards[item.emp_code];
     const attInfo = attendanceData[item.emp_code];
     const initial = (item.emp_name || 'W').charAt(0).toUpperCase();
-    const isSupervisor =
-      (item.role || '').toLowerCase() === 'supervisor' ||
-      (item.designation_code || '').toLowerCase().includes('supervisor');
+    const empKey = String(item.emp_code || '').trim().toLowerCase();
+    const compCodeForAvatar =
+      item.comp_code ||
+      currentUser?.companyId ||
+      (currentUser?.scope as any)?.comp_code ||
+      '';
+    const rawPhotoPath =
+      item.profile_photo ||
+      item.emp_photo ||
+      item.photo ||
+      item.avatar ||
+      item.image_url ||
+      avatarMap[empKey] ||
+      (compCodeForAvatar && item.emp_code
+        ? `/media/employee_documents/${compCodeForAvatar}/${item.emp_code}/photo.jpg`
+        : '');
+    const avatarSource =
+      rawPhotoPath && !failedAvatars[item.emp_code]
+        ? apiClient.getImageSource(rawPhotoPath)
+        : null;
 
     return (
-      <View style={styles.workerCard}>
-        {/* Top Header - Tappable Dropdown Header */}
+      <View style={[styles.workerCard, isExpanded && styles.workerCardExpanded]}>
+        {/* Top Header - Clean 3-item layout: Name, Unit, ID Badge + Profile Avatar */}
         <TouchableOpacity
           style={styles.cardHeaderPressable}
           onPress={() => toggleCardExpand(item.emp_code)}
@@ -1567,47 +1621,44 @@ NG GLOBAL Administration`,
           <View style={[styles.cardTopRow, isExpanded && styles.cardTopRowExpanded]}>
             <View style={styles.workerAvatarWrap}>
               <View style={styles.workerAvatar}>
-                <Text style={styles.workerAvatarText}>{initial}</Text>
+                {avatarSource ? (
+                  <Image
+                    source={avatarSource}
+                    style={styles.workerAvatarImg}
+                    resizeMode="cover"
+                    onError={() =>
+                      setFailedAvatars((prev) =>
+                        prev[item.emp_code] ? prev : { ...prev, [item.emp_code]: true }
+                      )
+                    }
+                  />
+                ) : (
+                  <Text style={styles.workerAvatarText}>{initial}</Text>
+                )}
               </View>
-              <View style={styles.avatarOnlineDot} />
             </View>
 
             <View style={styles.workerMeta}>
               <View style={styles.workerNameRow}>
-                <Text style={styles.workerName}>{item.emp_name}</Text>
-                <View style={styles.unitPill}>
-                  <AppIcon name="unit" size={11} color="#C62828" />
-                  <Text style={styles.unitPillText}>
-                    {item.unit_code || (isHindi ? 'अनिर्दिष्ट' : 'Unassigned')}
-                  </Text>
-                </View>
+                <Text style={styles.workerName} numberOfLines={1}>
+                  {item.emp_name}
+                </Text>
               </View>
               <View style={styles.rolePillWrap}>
                 <View style={styles.codeBadge}>
                   <Text style={styles.codeBadgeText}>{item.emp_code}</Text>
                 </View>
-                {isSupervisor ? (
-                  <View style={styles.supervisorActiveBadge}>
-                    <Text style={styles.supervisorActiveText}>
-                      {isHindi ? '👑 यूनिट सुपरवाइज़र' : '👑 Unit Supervisor'}
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={styles.roleBadge}>
-                    <Text style={styles.roleBadgeText}>
-                      {item.designation_code || item.role || (isHindi ? 'स्टाफ' : 'Staff')}
-                    </Text>
-                  </View>
-                )}
-                <View style={styles.activePill}>
-                  <View style={styles.activePillDot} />
-                  <Text style={styles.activePillText}>{isHindi ? 'सक्रिय' : 'Active'}</Text>
+                <View style={styles.unitPill}>
+                  <Ionicons name="business-outline" size={11} color="#C62828" />
+                  <Text style={styles.unitPillText} numberOfLines={1}>
+                    {item.unit_code || (isHindi ? 'अनिर्दिष्ट' : 'Unassigned')}
+                  </Text>
                 </View>
               </View>
             </View>
 
             <View style={[styles.chevronWrap, isExpanded && styles.chevronWrapActive]}>
-              <AppIcon
+              <Ionicons
                 name={isExpanded ? 'chevron-up' : 'chevron-down'}
                 size={16}
                 color={isExpanded ? '#FFFFFF' : '#64748B'}
@@ -1620,137 +1671,158 @@ NG GLOBAL Administration`,
         {isExpanded && (
           <View style={styles.expandedContent}>
 
-            {/* Credentials Section */}
+            {/* 1. Compact Worker Details & Credentials Card */}
             <View style={styles.credsCard}>
               <View style={styles.credsHeader}>
                 <View style={styles.credsHeaderLeft}>
-                  <AppIcon name="lock" size={13} color="#C62828" />
+                  <Ionicons name="id-card-outline" size={13} color="#C62828" />
                   <Text style={styles.credsHeaderText}>
-                    {isHindi ? 'ऐप लॉगिन क्रेडेंशियल' : 'APP LOGIN CREDENTIALS'}
+                    {isHindi ? 'कर्मचारी विवरण और लॉगिन' : 'WORKER DETAILS & CREDENTIALS'}
                   </Text>
                 </View>
               </View>
 
-              {/* Username / Login ID */}
-              <View style={styles.credRow}>
-                <Text style={styles.credLabel}>
-                  {isHindi ? 'लॉगिन आईडी (यूज़रनेम):' : 'Login ID (Username):'}
+              <View style={styles.compactRow}>
+                <View style={styles.compactRowLeft}>
+                  <View style={styles.compactIconBox}>
+                    <Ionicons name="key-outline" size={11} color="#C62828" />
+                  </View>
+                  <Text style={styles.compactLabel}>{isHindi ? 'लॉगिन आईडी' : 'Login ID'}</Text>
+                </View>
+                <Text style={styles.compactValue} numberOfLines={1}>{item.emp_code}</Text>
+              </View>
+
+              <View style={styles.compactRow}>
+                <View style={styles.compactRowLeft}>
+                  <View style={styles.compactIconBox}>
+                    <Ionicons name="business-outline" size={11} color="#C62828" />
+                  </View>
+                  <Text style={styles.compactLabel}>{isHindi ? 'साइट यूनिट' : 'Site Unit'}</Text>
+                </View>
+                <Text style={styles.compactValue} numberOfLines={1}>
+                  {item.unit_code || (isHindi ? 'अनिर्दिष्ट' : 'Unassigned')}
                 </Text>
-                <View style={styles.credValueRow}>
-                  <Text style={styles.credValue}>{item.emp_code}</Text>
-                </View>
               </View>
 
-              {/* Contact Mobile */}
-              {item.emp_mobile_no ? (
-                <View style={styles.credRow}>
-                  <Text style={styles.credLabel}>
-                    {isHindi ? 'संपर्क मोबाइल:' : 'Contact Mobile:'}
-                  </Text>
-                  <Text style={styles.credValue}>{item.emp_mobile_no}</Text>
+              <View style={styles.compactRow}>
+                <View style={styles.compactRowLeft}>
+                  <View style={styles.compactIconBox}>
+                    <Ionicons name="call-outline" size={11} color="#C62828" />
+                  </View>
+                  <Text style={styles.compactLabel}>{isHindi ? 'मोबाइल' : 'Mobile'}</Text>
                 </View>
-              ) : null}
+                <Text style={styles.compactValue} numberOfLines={1}>
+                  {item.emp_mobile_no || '—'}
+                </Text>
+              </View>
 
-              {/* Contact Email */}
               {item.emp_email_id ? (
-                <View style={styles.credRow}>
-                  <Text style={styles.credLabel}>{isHindi ? 'ईमेल आईडी:' : 'Email ID:'}</Text>
-                  <Text style={styles.credValue}>
+                <View style={styles.compactRow}>
+                  <View style={styles.compactRowLeft}>
+                    <View style={styles.compactIconBox}>
+                      <Ionicons name="mail-outline" size={11} color="#C62828" />
+                    </View>
+                    <Text style={styles.compactLabel}>{isHindi ? 'ईमेल' : 'Email'}</Text>
+                  </View>
+                  <Text
+                    style={styles.compactValue}
+                    numberOfLines={2}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.82}
+                  >
                     {item.emp_email_id}
                   </Text>
                 </View>
               ) : null}
 
-              {/* Action Buttons: Credentials & Salary Slip */}
-              <View style={styles.credentialsActionsRow}>
-                <TouchableOpacity
-                  style={styles.sendCredentialsBtn}
-                  onPress={() => handleOpenSendCredentials(item)}
-                  activeOpacity={0.8}
-                >
-                  <AppIcon name="lock" size={12} color="#C62828" />
-                  <Text style={styles.sendCredentialsBtnText}>
-                    {isHindi ? 'लॉगिन आईडी भेजें' : 'Send Login ID'}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.sendCredentialsBtn, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}
-                  onPress={() => handleOpenLiveTracking(item)}
-                  activeOpacity={0.8}
-                >
-                  <AppIcon name="location" size={12} color="#1D4ED8" />
-                  <Text style={[styles.sendCredentialsBtnText, { color: '#1D4ED8' }]}>
-                    {isHindi ? 'लाइव ट्रैकिंग' : 'Live Tracking'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Deployment Info Grid */}
-            <View style={styles.detailsGrid}>
-              <View style={styles.detailItem}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 }}>
-                  <AppIcon name="unit" size={13} color="#C62828" />
-                  <Text style={styles.detailLabel}>{isHindi ? 'साइट यूनिट' : 'Site Unit'}</Text>
+              <View style={styles.compactRow}>
+                <View style={styles.compactRowLeft}>
+                  <View style={styles.compactIconBox}>
+                    <Ionicons name="location-outline" size={11} color="#C62828" />
+                  </View>
+                  <Text style={styles.compactLabel}>{isHindi ? 'स्थान' : 'Location'}</Text>
                 </View>
-                <Text style={styles.detailVal}>
-                  {item.unit_code || (isHindi ? 'अनिर्दिष्ट' : 'Unassigned')}
-                </Text>
-              </View>
-
-              <View style={styles.detailItem}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 }}>
-                  <AppIcon name="map-pin" size={13} color="#C62828" />
-                  <Text style={styles.detailLabel}>{isHindi ? 'स्थान' : 'Location'}</Text>
-                </View>
-                <Text style={styles.detailVal}>
+                <Text style={styles.compactValue} numberOfLines={1}>
                   {item.location_city || item.location || (isHindi ? 'साइट स्थान' : 'Site Location')}
                 </Text>
               </View>
 
-              <View style={[styles.detailItem, styles.detailItemWide]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 }}>
-                  <AppIcon name="calendar" size={13} color="#C62828" />
-                  <Text style={styles.detailLabel}>
-                    {isHindi ? 'शामिल होने की तिथि' : 'Joining Date'}
-                  </Text>
+              <View style={[styles.compactRow, styles.compactRowLast]}>
+                <View style={styles.compactRowLeft}>
+                  <View style={styles.compactIconBox}>
+                    <Ionicons name="calendar-outline" size={11} color="#C62828" />
+                  </View>
+                  <Text style={styles.compactLabel}>{isHindi ? 'जॉइनिंग' : 'Joining Date'}</Text>
                 </View>
-                <Text style={styles.detailVal}>
+                <Text style={styles.compactValue} numberOfLines={1}>
                   {formatJoiningDate(item.joining_date)}
                 </Text>
               </View>
             </View>
 
-            {/* Attendance Summary & Action */}
-            <View style={styles.attendanceRow}>
-              <TouchableOpacity
-                style={styles.assignShiftBtn}
-                onPress={() => handleOpenAssignShift(item)}
-                activeOpacity={0.75}
-              >
-                <AppIcon name="clock" size={12} color="#B45309" />
-                <Text style={styles.assignShiftBtnText}>
-                  {assignedShiftsMap[item.emp_code] || (isHindi ? 'शिफ्ट असाइन करें' : 'Assign Shift')}
-                </Text>
-              </TouchableOpacity>
+            {/* 2. Compact 2x2 Quick Actions Grid */}
+            <View style={styles.actionsGrid}>
+              <View style={styles.actionsRow}>
+                <TouchableOpacity
+                  style={[styles.actionTile, { backgroundColor: '#FFF5F5', borderColor: '#F2C6C6' }]}
+                  onPress={() => handleOpenSendCredentials(item)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.actionTileIconWrap, { backgroundColor: '#FCE8E8' }]}>
+                    <Ionicons name="send-outline" size={13} color="#C62828" />
+                  </View>
+                  <Text style={[styles.actionTileText, { color: '#C62828' }]} numberOfLines={1}>
+                    {isHindi ? 'लॉगिन भेजें' : 'Send Login ID'}
+                  </Text>
+                </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.viewAttBtn}
-                onPress={() => handleToggleAttendance(item.emp_code)}
-                activeOpacity={0.7}
-              >
-                <AppIcon name="calendar" size={12} color="#C62828" />
-                <Text style={styles.viewAttBtnText}>
-                  {attInfo?.fetched
-                    ? isHindi
-                      ? 'लॉग छिपाएं'
-                      : 'Hide Logs'
-                    : isHindi
-                      ? 'उपस्थिति देखें'
-                      : 'View Attendance'}
-                </Text>
-              </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.actionTile, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}
+                  onPress={() => handleOpenLiveTracking(item)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.actionTileIconWrap, { backgroundColor: '#DBEAFE' }]}>
+                    <Ionicons name="navigate-outline" size={13} color="#1D4ED8" />
+                  </View>
+                  <Text style={[styles.actionTileText, { color: '#1D4ED8' }]} numberOfLines={1}>
+                    {isHindi ? 'लाइव ट्रैकिंग' : 'Live Tracking'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.actionsRow}>
+                <TouchableOpacity
+                  style={[styles.actionTile, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}
+                  onPress={() => handleOpenAssignShift(item)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.actionTileIconWrap, { backgroundColor: '#FEF3C7' }]}>
+                    <Ionicons name="time-outline" size={13} color="#B45309" />
+                  </View>
+                  <Text style={[styles.actionTileText, { color: '#B45309' }]} numberOfLines={1}>
+                    {assignedShiftsMap[item.emp_code] || (isHindi ? 'शिफ्ट असाइन' : 'Assign Shift')}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.actionTile, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' }]}
+                  onPress={() => handleToggleAttendance(item.emp_code)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.actionTileIconWrap, { backgroundColor: '#DCFCE7' }]}>
+                    <Ionicons name="calendar-outline" size={13} color="#15803D" />
+                  </View>
+                  <Text style={[styles.actionTileText, { color: '#15803D' }]} numberOfLines={1}>
+                    {attInfo?.fetched
+                      ? isHindi
+                        ? 'लॉग छिपाएं'
+                        : 'Hide Logs'
+                      : isHindi
+                        ? 'उपस्थिति देखें'
+                        : 'Attendance'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             {/* Live Attendance Drawer */}
@@ -1836,7 +1908,7 @@ NG GLOBAL Administration`,
               onPress={() => navigate('AddStaff')}
               activeOpacity={0.8}
             >
-              <AppIcon name="plus" size={14} color="#FFFFFF" />
+              <Ionicons name="person-add-outline" size={14} color="#FFFFFF" />
               <Text style={styles.headerActionText}>
                 {isHindi ? 'स्टाफ जोड़ें' : 'Add Staff'}
               </Text>
@@ -1845,10 +1917,40 @@ NG GLOBAL Administration`,
         />
       }
     >
+      {/* Workforce Overview Card (matching Dashboard & Profile hero card) */}
+      <View style={styles.overviewCard}>
+        <View style={styles.overviewStatItem}>
+          <Text style={[styles.overviewStatValue, { color: '#C62828' }]}>
+            {loading ? '—' : workers.length}
+          </Text>
+          <Text style={styles.overviewStatLabel}>
+            {isHindi ? 'कुल स्टाफ' : 'Total Staff'}
+          </Text>
+        </View>
+        <View style={styles.overviewStatDivider} />
+        <View style={styles.overviewStatItem}>
+          <Text style={styles.overviewStatValue}>
+            {loading ? '—' : filteredWorkers.length}
+          </Text>
+          <Text style={styles.overviewStatLabel}>
+            {isHindi ? 'दिखाए गए' : 'Showing'}
+          </Text>
+        </View>
+        <View style={styles.overviewStatDivider} />
+        <View style={styles.overviewStatItem}>
+          <Text style={styles.overviewStatValue}>
+            {loading ? '—' : Math.max(0, unitOptions.length - 1)}
+          </Text>
+          <Text style={styles.overviewStatLabel}>
+            {isHindi ? 'यूनिट्स' : 'Units'}
+          </Text>
+        </View>
+      </View>
+
       {/* Search Input */}
       <View style={styles.searchSection}>
         <View style={styles.searchInputWrap}>
-          <AppIcon name="search" size={16} color="#64748B" />
+          <AppIcon name="search" size={16} color="#C62828" />
           <TextInput
             placeholder={
               isHindi
@@ -1868,42 +1970,123 @@ NG GLOBAL Administration`,
         </View>
       </View>
 
-      {/* Unit Filter Tabs */}
-      {unitOptions.length > 1 ? (
-        <View style={styles.unitTabsWrapper}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.unitFilterScroll}
-          >
-            {unitOptions.map((opt) => {
-              const isSel = selectedUnitFilter === opt.code;
-              return (
-                <TouchableOpacity
-                  key={opt.code}
-                  style={[styles.unitChip, isSel && styles.unitChipActive]}
-                  onPress={() => setSelectedUnitFilter(opt.code)}
-                  activeOpacity={0.75}
-                >
-                  <AppIcon
-                    name={opt.code === 'ALL' ? 'users' : 'unit'}
-                    size={14}
-                    color={isSel ? '#FFFFFF' : '#C62828'}
-                  />
-                  <Text style={[styles.unitChipText, isSel && styles.unitChipTextActive]}>
-                    {opt.label}
-                  </Text>
-                  <View style={[styles.unitCountBadge, isSel && styles.unitCountBadgeActive]}>
-                    <Text style={[styles.unitCountBadgeText, isSel && styles.unitCountBadgeTextActive]}>
-                      {opt.count}
-                    </Text>
+      {/* Unit Filter Dropdown */}
+      {unitOptions.length > 1 ? (() => {
+        const activeUnitOpt = unitOptions.find((o) => o.code === selectedUnitFilter) || unitOptions[0];
+        const filteredUnitOpts = unitDropdownSearch.trim()
+          ? unitOptions.filter(
+              (o) =>
+                o.label.toLowerCase().includes(unitDropdownSearch.trim().toLowerCase()) ||
+                o.code.toLowerCase().includes(unitDropdownSearch.trim().toLowerCase())
+            )
+          : unitOptions;
+        return (
+          <>
+            <View style={styles.unitDropdownWrap}>
+              <TouchableOpacity
+                style={styles.unitDropdownTrigger}
+                onPress={() => setUnitDropdownOpen(true)}
+                activeOpacity={0.8}
+              >
+                <View style={styles.unitDropdownLeft}>
+                  <View style={styles.unitDropdownIconBox}>
+                    <Ionicons
+                      name={activeUnitOpt?.code === 'ALL' ? 'people-outline' : 'business-outline'}
+                      size={15}
+                      color="#C62828"
+                    />
                   </View>
+                  <Text style={styles.unitDropdownText} numberOfLines={1}>
+                    {activeUnitOpt?.label || (isHindi ? 'सभी यूनिट्स' : 'All Units')}
+                  </Text>
+                </View>
+                <View style={styles.unitDropdownRight}>
+                  <View style={styles.unitDropdownCountPill}>
+                    <Text style={styles.unitDropdownCountText}>{activeUnitOpt?.count ?? 0}</Text>
+                  </View>
+                  <Ionicons name="chevron-down" size={16} color="#64748B" />
+                </View>
+              </TouchableOpacity>
+            </View>
+
+            <Modal
+              visible={unitDropdownOpen}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setUnitDropdownOpen(false)}
+            >
+              <TouchableOpacity
+                style={styles.unitModalOverlay}
+                activeOpacity={1}
+                onPress={() => setUnitDropdownOpen(false)}
+              >
+                <TouchableOpacity
+                  style={styles.unitModalCard}
+                  activeOpacity={1}
+                  onPress={() => {}}
+                >
+                  <View style={styles.unitModalHeader}>
+                    <Text style={styles.unitModalTitle}>
+                      {isHindi ? 'यूनिट चुनें' : 'Select Unit'}
+                    </Text>
+                    <TouchableOpacity onPress={() => setUnitDropdownOpen(false)}>
+                      <Ionicons name="close" size={20} color="#64748B" />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.unitModalSearchWrap}>
+                    <Ionicons name="search" size={15} color="#64748B" />
+                    <TextInput
+                      style={styles.unitModalSearchInput}
+                      placeholder={isHindi ? 'यूनिट खोजें...' : 'Search unit...'}
+                      placeholderTextColor="#94A3B8"
+                      value={unitDropdownSearch}
+                      onChangeText={setUnitDropdownSearch}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    {unitDropdownSearch ? (
+                      <TouchableOpacity onPress={() => setUnitDropdownSearch('')}>
+                        <Ionicons name="close-circle" size={16} color="#94A3B8" />
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+
+                  <ScrollView style={{ paddingHorizontal: 12, marginBottom: 12 }} keyboardShouldPersistTaps="handled">
+                    {filteredUnitOpts.map((opt) => {
+                      const isSel = selectedUnitFilter === opt.code;
+                      return (
+                        <TouchableOpacity
+                          key={opt.code}
+                          style={[styles.unitModalOption, isSel && styles.unitModalOptionActive]}
+                          onPress={() => {
+                            setSelectedUnitFilter(opt.code);
+                            setUnitDropdownOpen(false);
+                          }}
+                          activeOpacity={0.75}
+                        >
+                          <Text
+                            style={[styles.unitModalOptionText, isSel && styles.unitModalOptionTextActive]}
+                            numberOfLines={1}
+                          >
+                            {opt.label}
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <View style={styles.unitDropdownCountPill}>
+                              <Text style={styles.unitDropdownCountText}>{opt.count}</Text>
+                            </View>
+                            {isSel ? <Ionicons name="checkmark" size={16} color="#C62828" /> : null}
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
                 </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-      ) : null}
+              </TouchableOpacity>
+            </Modal>
+          </>
+        );
+      })() : null}
 
       {/* Count Banner */}
       <View style={styles.countBanner}>

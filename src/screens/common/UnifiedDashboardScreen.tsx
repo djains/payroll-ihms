@@ -837,26 +837,38 @@ export const UnifiedDashboardScreen: React.FC = () => {
             }
             if (item?.DEPT_CODE && /\.(jpg|jpeg|png|webp|gif)$/i.test(String(item.DEPT_CODE).trim())) {
               const pStr = String(item.DEPT_CODE).trim();
-              const avatarUri = pStr.startsWith('http') ? pStr : `/media/documents/${pStr.replace(/^\/+/, '')}`;
+              const rawUri = pStr.startsWith('http') ? pStr : `/media/documents/${pStr.replace(/^\/+/, '')}`;
+              const src = apiClient.getImageSource(rawUri);
               const currentUrl = currentUser?.avatarUrl || '';
-              if (!currentUrl.startsWith('file://') && currentUser && currentUser.avatarUrl !== avatarUri) {
-                useAuthStore.getState().updateCurrentUser({ avatarUrl: avatarUri });
+              if (src?.uri && currentUser && currentUrl.split('?')[0] !== src.uri) {
+                useAuthStore.getState().updateCurrentUser({ avatarUrl: src.uri });
               }
-            } else if (currentUser && !(currentUser.avatarUrl || '').startsWith('file://')) {
-              // Modern Web Portal photo fallback (/api/hr/employee-documents/)
+            } else if (currentUser) {
+              // Modern Web Portal photo fallback (/api/hr/employee-documents/) — always pick newest
               staffApi.getEmployeeDocuments(currentUser.username || empCode).then((mDocRes) => {
+                let rawP = '';
                 if (mDocRes.success && mDocRes.data) {
                   const mList = Array.isArray(mDocRes.data.results) ? mDocRes.data.results : (Array.isArray(mDocRes.data) ? mDocRes.data : []);
-                  const photoItem = mList.find((d: any) => {
+                  const sortedM = [...mList].sort((a: any, b: any) => Number(b.id || 0) - Number(a.id || 0));
+                  const photoItem = sortedM.find((d: any) => {
                     const key = String(d.document_type || d.image_name || '').toLowerCase();
                     return (key.includes('photo') || key.includes('passport')) && (d.file || d.file_url || d.image_path || d.image_url);
                   });
                   if (photoItem) {
-                    const rawP = photoItem.file || photoItem.file_url || photoItem.image_path || photoItem.image_url;
-                    const src = apiClient.getImageSource(rawP);
-                    if (src?.uri && currentUser.avatarUrl !== src.uri) {
-                      useAuthStore.getState().updateCurrentUser({ avatarUrl: src.uri });
-                    }
+                    rawP = photoItem.file || photoItem.file_url || photoItem.image_path || photoItem.image_url;
+                  }
+                }
+                if (!rawP) {
+                  const compCode = (currentUser as any)?.scope?.comp_code || currentUser?.companyId || '';
+                  if (compCode && empCode) {
+                    rawP = `/media/employee_documents/${compCode}/${empCode}/photo.jpg`;
+                  }
+                }
+                if (rawP) {
+                  const src = apiClient.getImageSource(rawP);
+                  const curBase = (useAuthStore.getState().currentUser?.avatarUrl || '').split('?')[0];
+                  if (src?.uri && curBase !== src.uri) {
+                    useAuthStore.getState().updateCurrentUser({ avatarUrl: src.uri });
                   }
                 }
               }).catch(() => {});
@@ -2730,7 +2742,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
             progressBackgroundColor="#FFFFFF"
           />
         }
-        contentContainerStyle={[styles.container, { paddingBottom: ms(18) }]}
+        contentContainerStyle={[styles.container, { paddingBottom: Math.max(insets.bottom + ms(48), ms(64)) }]}
       >
       {/* Balanced Light-Blush Hero Banner (Reference Design, Full Width Edge-to-Edge) */}
       <View

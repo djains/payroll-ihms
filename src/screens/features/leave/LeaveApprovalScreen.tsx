@@ -13,11 +13,11 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './LeaveApprovalScreen.styles';
 import {
   AppScreenContainer,
   AppHeader,
-  AppIcon,
   CustomAlertModal,
   CustomAlertButton,
 } from '../../../components/common';
@@ -79,6 +79,8 @@ export const LeaveApprovalScreen: React.FC = () => {
   const [rejectModalVisible, setRejectModalVisible] = useState<boolean>(false);
   const [rejectingItem, setRejectingItem] = useState<LeaveApplicationItem | null>(null);
   const [rejectComment, setRejectComment] = useState<string>('');
+  const [unitDropdownOpen, setUnitDropdownOpen] = useState<boolean>(false);
+  const [unitDropdownSearch, setUnitDropdownSearch] = useState<string>('');
 
   const fetchLeaveRequests = async () => {
     try {
@@ -344,7 +346,7 @@ export const LeaveApprovalScreen: React.FC = () => {
               {isHindi ? 'आईडी' : 'ID'}: {item.emp_code} • {isHindi ? 'प्रकार' : 'Type'}: {item.leave_type}
             </Text>
             <View style={styles.unitBadgeRow}>
-              <AppIcon name="location" size={10} color="#C62828" />
+              <Ionicons name="business-outline" size={11} color="#C62828" />
               <Text style={styles.unitBadgeRowText} numberOfLines={1}>
                 {isHindi ? 'यूनिट' : 'Unit'}: {workerUnit || (isHindi ? 'सामान्य साइट' : 'General Site')}
               </Text>
@@ -430,7 +432,7 @@ export const LeaveApprovalScreen: React.FC = () => {
                   onPress={() => handleApprove(item)}
                   activeOpacity={0.8}
                 >
-                  <AppIcon name="check" size={15} color="#FFFFFF" />
+                  <Ionicons name="checkmark-outline" size={15} color="#FFFFFF" />
                   <Text style={styles.approveBtnText}>{isHindi ? 'स्वीकृत करें' : 'Approve'}</Text>
                 </TouchableOpacity>
 
@@ -439,7 +441,7 @@ export const LeaveApprovalScreen: React.FC = () => {
                   onPress={() => handleOpenRejectModal(item)}
                   activeOpacity={0.8}
                 >
-                  <AppIcon name="close" size={15} color="#DC2626" />
+                  <Ionicons name="close-outline" size={15} color="#DC2626" />
                   <Text style={styles.rejectBtnText}>{isHindi ? 'अस्वीकृत करें' : 'Reject'}</Text>
                 </TouchableOpacity>
               </>
@@ -462,104 +464,175 @@ export const LeaveApprovalScreen: React.FC = () => {
         />
       }
     >
-      {/* 1. Dynamic Unit Selector Filter Bar (FIRST - BEFORE SEARCH & STATUS) */}
-      <View style={styles.unitFilterContainer}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.unitFilterScroll}
-        >
-          {/* ALL UNITS TAB */}
-          <TouchableOpacity
-            style={[
-              styles.unitChip,
-              selectedUnitFilter === 'ALL' && styles.unitChipActive,
-            ]}
-            onPress={() => setSelectedUnitFilter('ALL')}
-            activeOpacity={0.8}
-          >
-            <AppIcon
-              name="building"
-              size={12}
-              color={selectedUnitFilter === 'ALL' ? '#FFFFFF' : '#C62828'}
-            />
-            <Text
-              style={[
-                styles.unitChipText,
-                selectedUnitFilter === 'ALL' && styles.unitChipTextActive,
-              ]}
-            >
-              {isHindi ? 'सभी यूनिट' : 'All Units'}
-            </Text>
-            <View
-              style={[
-                styles.unitBadge,
-                selectedUnitFilter === 'ALL' && styles.unitBadgeActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.unitBadgeText,
-                  selectedUnitFilter === 'ALL' && styles.unitBadgeTextActive,
-                ]}
-              >
-                {applications.length}
-              </Text>
-            </View>
-          </TouchableOpacity>
-
-          {/* DYNAMIC UNITS FETCHED FROM MYSQL */}
-          {units.map((u) => {
-            const isSelected = selectedUnitFilter === u.unit_code;
-            const uCount = applications.filter(
-              (a) => (a.unit_code || empUnitMap[a.emp_code] || '').trim() === u.unit_code.trim()
-            ).length;
-
-            return (
+      {/* 1. Searchable Unit Filter Dropdown */}
+      {(() => {
+        const selectedUnitObj = units.find((u) => u.unit_code === selectedUnitFilter);
+        const activeLabel =
+          selectedUnitFilter === 'ALL'
+            ? isHindi
+              ? 'सभी यूनिट'
+              : 'All Units'
+            : selectedUnitObj
+            ? `${selectedUnitObj.unit_code} - ${selectedUnitObj.unit_name}`
+            : selectedUnitFilter;
+        const activeCount =
+          selectedUnitFilter === 'ALL'
+            ? applications.length
+            : applications.filter(
+                (a) =>
+                  (a.unit_code || empUnitMap[a.emp_code] || '').trim() ===
+                  selectedUnitFilter.trim()
+              ).length;
+        const filteredUnitsList = unitDropdownSearch.trim()
+          ? units.filter((u) => {
+              const q = unitDropdownSearch.trim().toLowerCase();
+              return (
+                u.unit_code.toLowerCase().includes(q) ||
+                u.unit_name.toLowerCase().includes(q)
+              );
+            })
+          : units;
+        return (
+          <>
+            <View style={styles.unitDropdownWrap}>
               <TouchableOpacity
-                key={u.unit_code}
-                style={[styles.unitChip, isSelected && styles.unitChipActive]}
-                onPress={() => setSelectedUnitFilter(u.unit_code)}
+                style={styles.unitDropdownTrigger}
+                onPress={() => setUnitDropdownOpen(true)}
                 activeOpacity={0.8}
               >
-                <AppIcon
-                  name="location"
-                  size={12}
-                  color={isSelected ? '#FFFFFF' : '#64748B'}
-                />
-                <Text
-                  style={[styles.unitChipText, isSelected && styles.unitChipTextActive]}
-                  numberOfLines={1}
-                >
-                  {u.unit_code} - {u.unit_name}
-                </Text>
-                {uCount > 0 && (
-                  <View
-                    style={[
-                      styles.unitBadge,
-                      isSelected && styles.unitBadgeActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.unitBadgeText,
-                        isSelected && styles.unitBadgeTextActive,
-                      ]}
-                    >
-                      {uCount}
-                    </Text>
+                <View style={styles.unitDropdownLeft}>
+                  <View style={styles.unitDropdownIconBox}>
+                    <Ionicons
+                      name={selectedUnitFilter === 'ALL' ? 'people-outline' : 'business-outline'}
+                      size={15}
+                      color="#C62828"
+                    />
                   </View>
-                )}
+                  <Text style={styles.unitDropdownText} numberOfLines={1}>
+                    {activeLabel}
+                  </Text>
+                </View>
+                <View style={styles.unitDropdownRight}>
+                  <View style={styles.unitDropdownCountPill}>
+                    <Text style={styles.unitDropdownCountText}>{activeCount}</Text>
+                  </View>
+                  <Ionicons name="chevron-down" size={16} color="#64748B" />
+                </View>
               </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
+            </View>
+
+            <Modal
+              visible={unitDropdownOpen}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setUnitDropdownOpen(false)}
+            >
+              <TouchableOpacity
+                style={styles.unitModalOverlay}
+                activeOpacity={1}
+                onPress={() => setUnitDropdownOpen(false)}
+              >
+                <TouchableOpacity
+                  style={styles.unitModalCard}
+                  activeOpacity={1}
+                  onPress={() => {}}
+                >
+                  <View style={styles.unitModalHeader}>
+                    <Text style={styles.unitModalTitle}>
+                      {isHindi ? 'यूनिट चुनें' : 'Select Unit'}
+                    </Text>
+                    <TouchableOpacity onPress={() => setUnitDropdownOpen(false)}>
+                      <Ionicons name="close" size={20} color="#64748B" />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.unitModalSearchWrap}>
+                    <Ionicons name="search" size={15} color="#64748B" />
+                    <TextInput
+                      style={styles.unitModalSearchInput}
+                      placeholder={isHindi ? 'यूनिट खोजें...' : 'Search unit...'}
+                      placeholderTextColor="#94A3B8"
+                      value={unitDropdownSearch}
+                      onChangeText={setUnitDropdownSearch}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    {unitDropdownSearch ? (
+                      <TouchableOpacity onPress={() => setUnitDropdownSearch('')}>
+                        <Ionicons name="close-circle" size={16} color="#94A3B8" />
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+
+                  <ScrollView style={{ paddingHorizontal: 12, marginBottom: 12 }} keyboardShouldPersistTaps="handled">
+                    <TouchableOpacity
+                      style={[styles.unitModalOption, selectedUnitFilter === 'ALL' && styles.unitModalOptionActive]}
+                      onPress={() => {
+                        setSelectedUnitFilter('ALL');
+                        setUnitDropdownOpen(false);
+                      }}
+                      activeOpacity={0.75}
+                    >
+                      <Text
+                        style={[styles.unitModalOptionText, selectedUnitFilter === 'ALL' && styles.unitModalOptionTextActive]}
+                        numberOfLines={1}
+                      >
+                        {isHindi ? 'सभी यूनिट' : 'All Units'}
+                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <View style={styles.unitDropdownCountPill}>
+                          <Text style={styles.unitDropdownCountText}>{applications.length}</Text>
+                        </View>
+                        {selectedUnitFilter === 'ALL' ? (
+                          <Ionicons name="checkmark" size={16} color="#C62828" />
+                        ) : null}
+                      </View>
+                    </TouchableOpacity>
+
+                    {filteredUnitsList.map((u) => {
+                      const isSel = selectedUnitFilter === u.unit_code;
+                      const uCount = applications.filter(
+                        (a) => (a.unit_code || empUnitMap[a.emp_code] || '').trim() === u.unit_code.trim()
+                      ).length;
+                      return (
+                        <TouchableOpacity
+                          key={u.unit_code}
+                          style={[styles.unitModalOption, isSel && styles.unitModalOptionActive]}
+                          onPress={() => {
+                            setSelectedUnitFilter(u.unit_code);
+                            setUnitDropdownOpen(false);
+                          }}
+                          activeOpacity={0.75}
+                        >
+                          <Text
+                            style={[styles.unitModalOptionText, isSel && styles.unitModalOptionTextActive]}
+                            numberOfLines={1}
+                          >
+                            {u.unit_code} - {u.unit_name}
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            {uCount > 0 ? (
+                              <View style={styles.unitDropdownCountPill}>
+                                <Text style={styles.unitDropdownCountText}>{uCount}</Text>
+                              </View>
+                            ) : null}
+                            {isSel ? <Ionicons name="checkmark" size={16} color="#C62828" /> : null}
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </TouchableOpacity>
+              </TouchableOpacity>
+            </Modal>
+          </>
+        );
+      })()}
 
       {/* 2. Search Bar */}
       <View style={styles.searchSection}>
         <View style={styles.searchInputWrap}>
-          <AppIcon name="search" size={16} color="#64748B" />
+          <Ionicons name="search-outline" size={16} color="#C62828" />
           <TextInput
             placeholder={isHindi ? 'कर्मचारी का नाम, आईडी, प्रकार या कारण से खोजें...' : 'Search by worker name, ID, type or reason...'}
             placeholderTextColor="#94A3B8"
@@ -569,7 +642,7 @@ export const LeaveApprovalScreen: React.FC = () => {
           />
           {searchQuery ? (
             <TouchableOpacity onPress={() => setSearchQuery('')} style={styles.clearBtn}>
-              <AppIcon name="close" size={14} color="#64748B" />
+              <Ionicons name="close-circle" size={16} color="#64748B" />
             </TouchableOpacity>
           ) : null}
         </View>
@@ -657,7 +730,7 @@ export const LeaveApprovalScreen: React.FC = () => {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#C62828']} />}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <AppIcon name="calendar" size={48} color="#CBD5E1" />
+              <Ionicons name="calendar-outline" size={48} color="#CBD5E1" />
               <Text style={styles.emptyTitle}>
                 {activeTab === 'PENDING'
                   ? (isHindi ? 'कोई लंबित अनुरोध नहीं' : 'No Pending Requests')

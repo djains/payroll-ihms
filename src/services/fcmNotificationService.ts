@@ -34,6 +34,10 @@ function pushFcmToNotificationStore(remoteMessage: any): void {
   if (!title && !body) return;
 
   const rawType = String(remoteMessage?.data?.type || '').toUpperCase();
+  const isTaskFcm =
+    rawType === 'TASK_ASSIGNED' ||
+    rawType.includes('TASK') ||
+    String(remoteMessage?.data?.targetScreen || '') === 'AssignedTasks';
   const category =
     rawType === 'SITE_LEAVE'
       ? 'GEOFENCE'
@@ -41,14 +45,14 @@ function pushFcmToNotificationStore(remoteMessage: any): void {
       ? 'PUNCH_IN'
       : rawType === 'PUNCH_OUT_REMINDER'
       ? 'PUNCH_OUT'
-      : rawType === 'TASK_ASSIGNED'
+      : isTaskFcm
       ? 'TASK'
       : 'FCM_ALERT';
   const type =
     rawType === 'PUNCH_IN_REMINDER' ||
     rawType === 'PUNCH_OUT_REMINDER' ||
     rawType === 'EMPLOYEE_LOGOUT' ||
-    rawType === 'TASK_ASSIGNED'
+    isTaskFcm
       ? 'info'
       : 'warning';
 
@@ -63,7 +67,7 @@ function pushFcmToNotificationStore(remoteMessage: any): void {
     targetScreen:
       rawType === 'PUNCH_IN_REMINDER' || rawType === 'PUNCH_OUT_REMINDER'
         ? 'GeofencePunch'
-        : rawType === 'TASK_ASSIGNED'
+        : isTaskFcm
         ? 'AssignedTasks'
         : 'UnifiedDashboard',
   });

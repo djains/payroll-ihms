@@ -1271,7 +1271,7 @@ export const SalarySlipScreen: React.FC = () => {
                   <View style={styles.infoCell}>
                     <Text style={styles.infoLabel}>{t('unit_branch')}</Text>
                     <Text style={styles.infoValue}>
-                      {salaryRecord.comp_code || 'C01'} • {salaryRecord.unit_code || salaryRecord.Unitcode || unitCode}
+                      {[salaryRecord.comp_code || currentUser?.companyId, salaryRecord.unit_code || salaryRecord.Unitcode || unitCode].filter(Boolean).join(' • ') || '—'}
                     </Text>
                   </View>
                 </View>

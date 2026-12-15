@@ -18,6 +18,10 @@ export interface OfflinePunch {
 export interface OfflineClaim {
   id: string;
   empId: string;
+  clientCode?: string;
+  state?: string;
+  unitCode?: string;
+  shop?: string;
   type: 'PETTY_CASH' | 'TRAVEL' | 'MISC';
   amount: number;
   description: string;
@@ -115,15 +119,15 @@ export const useOfflineQueueStore = create<OfflineQueueState>((set, get) => ({
     // Process punches and claims against backend
     for (const claim of unsyncedClaims) {
       try {
-        if (claim.type === 'PETTY_CASH') {
+        if (claim.type === 'PETTY_CASH' && claim.empId) {
           const fd = new FormData();
-          fd.append('client_code', 'CL001');
-          fd.append('state', 'MAHARASHTRA');
-          fd.append('unit_code', 'U004');
-          fd.append('emp_code', claim.empId || 'I8578');
+          if (claim.clientCode) fd.append('client_code', claim.clientCode);
+          if (claim.state) fd.append('state', claim.state);
+          if (claim.unitCode) fd.append('unit_code', claim.unitCode);
+          fd.append('emp_code', claim.empId);
           fd.append('request_date', new Date().toLocaleDateString('en-GB'));
-          fd.append('item', claim.description || 'General Expense');
-          fd.append('shop', 'Operational Mart');
+          fd.append('item', claim.description || '');
+          if (claim.shop) fd.append('shop', claim.shop);
           fd.append('amount', String(claim.amount));
           await staffApi.submitPettyCash(fd);
         }

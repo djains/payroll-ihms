@@ -8,11 +8,11 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './RolePermissionsScreen.styles';
 import {
   AppScreenContainer,
   AppHeader,
-  AppIcon,
 } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
 import { superadminApi, apiClient } from '../../../api';
@@ -40,22 +40,22 @@ interface FeatureModuleConfig {
 const PERM_RANK: Record<string, number> = { I: 0, R: 1, U: 2, C: 3, D: 4 };
 
 const MODULE_FEATURES: FeatureModuleConfig[] = [
-  { id: 'attendance', name: 'Shift Attendance & Punch', nameHi: 'शिफ्ट उपस्थिति और पंच', icon: 'fingerprint', menuIds: [54, 48], menuName: 'Attendance Sheet', category: 'Core Operations', categoryHi: 'मुख्य संचालन' },
-  { id: 'leave_apply', name: 'Leave Application (Apply Leave)', nameHi: 'अवकाश आवेदन (अवकाश लागू करें)', icon: 'clock', menuIds: [14], menuName: 'Leave Apply', category: 'Core Operations', categoryHi: 'मुख्य संचालन' },
-  { id: 'leave_approval', name: 'Unit Leave Approvals (Leave List)', nameHi: 'यूनिट अवकाश स्वीकृति (अवकाश सूची)', icon: 'check-circle', menuIds: [22, 100], menuName: 'Leave Request', category: 'Supervisor & Quality', categoryHi: 'सुपरवाइज़र और गुणवत्ता' },
-  { id: 'salary', name: 'Salary Slip & Compensation', nameHi: 'वेतन पर्ची और मुआवजा', icon: 'document', menuIds: [90, 28], menuName: 'Staff Salary Details', category: 'Payroll & HR', categoryHi: 'वेतन और एचआर' },
+  { id: 'attendance', name: 'Shift Attendance & Punch', nameHi: 'शिफ्ट उपस्थिति और पंच', icon: 'finger-print-outline', menuIds: [54, 48], menuName: 'Attendance Sheet', category: 'Core Operations', categoryHi: 'मुख्य संचालन' },
+  { id: 'leave_apply', name: 'Leave Application (Apply Leave)', nameHi: 'अवकाश आवेदन (अवकाश लागू करें)', icon: 'time-outline', menuIds: [14], menuName: 'Leave Apply', category: 'Core Operations', categoryHi: 'मुख्य संचालन' },
+  { id: 'leave_approval', name: 'Unit Leave Approvals (Leave List)', nameHi: 'यूनिट अवकाश स्वीकृति (अवकाश सूची)', icon: 'checkmark-circle-outline', menuIds: [22, 100], menuName: 'Leave Request', category: 'Supervisor & Quality', categoryHi: 'सुपरवाइज़र और गुणवत्ता' },
+  { id: 'salary', name: 'Salary Slip & Compensation', nameHi: 'वेतन पर्ची और मुआवजा', icon: 'document-text-outline', menuIds: [90, 28], menuName: 'Staff Salary Details', category: 'Payroll & HR', categoryHi: 'वेतन और एचआर' },
   // kyc grants Employee Master (6) + Android Document (70) so worker can upload their own docs; sync strictly on Menu 6 so Document Verify stays separate
-  { id: 'kyc', name: 'Aadhaar / PAN KYC Dossier & Documents', nameHi: 'आधार / पैन केवाईसी और दस्तावेज़', icon: 'shield', menuIds: [6, 70], syncMenuIds: [6], menuName: 'Employee Master', category: 'Payroll & HR', categoryHi: 'वेतन और एचआर' },
-  { id: 'work_proof', name: 'Working Proof Photos', nameHi: 'कार्य प्रमाण फ़ोटो', icon: 'camera', menuIds: [122], menuName: 'Branchwise image upload', category: 'Field Operations', categoryHi: 'फील्ड संचालन' },
-  { id: 'site_audit', name: '6-Point Site Audit', nameHi: '6-बिंदु साइट ऑडिट', icon: 'audit', menuIds: [73], menuName: 'Site Audit', category: 'Supervisor & Quality', categoryHi: 'सुपरवाइज़र और गुणवत्ता' },
-  { id: 'chemicals', name: 'Housekeeping Materials / Stock', nameHi: 'हाउसकीपिंग सामग्री / स्टॉक', icon: 'flask', menuIds: [65], menuName: 'Item Master', category: 'Field Operations', categoryHi: 'फील्ड संचालन' },
-  { id: 'petty_cash', name: 'Petty Cash Claims', nameHi: 'खुदरा नकदी दावे', icon: 'cash', menuIds: [135], menuName: 'Petty Cash Android', category: 'Finance & Claims', categoryHi: 'वित्त और दावे' },
-  { id: 'travel', name: 'Conveyance & Travel Expense', nameHi: 'वाहन और यात्रा व्यय', icon: 'car', menuIds: [37], menuName: 'Travel Expense', category: 'Finance & Claims', categoryHi: 'वित्त और दावे' },
-  { id: 'recruitment', name: 'Spot Recruitment / Hiring', nameHi: 'त्वरित भर्ती / नियुक्ति', icon: 'person', menuIds: [75], menuName: 'Employee Recruitment', category: 'Field Operations', categoryHi: 'फील्ड संचालन' },
+  { id: 'kyc', name: 'Aadhaar / PAN KYC Dossier & Documents', nameHi: 'आधार / पैन केवाईसी और दस्तावेज़', icon: 'shield-checkmark-outline', menuIds: [6, 70], syncMenuIds: [6], menuName: 'Employee Master', category: 'Payroll & HR', categoryHi: 'वेतन और एचआर' },
+  { id: 'work_proof', name: 'Working Proof Photos', nameHi: 'कार्य प्रमाण फ़ोटो', icon: 'camera-outline', menuIds: [122], menuName: 'Branchwise image upload', category: 'Field Operations', categoryHi: 'फील्ड संचालन' },
+  { id: 'site_audit', name: '6-Point Site Audit', nameHi: '6-बिंदु साइट ऑडिट', icon: 'clipboard-outline', menuIds: [73], menuName: 'Site Audit', category: 'Supervisor & Quality', categoryHi: 'सुपरवाइज़र और गुणवत्ता' },
+  { id: 'chemicals', name: 'Housekeeping Materials / Stock', nameHi: 'हाउसकीपिंग सामग्री / स्टॉक', icon: 'flask-outline', menuIds: [65], menuName: 'Item Master', category: 'Field Operations', categoryHi: 'फील्ड संचालन' },
+  { id: 'petty_cash', name: 'Petty Cash Claims', nameHi: 'खुदरा नकदी दावे', icon: 'cash-outline', menuIds: [135], menuName: 'Petty Cash Android', category: 'Finance & Claims', categoryHi: 'वित्त और दावे' },
+  { id: 'travel', name: 'Conveyance & Travel Expense', nameHi: 'वाहन और यात्रा व्यय', icon: 'car-outline', menuIds: [37], menuName: 'Travel Expense', category: 'Finance & Claims', categoryHi: 'वित्त और दावे' },
+  { id: 'recruitment', name: 'Spot Recruitment / Hiring', nameHi: 'त्वरित भर्ती / नियुक्ति', icon: 'person-add-outline', menuIds: [75], menuName: 'Employee Recruitment', category: 'Field Operations', categoryHi: 'फील्ड संचालन' },
   // doc_verify gates the Document Verify card on Menu 145 ('Document Verify') + grants Menu 70 for backend review PATCH
-  { id: 'doc_verify', name: 'Document Verify (KYC Review & Approve)', nameHi: 'दस्तावेज़ सत्यापन (केवाईसी समीक्षा और स्वीकृति)', icon: 'shield', menuIds: [145, 70], syncMenuIds: [145], menuName: 'Document Verify', category: 'Payroll & HR', categoryHi: 'वेतन और एचआर' },
-  { id: 'holiday_master', name: 'Holiday Master (Gazetted Holidays)', nameHi: 'अवकाश मास्टर (राजपत्रित अवकाश)', icon: 'calendar', menuIds: [], menuName: 'Holiday Master', category: 'Core Operations', categoryHi: 'मुख्य संचालन' },
-  { id: 'task_assign', name: 'Task Assignment (View & Update Tasks)', nameHi: 'कार्य आवंटन (कार्य देखें और अपडेट करें)', icon: 'checkbox', menuIds: [], menuName: 'To Do List', category: 'Core Operations', categoryHi: 'मुख्य संचालन' },
+  { id: 'doc_verify', name: 'Document Verify (KYC Review & Approve)', nameHi: 'दस्तावेज़ सत्यापन (केवाईसी समीक्षा और स्वीकृति)', icon: 'id-card-outline', menuIds: [145, 70], syncMenuIds: [145], menuName: 'Document Verify', category: 'Payroll & HR', categoryHi: 'वेतन और एचआर' },
+  { id: 'holiday_master', name: 'Holiday Master (Gazetted Holidays)', nameHi: 'अवकाश मास्टर (राजपत्रित अवकाश)', icon: 'calendar-outline', menuIds: [], menuName: 'Holiday Master', category: 'Core Operations', categoryHi: 'मुख्य संचालन' },
+  { id: 'task_assign', name: 'Task Assignment (View & Update Tasks)', nameHi: 'कार्य आवंटन (कार्य देखें और अपडेट करें)', icon: 'checkbox-outline', menuIds: [], menuName: 'To Do List', category: 'Core Operations', categoryHi: 'मुख्य संचालन' },
 ];
 
 export const RolePermissionsScreen: React.FC = () => {
@@ -141,6 +141,8 @@ export const RolePermissionsScreen: React.FC = () => {
       let docVerifyId: number | null = null;
       let exactHolidayId: number | null = null;
       const fallbackHolidayIds: number[] = [];
+      let exactTaskId: number | null = null;
+      const fallbackTaskIds: number[] = [];
       const walk = (nodes: any[]) => {
         nodes.forEach((n) => {
           const nm = String(n.name || n.menu || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -161,6 +163,18 @@ export const RolePermissionsScreen: React.FC = () => {
           } else if (nm.includes('holiday') || desc.includes('holiday') || clickEvt.includes('holiday')) {
             if (idVal && !fallbackHolidayIds.includes(idVal)) fallbackHolidayIds.push(idVal);
           }
+          if (nm === 'to do list' || desc === 'to do list' || nm === 'todo list') {
+            if (idVal) exactTaskId = idVal;
+          } else if (
+            nm.includes('to do') ||
+            nm.includes('todo') ||
+            nm.includes('assigned task') ||
+            desc.includes('to do') ||
+            clickEvt.includes('todo') ||
+            clickEvt.includes('task')
+          ) {
+            if (idVal && !fallbackTaskIds.includes(idVal)) fallbackTaskIds.push(idVal);
+          }
           if (Array.isArray(n.children)) walk(n.children);
         });
       };
@@ -175,8 +189,9 @@ export const RolePermissionsScreen: React.FC = () => {
       }
 
       const resolvedHolidayIds = exactHolidayId ? [exactHolidayId] : fallbackHolidayIds;
+      const resolvedTaskIds = exactTaskId ? [exactTaskId] : fallbackTaskIds;
       if (shiftIds.length > 0) setShiftReadMenuIds(shiftIds);
-      if (docVerifyId || resolvedHolidayIds.length > 0) {
+      if (docVerifyId || resolvedHolidayIds.length > 0 || resolvedTaskIds.length > 0) {
         setModuleFeatures((prev) =>
           prev.map((m) => {
             if (m.id === 'doc_verify' && docVerifyId) {
@@ -184,6 +199,9 @@ export const RolePermissionsScreen: React.FC = () => {
             }
             if (m.id === 'holiday_master' && resolvedHolidayIds.length > 0) {
               return { ...m, menuIds: resolvedHolidayIds, syncMenuIds: resolvedHolidayIds };
+            }
+            if (m.id === 'task_assign' && resolvedTaskIds.length > 0) {
+              return { ...m, menuIds: resolvedTaskIds, syncMenuIds: resolvedTaskIds };
             }
             return m;
           })
@@ -435,7 +453,7 @@ export const RolePermissionsScreen: React.FC = () => {
               onPress={handleSavePermissions}
               disabled={saving}
             >
-              <AppIcon name="save" size={14} color="#FFFFFF" />
+              <Ionicons name="save-outline" size={14} color="#FFFFFF" />
               <Text style={styles.saveBtnText}>
                 {saving
                   ? isHindi
@@ -457,7 +475,7 @@ export const RolePermissionsScreen: React.FC = () => {
         {/* Role Horizontal Selector Card */}
         <View style={styles.roleSelectorCard}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-            <AppIcon name="users" size={15} color="#C62828" />
+            <Ionicons name="people-outline" size={15} color="#C62828" />
             <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>
               {isHindi ? 'कार्यबल भूमिका चुनें' : 'Select Workforce Role'}
             </Text>
@@ -482,8 +500,8 @@ export const RolePermissionsScreen: React.FC = () => {
                     onPress={() => handleSelectRole(r)}
                     activeOpacity={0.75}
                   >
-                    <AppIcon
-                      name="user"
+                    <Ionicons
+                      name="person-outline"
                       size={13}
                       color={isSel ? '#FFFFFF' : '#C62828'}
                     />
@@ -501,7 +519,7 @@ export const RolePermissionsScreen: React.FC = () => {
         <View style={styles.statsCard}>
           <View style={styles.statsRow}>
             <View style={styles.statsBadge}>
-              <AppIcon name="id-card" size={12} color="#C62828" />
+              <Ionicons name="shield-checkmark-outline" size={13} color="#C62828" />
               <Text style={styles.statsBadgeText}>
                 {enabledCount} / {moduleFeatures.length} {isHindi ? 'सक्रिय' : 'Active'}
               </Text>
@@ -576,7 +594,7 @@ export const RolePermissionsScreen: React.FC = () => {
             <View key={mod.id} style={styles.moduleCard}>
               <View style={styles.moduleHeader}>
                 <View style={styles.moduleIconWrap}>
-                  <AppIcon name={mod.icon as any} size={16} color="#C62828" />
+                  <Ionicons name={mod.icon} size={17} color="#C62828" />
                 </View>
                 <View style={styles.moduleTitleWrap}>
                   <Text style={styles.moduleName} numberOfLines={1} ellipsizeMode="tail">

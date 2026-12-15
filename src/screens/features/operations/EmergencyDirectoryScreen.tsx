@@ -370,10 +370,14 @@ export const EmergencyDirectoryScreen: React.FC = () => {
                 <Text style={styles.heroChipText} numberOfLines={1}>{isHindi ? `यूनिट ${unitCode}` : `Unit ${unitCode}`}</Text>
               </View>
             ) : null}
-            <View style={styles.heroChip}>
-              <Ionicons name="briefcase-outline" size={ms(11)} color={CRIMSON} />
-              <Text style={styles.heroChipText} numberOfLines={1}>{currentCompany?.code || 'C01'}</Text>
-            </View>
+            {(currentCompany?.code || currentUser?.companyId) ? (
+              <View style={styles.heroChip}>
+                <Ionicons name="briefcase-outline" size={ms(11)} color={CRIMSON} />
+                <Text style={styles.heroChipText} numberOfLines={1}>
+                  {currentCompany?.code || currentUser?.companyId}
+                </Text>
+              </View>
+            ) : null}
           </View>
           <Text style={styles.heroSub} numberOfLines={2}>
             {isHindi ? 'किसी भी आपात स्थिति में नीचे दिए नंबर पर तुरंत कॉल करें।' : 'In any emergency, tap a number below to call instantly.'}

@@ -24,7 +24,7 @@ import { useTenantStore } from '../../../store/tenantStore';
 import { useAuthStore } from '../../../store/authStore';
 import { apiClient } from '../../../api/client';
 import { apiConfig } from '../../../api/config';
-import { colors } from '../../../theme';
+import { colors, ms } from '../../../theme';
 import { useTranslation } from '../../../i18n';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -503,9 +503,11 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
           <View style={uiStyles.calendarIconWrap}>
             <AppIcon name="passport-photo" size={16} color="#7C3AED" />
           </View>
-          <View>
-            <Text style={uiStyles.summaryDateTitle}>{selectedDateLabel}</Text>
-            <Text style={uiStyles.summarySubText}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={uiStyles.summaryDateTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+              {selectedDateLabel}
+            </Text>
+            <Text style={uiStyles.summarySubText} numberOfLines={2}>
               {loading
                 ? (isHindi ? 'कार्य फोटो प्राप्त किए जा रहे हैं...' : 'Fetching work photos...')
                 : (isHindi
@@ -526,6 +528,7 @@ export const CompanyWorkImagesReviewScreen: React.FC = () => {
               uiStyles.countBadgeText,
               { color: records.length > 0 ? '#6D28D9' : '#64748B' },
             ]}
+            numberOfLines={1}
           >
             {records.length} {isHindi ? 'कुल' : 'Total'}
           </Text>
@@ -889,44 +892,48 @@ const uiStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 14,
+    borderRadius: ms(14),
+    padding: ms(12),
+    marginBottom: ms(12),
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    gap: ms(8),
   },
   summaryBannerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: ms(10),
     flex: 1,
+    minWidth: 0,
   },
   calendarIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: ms(34),
+    height: ms(34),
+    borderRadius: ms(17),
     backgroundColor: '#EDE9FE',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   summaryDateTitle: {
-    fontSize: 14,
+    fontSize: ms(13.5),
     fontWeight: '800',
     color: '#0F172A',
   },
   summarySubText: {
-    fontSize: 12,
+    fontSize: ms(11.5),
     color: '#64748B',
-    marginTop: 2,
+    marginTop: ms(2),
   },
   countBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
+    flexShrink: 0,
+    paddingHorizontal: ms(10),
+    paddingVertical: ms(5),
+    borderRadius: ms(12),
   },
   countBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: ms(11.5),
+    fontWeight: '800',
   },
   catFilterWrapper: {
     height: 40,

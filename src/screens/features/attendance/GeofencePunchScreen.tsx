@@ -172,25 +172,6 @@ export const GeofencePunchScreen: React.FC = () => {
           }
         } catch {}
 
-        // If units API is restricted (403 for staff), resolve authentic DB unit from KNOWN_UNITS_MAP
-        const KNOWN_UNITS_MAP: Record<string, any> = {
-          u001: { unit_code: 'U001', unit_name: 'RTX5060', client_code: 'H01', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune', area_meters: '100' },
-          rtx5060: { unit_code: 'U001', unit_name: 'RTX5060', client_code: 'H01', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune', area_meters: '100' },
-          u002: { unit_code: 'U002', unit_name: 'RX590', client_code: 'H02', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune', area_meters: '100' },
-          rx590: { unit_code: 'U002', unit_name: 'RX590', client_code: 'H02', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune', area_meters: '100' },
-          u003: { unit_code: 'U003', unit_name: 'RTX5070', client_code: 'H01', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune', area_meters: '100' },
-          rtx5070: { unit_code: 'U003', unit_name: 'RTX5070', client_code: 'H01', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune', area_meters: '100' },
-          u007: { unit_code: 'U007', unit_name: 'HDFC', client_code: '7', unit_city: 'Pune', state_name: 'Assam', region: 'Assam', unit_add1: 'Viman Nagar', area_meters: '100' },
-          u008: { unit_code: 'U008', unit_name: 'It Secter', client_code: '7', unit_city: 'GUNTUR', state_name: 'ANDHRA PRADESH', region: 'ANDHRA PRADESH', unit_add1: 'pune', area_meters: '100' },
-          'ng it': { unit_code: 'NG IT', unit_name: 'It sector', client_code: 'C01', unit_city: 'Pune', state_name: 'Maharashtra', region: 'Maharashtra', unit_add1: 'Phenx mall', area_meters: '100' },
-        };
-
-        let fromKnownMap = false;
-        if (!resolvedUnitObj && KNOWN_UNITS_MAP[targetLower]) {
-          resolvedUnitObj = KNOWN_UNITS_MAP[targetLower];
-          fromKnownMap = true;
-        }
-
         if (resolvedUnitObj) {
           const uObj = resolvedUnitObj;
           if (uObj.unit_name) setUnitName(uObj.unit_name);
@@ -201,7 +182,7 @@ export const GeofencePunchScreen: React.FC = () => {
           const area = uObj.unit_add1 || uObj.unit_add2 || uObj.unit_city || 'Premises Address';
           setLocationArea(area);
 
-          if (uObj.area_meters && (!fromKnownMap || !gotLiveRadius)) {
+          if (uObj.area_meters && !gotLiveRadius) {
             const rad = parseFloat(uObj.area_meters);
             if (!isNaN(rad) && rad > 0) setGeofenceRadius(rad);
           }
@@ -1129,7 +1110,7 @@ export const GeofencePunchScreen: React.FC = () => {
         unit_distance: String(distanceMeters ?? 0),
         unit_empaddress: String(finalAddress).slice(0, 250),
         work_mode: selectedMode,
-        comp_code: currentUser?.companyId || 'C01',
+        comp_code: currentUser?.companyId || (currentUser?.scope as any)?.comp_code || '',
       };
 
       console.log(`[PUNCH] 🚀 Submitting ${clickType} (${selectedMode}) punch for ${empCode}`);

@@ -113,19 +113,22 @@ export const NotificationsScreen: React.FC = () => {
   });
   const myUnreadCount = visibleNotifications.filter((n) => !n.read).length;
 
-  // Alerts & reminders (site-leave / geofence warnings, punch IN / OUT reminders, FCM alerts) appear ONLY in the Alerts tab
-  const isAlertOrReminder = (n: { category: string }) =>
-    n.category === 'GEOFENCE' ||
-    n.category === 'PUNCH_IN' ||
-    n.category === 'PUNCH_OUT' ||
-    n.category === 'FCM_ALERT';
+  // Task FCMs appear ONLY in the Tasks tab; Alerts & reminders appear ONLY in the Alerts tab
+  const isTaskNotification = (n: { category: string; targetScreen?: string }) =>
+    n.category === 'TASK' || n.targetScreen === 'AssignedTasks';
+
+  const isAlertOrReminder = (n: { category: string; type?: string; targetScreen?: string }) =>
+    !isTaskNotification(n) &&
+    (n.category === 'GEOFENCE' ||
+      n.category === 'PUNCH_IN' ||
+      n.category === 'PUNCH_OUT' ||
+      n.category === 'FCM_ALERT' ||
+      n.type === 'warning');
 
   const alertNotifications = visibleNotifications.filter(isAlertOrReminder);
+  const taskNotifications = visibleNotifications.filter(isTaskNotification);
   const inboxNotifications = visibleNotifications.filter(
-    (n) => !isAlertOrReminder(n) && n.category !== 'TASK'
-  );
-  const taskNotifications = visibleNotifications.filter(
-    (n) => n.category === 'TASK' || (!isAlertOrReminder(n) && Boolean(n.targetScreen))
+    (n) => !isAlertOrReminder(n) && !isTaskNotification(n)
   );
 
   const displayedList =

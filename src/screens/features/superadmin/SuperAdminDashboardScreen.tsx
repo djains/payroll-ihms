@@ -162,7 +162,7 @@ export const SuperAdminDashboardScreen: React.FC = () => {
           progressBackgroundColor="#FFFFFF"
         />
       }
-      contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomInset + 40 }]}
+      contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomInset + ms(72) }]}
       backgroundColor="#F8FAFC"
     >
       {/* ── Hero Banner ── */}

@@ -158,7 +158,7 @@ export function generateCrystalPayslipHtml(
   const recBankDetails = [maskedAc, bName, bBranch].filter(Boolean).join(',') || '—';
 
   const recClient = (data.client || data.Client || '—').toUpperCase();
-  const recState = (data.state || data.State || data.UnitState || 'Maharashtra').toUpperCase();
+  const recState = (data.state || data.State || data.UnitState || '—').toUpperCase();
   const recLocation = (data.location || data.Unit_City || data.city || '—').toUpperCase();
 
   const recPan = data.pan || data.PAN_No || data.EMP_NEW_PAN_NO || data.pan_no || '—';

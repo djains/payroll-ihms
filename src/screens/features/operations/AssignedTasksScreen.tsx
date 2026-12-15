@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -10,11 +11,12 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import { AppHeader, AppScreenContainer } from '../../../components/common';
+import { AppHeader, AppScreenContainer, DatePickerModal } from '../../../components/common';
 import { apiClient, API_ENDPOINTS } from '../../../api';
 import {
   AssignedTaskItem,
@@ -53,6 +55,21 @@ export const AssignedTasksScreen: React.FC = () => {
   const { isHindi } = useTranslation();
   const insets = useSafeAreaInsets();
   const { isTablet, maxContentWidth } = useResponsive();
+  const { height: winHeight } = useWindowDimensions();
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', (e) => {
+      setKeyboardHeight(e.endCoordinates?.height || 0);
+    });
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 24 : 16);
 
   const isAdmin = Boolean(
@@ -79,6 +96,7 @@ export const AssignedTasksScreen: React.FC = () => {
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('MEDIUM');
   const [dueDate, setDueDate] = useState('');
+  const [dueDatePickerOpen, setDueDatePickerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   // Employee Remark Modal
@@ -226,6 +244,20 @@ export const AssignedTasksScreen: React.FC = () => {
   const filteredTasks =
     statusFilter === 'ALL' ? tasks : tasks.filter((t) => t.status === statusFilter);
 
+  const totalCount = tasks.length;
+  const completedCount = tasks.filter((t) => t.status === 'COMPLETED').length;
+  const inProgressCount = tasks.filter((t) => t.status === 'IN_PROGRESS').length;
+  const pendingCount = tasks.filter((t) => t.status === 'PENDING').length;
+  const completionPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+
+  const RING_SIZE = ms(94);
+  const RING_BORDER = ms(10);
+  const HALF_RING = RING_SIZE / 2;
+  const rightDeg = Math.min(completionPct, 50) * 3.6;
+  const leftDeg = Math.max(0, completionPct - 50) * 3.6;
+  const ringColor =
+    completionPct >= 70 ? '#16A34A' : completionPct >= 30 ? '#0284C7' : '#D97706';
+
   const activeOptions = (assignType === 'EMPLOYEE' ? employees : units).filter((item) =>
     item.label.toLowerCase().includes(targetSearch.trim().toLowerCase())
   );
@@ -316,6 +348,175 @@ export const AssignedTasksScreen: React.FC = () => {
             />
           }
         >
+          {!loading ? (
+            <View style={styles.progressCard}>
+              {/* Top Overview Header */}
+              <View style={styles.progressHeaderRow}>
+                <View style={styles.progressHeaderLeft}>
+                  <View style={styles.progressHeaderIconBox}>
+                    <Ionicons name="pie-chart-outline" size={ms(14)} color="#C62828" />
+                  </View>
+                  <Text style={styles.progressHeaderLabel}>
+                    {isHindi ? 'कार्य सारांश' : 'TASK OVERVIEW'}
+                  </Text>
+                </View>
+                <View style={styles.progressTotalBadge}>
+                  <Text style={styles.progressTotalBadgeText}>
+                    {isHindi ? `कुल: ${totalCount}` : `Total: ${totalCount}`}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Body: Circular Donut Ring + Breakdown Bars */}
+              <View style={styles.progressBodyRow}>
+                {/* Circular Completion Ring */}
+                <View
+                  style={{
+                    width: RING_SIZE,
+                    height: RING_SIZE,
+                    borderRadius: HALF_RING,
+                    backgroundColor: '#F1F5F9',
+                    borderWidth: 1,
+                    borderColor: '#E2E8F0',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    position: 'relative',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {/* Right Half (0% -> 50%) */}
+                  {completionPct > 0 ? (
+                    <View
+                      style={{
+                        position: 'absolute',
+                        top: -1,
+                        right: -1,
+                        width: HALF_RING,
+                        height: RING_SIZE,
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: RING_SIZE,
+                          height: RING_SIZE,
+                          borderRadius: HALF_RING,
+                          borderWidth: RING_BORDER,
+                          borderColor: ringColor,
+                          borderLeftColor: 'transparent',
+                          borderBottomColor: 'transparent',
+                          position: 'absolute',
+                          right: 0,
+                          transform: [{ rotate: `${-135 + rightDeg}deg` }],
+                        }}
+                      />
+                    </View>
+                  ) : null}
+
+                  {/* Left Half (50% -> 100%) */}
+                  {completionPct > 50 ? (
+                    <View
+                      style={{
+                        position: 'absolute',
+                        top: -1,
+                        left: -1,
+                        width: HALF_RING,
+                        height: RING_SIZE,
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: RING_SIZE,
+                          height: RING_SIZE,
+                          borderRadius: HALF_RING,
+                          borderWidth: RING_BORDER,
+                          borderColor: ringColor,
+                          borderRightColor: 'transparent',
+                          borderTopColor: 'transparent',
+                          position: 'absolute',
+                          left: 0,
+                          transform: [{ rotate: `${-135 + leftDeg}deg` }],
+                        }}
+                      />
+                    </View>
+                  ) : null}
+
+                  {/* Inner Donut Center */}
+                  <View
+                    style={{
+                      width: RING_SIZE - RING_BORDER * 2,
+                      height: RING_SIZE - RING_BORDER * 2,
+                      borderRadius: (RING_SIZE - RING_BORDER * 2) / 2,
+                      backgroundColor: '#FFFFFF',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      shadowColor: '#0F172A',
+                      shadowOffset: { width: 0, height: 2 },
+                      shadowOpacity: 0.08,
+                      shadowRadius: 4,
+                      elevation: 2,
+                    }}
+                  >
+                    <Text style={[styles.progressPctText, { color: ringColor }]}>
+                      {completionPct}%
+                    </Text>
+                    <Text style={styles.progressPctSub}>
+                      {isHindi ? 'पूर्ण' : 'DONE'}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Right Breakdown with Progress Bars */}
+                <View style={styles.progressInfoWrap}>
+                  {[
+                    {
+                      label: isHindi ? 'पूर्ण कार्य' : 'Completed',
+                      count: completedCount,
+                      color: '#16A34A',
+                      trackBg: '#DCFCE7',
+                    },
+                    {
+                      label: isHindi ? 'प्रगति पर' : 'In Progress',
+                      count: inProgressCount,
+                      color: '#2563EB',
+                      trackBg: '#DBEAFE',
+                    },
+                    {
+                      label: isHindi ? 'लंबित' : 'Pending',
+                      count: pendingCount,
+                      color: '#D97706',
+                      trackBg: '#FEF3C7',
+                    },
+                  ].map((row) => {
+                    const rowPct = totalCount > 0 ? Math.round((row.count / totalCount) * 100) : 0;
+                    return (
+                      <View key={row.label} style={styles.progressBarItem}>
+                        <View style={styles.progressBarLabelRow}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(5) }}>
+                            <View style={[styles.progressDot, { backgroundColor: row.color }]} />
+                            <Text style={styles.progressBarLabel}>{row.label}</Text>
+                          </View>
+                          <Text style={styles.progressBarCount}>
+                            {row.count} <Text style={styles.progressBarPct}>({rowPct}%)</Text>
+                          </Text>
+                        </View>
+                        <View style={[styles.progressBarTrack, { backgroundColor: row.trackBg }]}>
+                          <View
+                            style={[
+                              styles.progressBarFill,
+                              { width: `${rowPct}%`, backgroundColor: row.color },
+                            ]}
+                          />
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            </View>
+          ) : null}
+
           {loading ? (
             <View style={styles.centerBox}>
               <ActivityIndicator size="large" color="#C62828" />
@@ -434,12 +635,21 @@ export const AssignedTasksScreen: React.FC = () => {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={[
             styles.modalOverlay,
-            { paddingTop: Math.max(insets.top, ms(16)), paddingBottom: bottomInset },
+            {
+              paddingTop: Math.max(insets.top, ms(12)),
+              paddingBottom: keyboardHeight > 0 ? keyboardHeight + ms(8) : bottomInset,
+            },
           ]}
         >
           <View
             style={[
               styles.modalBox,
+              {
+                maxHeight: Math.max(
+                  260,
+                  winHeight - keyboardHeight - insets.top - (keyboardHeight > 0 ? ms(24) : bottomInset + ms(24))
+                ),
+              },
               isTablet && { maxWidth: Math.min(maxContentWidth, 560), alignSelf: 'center', width: '100%' },
             ]}
           >
@@ -450,7 +660,11 @@ export const AssignedTasksScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: ms(16) }}
+            >
               {/* Assign Type Toggle */}
               <View style={styles.toggleRow}>
                 {(['EMPLOYEE', 'UNIT'] as const).map((t) => (
@@ -587,14 +801,38 @@ export const AssignedTasksScreen: React.FC = () => {
                 ))}
               </View>
 
-              <Text style={styles.label}>{isHindi ? 'अंतिम तिथि (YYYY-MM-DD)' : 'Due Date (YYYY-MM-DD)'}</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="2026-12-20"
-                placeholderTextColor="#94A3B8"
-                value={dueDate}
-                onChangeText={setDueDate}
-              />
+              <Text style={styles.label}>{isHindi ? 'अंतिम तिथि' : 'Due Date'}</Text>
+              <TouchableOpacity
+                style={styles.dropdownTrigger}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setDueDatePickerOpen(true);
+                }}
+                activeOpacity={0.8}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(8), flex: 1 }}>
+                  <Ionicons name="calendar-outline" size={ms(16)} color="#C62828" />
+                  <Text
+                    style={[
+                      styles.dropdownTriggerText,
+                      !dueDate && { color: '#94A3B8' },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {dueDate || (isHindi ? 'कैलेंडर से तिथि चुनें...' : 'Tap to pick date from calendar...')}
+                  </Text>
+                </View>
+                {dueDate ? (
+                  <TouchableOpacity
+                    onPress={() => setDueDate('')}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons name="close-circle" size={ms(17)} color="#94A3B8" />
+                  </TouchableOpacity>
+                ) : (
+                  <Ionicons name="chevron-down" size={ms(16)} color="#475569" />
+                )}
+              </TouchableOpacity>
 
               <TouchableOpacity
                 style={[styles.submitBtn, submitting && { opacity: 0.6 }]}
@@ -624,7 +862,10 @@ export const AssignedTasksScreen: React.FC = () => {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={[
             styles.modalOverlay,
-            { paddingTop: Math.max(insets.top, ms(16)), paddingBottom: bottomInset },
+            {
+              paddingTop: Math.max(insets.top, ms(16)),
+              paddingBottom: keyboardHeight > 0 ? keyboardHeight + ms(8) : bottomInset,
+            },
           ]}
         >
           <View
@@ -662,12 +903,144 @@ export const AssignedTasksScreen: React.FC = () => {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      {/* Global Monthly Calendar Date Picker for Due Date */}
+      <DatePickerModal
+        visible={dueDatePickerOpen}
+        onClose={() => setDueDatePickerOpen(false)}
+        initialDate={dueDate}
+        title={isHindi ? 'अंतिम तिथि चुनें' : 'Select Due Date'}
+        minYear={new Date().getFullYear()}
+        maxYear={new Date().getFullYear() + 5}
+        onSelect={(_, dateObj) => {
+          const y = dateObj.getFullYear();
+          const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+          const d = String(dateObj.getDate()).padStart(2, '0');
+          setDueDate(`${y}-${m}-${d}`);
+        }}
+      />
     </AppScreenContainer>
   );
 };
 
 const styles = StyleSheet.create({
   responsiveWrap: { flex: 1 },
+  progressCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: ms(18),
+    borderTopWidth: 3.5,
+    borderTopColor: '#C62828',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: ms(14),
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  progressHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: ms(10),
+    marginBottom: ms(12),
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  progressHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: ms(7),
+  },
+  progressHeaderIconBox: {
+    width: ms(24),
+    height: ms(24),
+    borderRadius: ms(7),
+    backgroundColor: '#FCE8E8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  progressHeaderLabel: {
+    fontSize: ms(11),
+    fontWeight: '800',
+    color: '#C62828',
+    letterSpacing: 0.6,
+  },
+  progressTotalBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: ms(9),
+    paddingVertical: ms(3),
+    borderRadius: ms(10),
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  progressTotalBadgeText: {
+    fontSize: ms(11),
+    fontWeight: '800',
+    color: '#334155',
+  },
+  progressBodyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: ms(14),
+  },
+  progressPctText: {
+    fontSize: ms(20),
+    fontWeight: '800',
+    fontFamily: Platform.select({ ios: 'AvenirNext-Bold', android: 'sans-serif-condensed' }),
+    color: '#0F172A',
+    lineHeight: ms(22),
+  },
+  progressPctSub: {
+    fontSize: ms(8.5),
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.5,
+    marginTop: ms(1),
+  },
+  progressInfoWrap: {
+    flex: 1,
+    minWidth: 0,
+    gap: ms(8),
+  },
+  progressBarItem: {
+    gap: ms(4),
+  },
+  progressBarLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  progressDot: {
+    width: ms(7),
+    height: ms(7),
+    borderRadius: ms(3.5),
+  },
+  progressBarLabel: {
+    fontSize: ms(11.5),
+    fontWeight: '700',
+    color: '#334155',
+  },
+  progressBarCount: {
+    fontSize: ms(12),
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  progressBarPct: {
+    fontSize: ms(10.5),
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  progressBarTrack: {
+    height: ms(5),
+    borderRadius: ms(3),
+    overflow: 'hidden',
+  },
+  progressBarFill: {
+    height: '100%',
+    borderRadius: ms(3),
+  },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -223,7 +223,7 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: ms(12),
-    marginBottom: ms(8),
+    marginBottom: ms(20),
   },
   // Each card: white, rounded, square-ish, centres icon wrap + label
   moduleCard: {

@@ -147,17 +147,18 @@ export const SpotRecruitmentScreen: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const brandColor = colors.primary; // app theme (crimson)
-  const unitCode = currentUser?.branchOrUnit || 'U2256';
-  const supervisorName = currentUser?.name || currentUser?.username || 'Supervisor';
-  const supervisorCode = currentUser?.username || 'sup_demo';
-  const clientCode = currentUser?.companyId || 'C01';
-  const companyName = currentCompany?.name || 'BJH Security';
+  const unitCode = currentUser?.branchOrUnit || '';
+  const supervisorName = currentUser?.name || currentUser?.username || '';
+  const supervisorCode = currentUser?.username || '';
+  const clientCode = currentUser?.companyId || '';
+  const companyName = currentCompany?.name || '';
 
   // Live Unit Master Details fetched from SQL (pay_unit_master / master_unit)
   const [unitCity, setUnitCity] = useState<string>('');
   const [unitName, setUnitName] = useState<string>('');
 
   useEffect(() => {
+    if (!unitCode) return;
     let isMounted = true;
     const fetchUnitFromSQL = async () => {
       try {
