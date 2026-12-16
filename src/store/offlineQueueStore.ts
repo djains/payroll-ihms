@@ -117,6 +117,31 @@ export const useOfflineQueueStore = create<OfflineQueueState>((set, get) => ({
     }
 
     // Process punches and claims against backend
+    const syncedPunchIds = new Set<string>();
+    const syncedClaimIds = new Set<string>();
+    let failedCount = 0;
+
+    for (const punch of unsyncedPunches) {
+      try {
+        const res = await staffApi.recordPunch({
+          emp_code: punch.empId,
+          attendances_click: punch.type === 'IN' ? 'Attendances_intime' : 'Attendances_outtime',
+          photo_base64: punch.photoUri || '',
+          unit_emplatitude: String(punch.latitude),
+          unit_emplongtitude: String(punch.longitude),
+          ...(punch.address ? { unit_empaddress: punch.address } : {}),
+        });
+        if (res.success) {
+          syncedPunchIds.add(punch.id);
+        } else {
+          failedCount++;
+        }
+      } catch (err) {
+        failedCount++;
+        console.warn('[OfflineQueue] Sync punch error:', err);
+      }
+    }
+
     for (const claim of unsyncedClaims) {
       try {
         if (claim.type === 'PETTY_CASH' && claim.empId) {
@@ -129,29 +154,61 @@ export const useOfflineQueueStore = create<OfflineQueueState>((set, get) => ({
           fd.append('item', claim.description || '');
           if (claim.shop) fd.append('shop', claim.shop);
           fd.append('amount', String(claim.amount));
-          await staffApi.submitPettyCash(fd);
+          const res = await staffApi.submitPettyCash(fd);
+          if (res.success) {
+            syncedClaimIds.add(claim.id);
+          } else {
+            failedCount++;
+          }
+        } else {
+          failedCount++;
         }
       } catch (err) {
+        failedCount++;
         console.warn('[OfflineQueue] Sync claim error:', err);
       }
     }
 
     set((state) => ({
-      offlinePunches: state.offlinePunches.map((p) => ({ ...p, synced: true })),
-      offlineClaims: state.offlineClaims.map((c) => ({ ...c, synced: true })),
+      offlinePunches: state.offlinePunches.map((p) =>
+        syncedPunchIds.has(p.id) ? { ...p, synced: true } : p
+      ),
+      offlineClaims: state.offlineClaims.map((c) =>
+        syncedClaimIds.has(c.id) ? { ...c, synced: true } : c
+      ),
     }));
 
-    showToast({
-      type: 'success',
-      title: 'Sync Complete',
-      message: `Synchronized ${unsyncedPunches.length} punches and ${unsyncedClaims.length} claims with MySQL backend.`,
-    });
+    const totalSynced = syncedPunchIds.size + syncedClaimIds.size;
+    if (failedCount > 0 && totalSynced === 0) {
+      showToast({
+        type: 'error',
+        title: 'Sync Failed',
+        message: `Could not sync ${failedCount} pending item(s). Please check your connection and try again.`,
+      });
+    } else if (failedCount > 0) {
+      showToast({
+        type: 'warning',
+        title: 'Partial Sync',
+        message: `Synced ${totalSynced} item(s), ${failedCount} failed and remain queued.`,
+      });
+    } else {
+      showToast({
+        type: 'success',
+        title: 'Sync Complete',
+        message: `Synchronized ${syncedPunchIds.size} punches and ${syncedClaimIds.size} claims.`,
+      });
+    }
   },
 
   setOnlineStatus: (online) => {
     set({ isOnline: online });
     if (online) {
-      get().syncAll();
+      const { offlinePunches, offlineClaims } = get();
+      const hasPending =
+        offlinePunches.some((p) => !p.synced) || offlineClaims.some((c) => !c.synced);
+      if (hasPending) {
+        get().syncAll();
+      }
     }
   },
 

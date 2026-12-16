@@ -15,7 +15,6 @@ import { useAuthStore } from '../../../store/authStore';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
 import { apiClient } from '../../../api/client';
-import { ANDROID_API_KEY } from '../../../api/config';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { useTranslation } from '../../../i18n';
 
@@ -171,8 +170,7 @@ export const GroomingChecklistScreen: React.FC = () => {
 
       const res = await apiClient.post<any>(
         '/api/mobile/Employee_woring_image_send_new/',
-        payload,
-        { 'X-API-Key': ANDROID_API_KEY }
+        payload
       );
 
       if (res.success) {
@@ -186,21 +184,25 @@ export const GroomingChecklistScreen: React.FC = () => {
         goBack();
       } else {
         showToast({
-          type: 'info',
-          title: isHindi ? 'चेकलिस्ट सबमिट की गई' : 'Checklist Submitted',
-          message: res.error || (isHindi ? 'ग्रूमिंग निरीक्षण सहेजा गया।' : 'Grooming inspection saved.'),
+          type: 'error',
+          title: isHindi ? 'सबमिट विफल' : 'Submission Failed',
+          message:
+            res.error ||
+            (isHindi
+              ? 'ग्रूमिंग निरीक्षण सहेजा नहीं जा सका। कृपया पुनः प्रयास करें।'
+              : 'Could not save grooming inspection. Please try again.'),
         });
-        goBack();
       }
-    } catch {
+    } catch (err: any) {
       showToast({
-        type: 'warning',
-        title: isHindi ? 'ऑफ़लाइन कतार में' : 'Offline Queued',
-        message: isHindi
-          ? 'निरीक्षण स्थानीय रूप से दर्ज किया गया और सर्वर सिंक के लिए कतार में है।'
-          : 'Inspection recorded locally and queued for server sync.',
+        type: 'error',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message:
+          err?.message ||
+          (isHindi
+            ? 'सर्वर से संपर्क नहीं हो सका। कृपया इंटरनेट जांचें।'
+            : 'Unable to reach server. Please check your connection and try again.'),
       });
-      goBack();
     } finally {
       setIsSubmitting(false);
     }

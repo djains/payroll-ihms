@@ -15,7 +15,6 @@ import { useAuthStore } from '../../../store/authStore';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
 import { apiClient } from '../../../api/client';
-import { ANDROID_API_KEY } from '../../../api/config';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { useTranslation } from '../../../i18n';
 
@@ -214,8 +213,7 @@ export const SiteAuditScreen: React.FC = () => {
 
       const res = await apiClient.post<any>(
         '/api/mobile/site_audio_data/',
-        payload,
-        { 'X-API-Key': ANDROID_API_KEY }
+        payload
       );
 
       if (res.success) {
@@ -229,21 +227,25 @@ export const SiteAuditScreen: React.FC = () => {
         goBack();
       } else {
         showToast({
-          type: 'info',
-          title: isHindi ? 'ऑडिट सबमिट किया गया' : 'Audit Submitted',
-          message: res.error || (isHindi ? 'साइट निरीक्षण सफलतापूर्वक दर्ज किया गया।' : 'Site inspection recorded successfully.'),
+          type: 'error',
+          title: isHindi ? 'सबमिट विफल' : 'Submission Failed',
+          message:
+            res.error ||
+            (isHindi
+              ? 'साइट निरीक्षण सबमिट नहीं हो सका। कृपया पुनः प्रयास करें।'
+              : 'Could not submit site inspection. Please try again.'),
         });
-        goBack();
       }
-    } catch {
+    } catch (err: any) {
       showToast({
-        type: 'warning',
-        title: isHindi ? 'ऑफ़लाइन कतार में' : 'Offline Queued',
-        message: isHindi
-          ? 'साइट निरीक्षण स्थानीय रूप से दर्ज किया गया और सर्वर सिंक के लिए कतार में है।'
-          : 'Site inspection recorded locally and queued for server sync.',
+        type: 'error',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message:
+          err?.message ||
+          (isHindi
+            ? 'सर्वर से संपर्क नहीं हो सका। कृपया इंटरनेट जांचें।'
+            : 'Unable to reach server. Please check your connection and try again.'),
       });
-      goBack();
     } finally {
       setIsSubmitting(false);
     }

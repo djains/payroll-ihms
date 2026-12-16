@@ -255,32 +255,32 @@ export const LeaveApplyScreen: React.FC = () => {
         );
       } else {
         showAlert(
-          isHindi ? 'अवकाश आवेदन दर्ज' : 'Leave Application Logged',
-          res.error || (isHindi ? `${selectedType} अनुरोध ${reportingOfficer} को भेजा गया।` : `${selectedType} request routed to ${reportingOfficer}.`),
-          'info',
+          isHindi ? 'सबमिट विफल' : 'Submission Failed',
+          res.error ||
+            (isHindi
+              ? 'अवकाश अनुरोध सबमिट नहीं हो सका। कृपया पुनः प्रयास करें।'
+              : 'Could not submit leave request. Please try again.'),
+          'danger',
           [
             {
               text: isHindi ? 'ठीक है' : 'OK',
-              onPress: () => {
-                setAlertConfig((prev) => ({ ...prev, visible: false }));
-                setActiveTab('HISTORY');
-              },
+              onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
             },
           ]
         );
       }
     } catch (e: any) {
       showAlert(
-        isHindi ? 'अवकाश आवेदन दर्ज' : 'Leave Application Logged',
-        isHindi ? `${selectedType} अनुरोध स्थानीय रूप से दर्ज किया गया।` : `${selectedType} request recorded locally.`,
-        'info',
+        isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        e?.message ||
+          (isHindi
+            ? 'सर्वर से संपर्क नहीं हो सका। कृपया इंटरनेट जांचें।'
+            : 'Unable to reach server. Please check your connection and try again.'),
+        'danger',
         [
           {
             text: isHindi ? 'ठीक है' : 'OK',
-            onPress: () => {
-              setAlertConfig((prev) => ({ ...prev, visible: false }));
-              setActiveTab('HISTORY');
-            },
+            onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
           },
         ]
       );

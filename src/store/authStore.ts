@@ -6,7 +6,6 @@ import * as Keychain from 'react-native-keychain';
 import { authApi, apiClient, staffApi } from '../api';
 import { mobileSettingsApi } from '../api/mobileSettings.api';
 import { getDeviceId } from '../utils/deviceId';
-import { ANDROID_API_KEY } from '../api/config';
 import { useNotificationStore } from './notificationStore';
 import { usePermissionStore } from './permissionStore';
 import { useSuperAdminStore } from './superAdminStore';
@@ -144,8 +143,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 // 1. Mobile GetUserDetails
                 try {
                   const udRes = await apiClient.get<any>(
-                    `/api/mobile/GetUserDetails/?userName=${encodeURIComponent(u.username)}`,
-                    { 'X-API-Key': ANDROID_API_KEY }
+                    `/api/mobile/GetUserDetails/?userName=${encodeURIComponent(u.username)}`
                   );
                   if (udRes.success && udRes.data) {
                     const uList = Array.isArray(udRes.data) ? udRes.data : [udRes.data];
@@ -440,8 +438,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           // 1. Mobile GetUserDetails
           try {
             const udRes = await apiClient.get<any>(
-              `/api/mobile/GetUserDetails/?userName=${encodeURIComponent(u.username)}`,
-              { 'X-API-Key': ANDROID_API_KEY }
+              `/api/mobile/GetUserDetails/?userName=${encodeURIComponent(u.username)}`
             );
             if (udRes.success && udRes.data) {
               const uList = Array.isArray(udRes.data) ? udRes.data : [udRes.data];

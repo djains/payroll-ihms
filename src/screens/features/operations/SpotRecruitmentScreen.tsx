@@ -324,25 +324,25 @@ export const SpotRecruitmentScreen: React.FC = () => {
         goBack();
       } else {
         showToast({
-          type: 'info',
-          title: isHindi ? 'उम्मीदवार नामांकित' : 'Candidate Enrolled',
+          type: 'error',
+          title: isHindi ? 'नामांकन विफल' : 'Enrollment Failed',
           message:
             res.error ||
             (isHindi
-              ? `${candidateName} को ऑनबोर्डिंग प्रक्रिया में नामांकित किया गया।`
-              : `${candidateName} enrolled into onboarding pipeline.`),
+              ? 'उम्मीदवार का नामांकन नहीं हो सका। कृपया पुनः प्रयास करें।'
+              : 'Could not enroll candidate. Please try again.'),
         });
-        goBack();
       }
     } catch (e: any) {
       showToast({
-        type: 'warning',
-        title: isHindi ? 'ऑफलाइन सिंक कतारबद्ध' : 'Offline Sync Queued',
-        message: isHindi
-          ? `${candidateName} क्लाउड सिंक के लिए स्थानीय रूप से सहेजा गया।`
-          : `${candidateName} saved locally for cloud sync.`,
+        type: 'error',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message:
+          e?.message ||
+          (isHindi
+            ? 'सर्वर से संपर्क नहीं हो सका। कृपया इंटरनेट जांचें।'
+            : 'Unable to reach server. Please check your connection and try again.'),
       });
-      goBack();
     } finally {
       setIsSubmitting(false);
     }

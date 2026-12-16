@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { API_ENDPOINTS, ANDROID_API_KEY } from './config';
+import { API_ENDPOINTS } from './config';
 
 export interface BackendUserRole {
   id: number;
@@ -105,8 +105,7 @@ export const authApi = {
     const cleanAadhaar = aadhaar.trim();
 
     return apiClient.get<Array<{ emp_name: string; new_password?: string }>>(
-      `/api/mobile/ForgetPassword/?emp_code=${encodeURIComponent(cleanCode)}&birth_day=${encodeURIComponent(cleanDob)}&adhar_card=${encodeURIComponent(cleanAadhaar)}`,
-      { 'X-API-Key': ANDROID_API_KEY }
+      `/api/mobile/ForgetPassword/?emp_code=${encodeURIComponent(cleanCode)}&birth_day=${encodeURIComponent(cleanDob)}&adhar_card=${encodeURIComponent(cleanAadhaar)}`
     );
   },
 
@@ -126,8 +125,7 @@ export const authApi = {
         birth_day: payload.dob.trim(),
         adhar_card: payload.aadhaar.trim(),
         new_password: payload.newPassword?.trim(),
-      },
-      { 'X-API-Key': ANDROID_API_KEY }
+      }
     );
   },
 };

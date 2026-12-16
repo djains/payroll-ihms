@@ -76,3 +76,9 @@ yarn-error.log
 
 # Firebase service account key
 payroll-ihms-b7ba81d5188a.json
+
+# Local session cookies and env secrets
+cookies.txt
+*.cookies
+.env
+.env.*

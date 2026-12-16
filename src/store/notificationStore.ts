@@ -1,7 +1,7 @@
 import * as Keychain from 'react-native-keychain';
 import { create } from './createStore';
 import { apiClient, staffApi } from '../api';
-import { ANDROID_API_KEY, API_ENDPOINTS } from '../api/config';
+import { API_ENDPOINTS } from '../api/config';
 
 // Notifications (with their read state) are saved on the phone so that after an app restart
 // already-read reminders do not come back as unread and the badge count does not reappear.
@@ -362,8 +362,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       if (!shiftFound) {
         try {
           const udRes = await apiClient.get<any>(
-            `/api/mobile/GetUserDetails/?userName=${encodeURIComponent(empCode)}`,
-            { 'X-API-Key': ANDROID_API_KEY }
+            `/api/mobile/GetUserDetails/?userName=${encodeURIComponent(empCode)}`
           );
           if (udRes.success && udRes.data) {
             const uList = Array.isArray(udRes.data) ? udRes.data : [udRes.data];

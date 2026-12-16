@@ -9,7 +9,6 @@ import { useTranslation } from '../../i18n';
 import { useAuthStore } from '../../store/authStore';
 import { useNavigation } from '../../navigation/navigationContext';
 import { staffApi, apiClient, authApi } from '../../api';
-import { ANDROID_API_KEY } from '../../api/config';
 import { showToast } from '../../store/toastStore';
 import { colors } from '../../theme/colors';
 import { ms } from '../../theme/responsive';
@@ -352,9 +351,7 @@ export const ProfileScreen: React.FC = () => {
         const [salRes, meRes, userDetailsRes, hrEmployeesRes, kycRes, docsRes, modernDocsRes] = await Promise.allSettled([
           staffApi.getSalaryDetails(empCode),
           apiClient.request('/api/auth/me/'),
-          apiClient.get<any>(`/api/mobile/GetUserDetails/?userName=${encodeURIComponent(empCode)}`, {
-            'X-API-Key': ANDROID_API_KEY,
-          }),
+          apiClient.get<any>(`/api/mobile/GetUserDetails/?userName=${encodeURIComponent(empCode)}`),
           apiClient.get<any>(`/api/hr/employees/?search=${encodeURIComponent(empCode)}`),
           staffApi.getEmployeeKyc(empCode),
           staffApi.getDocumentsStatus(empCode),

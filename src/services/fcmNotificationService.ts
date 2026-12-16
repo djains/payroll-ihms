@@ -12,7 +12,6 @@ import {
   AuthorizationStatus,
 } from '@react-native-firebase/messaging';
 import { apiClient } from '../api/client';
-import { ANDROID_API_KEY } from '../api/config';
 import { useNotificationStore } from '../store/notificationStore';
 
 const CHANNEL_ID = 'ihms_alerts_v2';
@@ -161,8 +160,7 @@ export async function syncFcmTokenToBackend(params: {
         role: params.role || 'EMPLOYEE',
         fcm_token: params.fcmToken,
         platform: Platform.OS,
-      },
-      { 'X-API-Key': ANDROID_API_KEY }
+      }
     );
 
   } catch (err) {
@@ -299,8 +297,7 @@ export async function reportSiteLeaveAlert(params: {
         allowed_radius_meters: Math.round(params.allowedRadiusMeters),
         latitude: params.latitude.toFixed(6),
         longitude: params.longitude.toFixed(6),
-      },
-      { 'X-API-Key': ANDROID_API_KEY }
+      }
     );
   } catch {
     // Non-blocking

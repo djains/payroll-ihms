@@ -7,7 +7,7 @@ import { useNotificationStore } from '../../store/notificationStore';
 import { usePermissionStore } from '../../store/permissionStore';
 import { showToast } from '../../store/toastStore';
 import { apiClient, API_ENDPOINTS, staffApi } from '../../api';
-import { ANDROID_API_KEY, apiConfig } from '../../api/config';
+import { apiConfig } from '../../api/config';
 import { reportSiteLeaveAlert } from '../../services/fcmNotificationService';
 import { mobileSettingsApi } from '../../api/mobileSettings.api';
 import { isDeviceGpsEnabled } from '../../utils/deviceId';
@@ -321,7 +321,7 @@ export const LiveShiftTracker: React.FC = () => {
           empName,
           compCode,
           apiConfig.getBaseUrl(),
-          ANDROID_API_KEY,
+          '',
           unitLabel,
           baseCoords?.lat || 0,
           baseCoords?.lon || 0,
@@ -360,8 +360,7 @@ export const LiveShiftTracker: React.FC = () => {
           longitude: Number(lon.toFixed(6)),
           accuracy: typeof accuracy === 'number' ? Number(accuracy.toFixed(1)) : undefined,
           recorded_at: new Date().toISOString(),
-        },
-        { 'X-API-Key': ANDROID_API_KEY }
+        }
       );
       if (res.success && res.data && typeof res.data === 'object') {
         const respSessionId = Number(res.data.session_id) || 0;

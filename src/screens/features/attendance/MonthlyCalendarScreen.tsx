@@ -8,7 +8,6 @@ import { useNavigation, useNavigationState } from '../../../navigation/navigatio
 import { DayAttendance } from '../../../types/api.types';
 import { useAuthStore } from '../../../store/authStore';
 import { staffApi, apiConfig, apiClient, API_ENDPOINTS } from '../../../api';
-import { ANDROID_API_KEY } from '../../../api/config';
 import { ms } from '../../../theme/responsive';
 import { colors } from '../../../theme/colors';
 
@@ -279,8 +278,7 @@ export const MonthlyCalendarScreen: React.FC = () => {
     if (!activeJoiningDate && empCode) {
       try {
         const udRes = await apiClient.get<any>(
-          `/api/mobile/GetUserDetails/?userName=${encodeURIComponent(empCode)}`,
-          { 'X-API-Key': ANDROID_API_KEY }
+          `/api/mobile/GetUserDetails/?userName=${encodeURIComponent(empCode)}`
         );
         if (udRes.success && udRes.data) {
           const uList = Array.isArray(udRes.data) ? udRes.data : [udRes.data];

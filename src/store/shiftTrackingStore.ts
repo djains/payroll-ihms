@@ -1,7 +1,7 @@
 import { create } from './createStore';
 import * as Keychain from 'react-native-keychain';
 import { apiClient, staffApi } from '../api';
-import { ANDROID_API_KEY, API_ENDPOINTS } from '../api/config';
+import { API_ENDPOINTS } from '../api/config';
 
 const WORK_MODE_KEYCHAIN = 'ihms_daily_work_mode';
 const getTodayKey = () => {
@@ -164,8 +164,7 @@ export const useShiftTrackingStore = create<ShiftTrackingState>((set) => ({
 
       // Fallback (only if /api/attendance/android-logs/ is unavailable / 403): /api/mobile/GETINOUTTIME/
       const inOutRes = await apiClient.get<any>(
-        `${API_ENDPOINTS.MOBILE_INOUT_TIME}?EMP_CODE=${encodeURIComponent(empCode)}`,
-        { 'X-API-Key': ANDROID_API_KEY }
+        `${API_ENDPOINTS.MOBILE_INOUT_TIME}?EMP_CODE=${encodeURIComponent(empCode)}`
       );
       if (inOutRes.success && inOutRes.data) {
         const list = Array.isArray(inOutRes.data) ? inOutRes.data : [inOutRes.data];

@@ -28,7 +28,6 @@ import { useShiftTrackingStore, WorkMode, getPersistedWorkModeForToday } from '.
 import { showToast } from '../../../store/toastStore';
 import { staffApi } from '../../../api/staff.api';
 import { apiClient } from '../../../api/client';
-import { ANDROID_API_KEY } from '../../../api/config';
 import { colors } from '../../../theme/colors';
 import { ms } from '../../../theme/responsive';
 import { useTranslation } from '../../../i18n';
@@ -303,7 +302,7 @@ export const GeofencePunchScreen: React.FC = () => {
           try {
             const userDetailsUrl = `/api/mobile/GetUserDetails/?userName=${encodeURIComponent(empCode)}`;
             console.log(`[API CALL] 🌐 GET ${userDetailsUrl}`);
-            const uDetRes = await apiClient.get<any>(userDetailsUrl, { 'X-API-Key': ANDROID_API_KEY });
+            const uDetRes = await apiClient.get<any>(userDetailsUrl);
             if (uDetRes.success && uDetRes.data) {
               const uList = Array.isArray(uDetRes.data) ? uDetRes.data : [uDetRes.data];
               const uDet = uList[0];

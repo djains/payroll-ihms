@@ -15,7 +15,6 @@ import { useAuthStore } from '../../../store/authStore';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
 import { apiClient } from '../../../api/client';
-import { ANDROID_API_KEY } from '../../../api/config';
 import { useTranslation } from '../../../i18n';
 
 interface RatingCategory {
@@ -151,9 +150,7 @@ export const ServiceQualityRatingScreen: React.FC = () => {
         payload[`quesservice_${i}_ans`] = String(ratings[i] || 5);
       }
 
-      const res = await apiClient.post<any>('/api/mobile/service_quality_rating_data/', payload, {
-        'X-API-Key': ANDROID_API_KEY,
-      });
+      const res = await apiClient.post<any>('/api/mobile/service_quality_rating_data/', payload);
 
       if (res.success) {
         showToast({
@@ -166,21 +163,25 @@ export const ServiceQualityRatingScreen: React.FC = () => {
         goBack();
       } else {
         showToast({
-          type: 'info',
-          title: isHindi ? 'फीडबैक दर्ज किया गया' : 'Feedback Recorded',
-          message: res.error || (isHindi ? 'क्लाइंट फीडबैक सफलतापूर्वक सबमिट किया गया।' : 'Client feedback submitted successfully.'),
+          type: 'error',
+          title: isHindi ? 'सबमिट विफल' : 'Submission Failed',
+          message:
+            res.error ||
+            (isHindi
+              ? 'क्लाइंट फीडबैक सबमिट नहीं हो सका। कृपया पुनः प्रयास करें।'
+              : 'Could not submit client feedback. Please try again.'),
         });
-        goBack();
       }
-    } catch {
+    } catch (err: any) {
       showToast({
-        type: 'warning',
-        title: isHindi ? 'ऑफ़लाइन कतार में' : 'Offline Queued',
-        message: isHindi
-          ? 'फीडबैक स्थानीय रूप से दर्ज किया गया है और कनेक्ट होने पर सर्वर से सिंक होगा।'
-          : 'Feedback recorded locally and will sync to server when connected.',
+        type: 'error',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message:
+          err?.message ||
+          (isHindi
+            ? 'सर्वर से संपर्क नहीं हो सका। कृपया इंटरनेट जांचें।'
+            : 'Unable to reach server. Please check your connection and try again.'),
       });
-      goBack();
     } finally {
       setIsSubmitting(false);
     }

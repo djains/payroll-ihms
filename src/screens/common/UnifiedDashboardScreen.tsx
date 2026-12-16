@@ -38,7 +38,7 @@ import { useNotificationStore } from '../../store/notificationStore';
 import { useShiftTrackingStore } from '../../store/shiftTrackingStore';
 import { useNavigation, useNavigationState } from '../../navigation/navigationContext';
 import { ScreenName } from '../../navigation/types';
-import { staffApi, authApi, apiClient, API_ENDPOINTS, ANDROID_API_KEY, BreakPunchItem } from '../../api';
+import { staffApi, authApi, apiClient, API_ENDPOINTS, BreakPunchItem } from '../../api';
 import { checkForInAppUpdate } from '../../services/inAppUpdate.service';
 import { companyAttendanceReviewCache } from '../features/superadmin/CompanyAttendanceReviewScreen';
 import { companyWorkImagesReviewCache } from '../features/superadmin/CompanyWorkImagesReviewScreen';
@@ -815,8 +815,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
           const uDetailsRes = await timedApi(
             `User Details (GET /api/mobile/GetUserDetails/?userName=${encodeURIComponent(currentUser?.username || empCode)})`,
             () => apiClient.get<any>(
-              `/api/mobile/GetUserDetails/?userName=${encodeURIComponent(currentUser?.username || empCode)}`,
-              { 'X-API-Key': ANDROID_API_KEY }
+              `/api/mobile/GetUserDetails/?userName=${encodeURIComponent(currentUser?.username || empCode)}`
             )
           );
           if (uDetailsRes.success && uDetailsRes.data) {

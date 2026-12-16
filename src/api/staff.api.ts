@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { API_ENDPOINTS, apiConfig, ANDROID_API_KEY } from './config';
+import { API_ENDPOINTS, apiConfig } from './config';
 
 export interface AndroidPunchPayload {
   emp_code: string;
@@ -422,7 +422,7 @@ export const staffApi = {
     const m = month || String(new Date().getMonth() + 1);
     const y = year || String(new Date().getFullYear());
     const url = `${API_ENDPOINTS.MOBILE_MONTH_ATTENDANCE}?emp_code=${encodeURIComponent(empCode)}&month=${m}&year=${y}`;
-    const res = await apiClient.get(url, { 'X-API-Key': ANDROID_API_KEY });
+    const res = await apiClient.get(url);
     if (!res.success) {
       // Fallback to legacy endpoint if mobile endpoint fails
       const fallbackUrl = `${API_ENDPOINTS.ATTENDANCE_LOGS}?emp_code=${encodeURIComponent(empCode)}&month=${m}&year=${y}`;
@@ -439,7 +439,7 @@ export const staffApi = {
     const m = month || today.getMonth() + 1;
     const y = year || today.getFullYear();
     const url = `${API_ENDPOINTS.MOBILE_EMPLOYEE_SHIFT}?emp_code=${encodeURIComponent(empCode)}&month=${m}&year=${y}`;
-    return apiClient.get<EmployeeShiftResponse>(url, { 'X-API-Key': ANDROID_API_KEY });
+    return apiClient.get<EmployeeShiftResponse>(url);
   },
 
   /**
@@ -447,7 +447,7 @@ export const staffApi = {
    */
   async getUnitCoords(empCode: string) {
     const url = `${API_ENDPOINTS.MOBILE_UNIT_COORDS}?EMP_CODE=${encodeURIComponent(empCode)}`;
-    const res = await apiClient.get(url, { 'X-API-Key': ANDROID_API_KEY });
+    const res = await apiClient.get(url);
     return res;
   },
 
@@ -456,7 +456,7 @@ export const staffApi = {
    */
   async getTodayInOut(empCode: string) {
     const url = `${API_ENDPOINTS.MOBILE_INOUT_TIME}?EMP_CODE=${encodeURIComponent(empCode)}`;
-    return apiClient.get(url, { 'X-API-Key': ANDROID_API_KEY });
+    return apiClient.get(url);
   },
 
   /**
@@ -491,7 +491,6 @@ export const staffApi = {
       API_ENDPOINTS.ATTENDANCE_PUNCH,
       deviceId ? { ...payload, device_id: deviceId } : payload,
       {
-        'X-API-Key': ANDROID_API_KEY,
         'Content-Type': 'application/json',
       }
     );
@@ -505,7 +504,6 @@ export const staffApi = {
     const payload: any = { emp_code: empCode, action: 'STATUS' };
     if (compCode) payload.comp_code = compCode;
     return apiClient.post<BreakPunchResponse>(API_ENDPOINTS.ATTENDANCE_BREAK, payload, {
-      'X-API-Key': ANDROID_API_KEY,
       'Content-Type': 'application/json',
     });
   },
@@ -517,7 +515,6 @@ export const staffApi = {
     const payload: any = { emp_code: empCode, action };
     if (compCode) payload.comp_code = compCode;
     return apiClient.post<BreakPunchResponse>(API_ENDPOINTS.ATTENDANCE_BREAK, payload, {
-      'X-API-Key': ANDROID_API_KEY,
       'Content-Type': 'application/json',
     });
   },
@@ -575,9 +572,6 @@ export const staffApi = {
       {
         EMP_CODE: empCode,
         Upload_Image_base64: cleanB64,
-      },
-      {
-        'X-API-Key': ANDROID_API_KEY,
       }
     );
   },

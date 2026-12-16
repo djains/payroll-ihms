@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { ANDROID_API_KEY, API_ENDPOINTS } from './config';
+import { API_ENDPOINTS } from './config';
 
 export interface MobileSettingsData {
   emp_code: string;
@@ -10,13 +10,10 @@ export interface MobileSettingsData {
   device_bound_at: string | null;
 }
 
-const HEADERS = { 'X-API-Key': ANDROID_API_KEY };
-
 async function postAction<T = any>(payload: Record<string, any>) {
   return apiClient.post<{ status: string; message?: string; data?: T }>(
     API_ENDPOINTS.MOBILE_SETTINGS,
-    payload,
-    HEADERS
+    payload
   );
 }
 
@@ -78,8 +75,7 @@ export const mobileSettingsApi = {
         ...(empName ? { emp_name: empName } : {}),
         ...(compCode ? { comp_code: compCode } : {}),
         ...(unitName ? { unit_name: unitName } : {}),
-      },
-      HEADERS
+      }
     );
   },
 };
