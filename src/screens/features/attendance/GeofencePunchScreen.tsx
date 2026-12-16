@@ -581,18 +581,18 @@ export const GeofencePunchScreen: React.FC = () => {
                 try {
                   const inD = new Date(String(yestIn).replace(' ', 'T'));
                   const diffHours = (now.getTime() - inD.getTime()) / (1000 * 60 * 60);
-                  if (diffHours >= 0 && diffHours < 18) {
+                  if (diffHours >= 0 && diffHours < 12) {
                     punchToUse = yestPunch;
                   }
                 } catch {
                   punchToUse = yestPunch;
                 }
               } else if (yestIn && yestOut && yestOut !== '--:--') {
-                // Night shift already ended this morning: Enforce 4-hour cooldown before opening next shift punch IN
+                // Night shift already ended this morning: Enforce 2-hour cooldown before opening next shift punch IN
                 try {
                   const outD = new Date(String(yestOut).replace(' ', 'T'));
                   const diffSinceOut = (now.getTime() - outD.getTime()) / (1000 * 60 * 60);
-                  if (diffSinceOut >= 0 && diffSinceOut < 4) {
+                  if (diffSinceOut >= 0 && diffSinceOut < 2) {
                     punchToUse = yestPunch;
                   }
                 } catch {}
@@ -653,6 +653,8 @@ export const GeofencePunchScreen: React.FC = () => {
             setSelectedMode(resolvedMode);
             useShiftTrackingStore.getState().setWorkMode(resolvedMode, empCode);
 
+            useShiftTrackingStore.getState().setShiftActive(Boolean(rawIn) && !Boolean(rawOut));
+
             setShiftPunchState({
               hasPunchedIn: Boolean(rawIn),
               hasPunchedOut: Boolean(rawOut),
@@ -662,6 +664,7 @@ export const GeofencePunchScreen: React.FC = () => {
             });
             return;
           } else {
+            useShiftTrackingStore.getState().setShiftActive(false);
             console.log(`[PUNCH STATUS] 🔗 Source: GET /api/attendance/android-logs/?emp_code=${empCode}`);
             console.log(`[PUNCH STATUS] ⚠️ Today Punch: Not marked yet (Ready to punch IN)`);
           }

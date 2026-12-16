@@ -77,21 +77,7 @@ export const useShiftTrackingStore = create<ShiftTrackingState>((set) => ({
       return;
     }
     try {
-      // Primary: /api/mobile/GETINOUTTIME/ (works for every employee with X-API-Key, no RBAC 403)
-      const inOutRes = await apiClient.get<any>(
-        `${API_ENDPOINTS.MOBILE_INOUT_TIME}?EMP_CODE=${encodeURIComponent(empCode)}`,
-        { 'X-API-Key': ANDROID_API_KEY }
-      );
-      if (inOutRes.success && inOutRes.data) {
-        const list = Array.isArray(inOutRes.data) ? inOutRes.data : [inOutRes.data];
-        if (list.length > 0 && list[0]?.Status !== undefined) {
-          const st = String(list[0].Status || '').trim().toUpperCase();
-          set({ isShiftActive: st === 'IN' });
-          return;
-        }
-      }
-
-      // Fallback: /api/attendance/android-logs/
+      // Primary: /api/attendance/android-logs/ (has exact date & timestamp so 12h shift reset is enforced)
       const res = await staffApi.getLivePunchLogs(empCode);
       if (res.success && res.data) {
         const logsList = Array.isArray(res.data) ? res.data : (res.data as any).results || [];
@@ -110,7 +96,7 @@ export const useShiftTrackingStore = create<ShiftTrackingState>((set) => ({
             return raw.startsWith(todayDash) || raw.includes(todaySlash);
           });
 
-          // Check for active night shift from yesterday (within last 18 hours)
+          // Check for active night shift from yesterday (within last 12 hours only)
           let punchToUse = todayPunch;
           if (!todayPunch) {
             const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
@@ -131,11 +117,11 @@ export const useShiftTrackingStore = create<ShiftTrackingState>((set) => ({
                 try {
                   const inD = new Date(String(yIn).replace(' ', 'T'));
                   const diffH = (now.getTime() - inD.getTime()) / (1000 * 60 * 60);
-                  if (diffH >= 0 && diffH < 15) {
+                  if (diffH >= 0 && diffH < 12) {
                     punchToUse = yestPunch;
                   }
                 } catch {
-                  punchToUse = yestPunch;
+                  // Do not carry forward if timestamp is unparseable
                 }
               }
             }
@@ -169,6 +155,41 @@ export const useShiftTrackingStore = create<ShiftTrackingState>((set) => ({
             });
             return;
           }
+
+          // Confirmed no active shift today or within 12h night-shift window -> reset tracking
+          set({ isShiftActive: false });
+          return;
+        }
+      }
+
+      // Fallback (only if /api/attendance/android-logs/ is unavailable / 403): /api/mobile/GETINOUTTIME/
+      const inOutRes = await apiClient.get<any>(
+        `${API_ENDPOINTS.MOBILE_INOUT_TIME}?EMP_CODE=${encodeURIComponent(empCode)}`,
+        { 'X-API-Key': ANDROID_API_KEY }
+      );
+      if (inOutRes.success && inOutRes.data) {
+        const list = Array.isArray(inOutRes.data) ? inOutRes.data : [inOutRes.data];
+        if (list.length > 0 && list[0]?.Status !== undefined) {
+          const row = list[0];
+          const st = String(row.Status || '').trim().toUpperCase();
+          if (st !== 'IN') {
+            set({ isShiftActive: false });
+            return;
+          }
+          // Verify timestamp/date if provided so stale yesterday IN does not restart GPS tracking
+          const rawTs = String(row.InTime || row.IN_TIME || row.date_time || row.Date || '').trim();
+          if (rawTs) {
+            const parsed = new Date(rawTs.replace(' ', 'T'));
+            if (!isNaN(parsed.getTime())) {
+              const diffH = (Date.now() - parsed.getTime()) / (1000 * 60 * 60);
+              if (diffH < 0 || diffH >= 12) {
+                set({ isShiftActive: false });
+                return;
+              }
+            }
+          }
+          set({ isShiftActive: true });
+          return;
         }
       }
       set({ isShiftActive: false });

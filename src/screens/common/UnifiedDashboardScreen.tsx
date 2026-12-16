@@ -420,7 +420,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
           const inDate = new Date(inStr.replace(' ', 'T'));
           const diffMs = now.getTime() - inDate.getTime();
           const diffHours = diffMs / (1000 * 60 * 60);
-          if (diffHours >= 0 && diffHours < 16 && inDate.getHours() >= 17) {
+          if (diffHours >= 0 && diffHours < 12 && inDate.getHours() >= 17) {
             return yestPunch;
           }
         } catch {}

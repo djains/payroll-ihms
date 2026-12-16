@@ -77,7 +77,7 @@ class ShiftTrackingService : Service() {
         private const val BOUNDARY_HYSTERESIS_METERS = 10.0
         private const val CONFIRM_CLUSTER_METERS = 25.0
         private const val MOVING_SPEED_MPS = 0.8f
-        private const val MAX_TRACKING_MS = 15L * 3600L * 1000L
+        private const val MAX_TRACKING_MS = 12L * 3600L * 1000L
 
         // Motion detection: a new point / site exit is only accepted while the phone is really moving.
         // Linear acceleration above this (m/s^2) counts as a movement sample (walking peaks ~2-4 m/s^2).
@@ -257,6 +257,11 @@ class ShiftTrackingService : Service() {
 
             if (sameShift) {
                 restoreShiftState(prefs)
+                if (trackingStartTimeMs > 0L && (System.currentTimeMillis() - trackingStartTimeMs) > MAX_TRACKING_MS) {
+                    Log.i(TAG, "12-hour tracking limit reached on start; stopping service")
+                    stopTrackingInternal()
+                    return START_NOT_STICKY
+                }
             } else {
                 trackingStartTimeMs = System.currentTimeMillis()
                 loggedAnchors.clear()
@@ -297,6 +302,11 @@ class ShiftTrackingService : Service() {
             unitLon = prefs.getString(KEY_UNIT_LON, "0.0")?.toDoubleOrNull() ?: 0.0
             unitRadius = prefs.getString(KEY_UNIT_RADIUS, "0.0")?.toDoubleOrNull() ?: 0.0
             restoreShiftState(prefs)
+            if (trackingStartTimeMs > 0L && (System.currentTimeMillis() - trackingStartTimeMs) > MAX_TRACKING_MS) {
+                Log.i(TAG, "12-hour tracking limit reached on restart; stopping service")
+                stopTrackingInternal()
+                return START_NOT_STICKY
+            }
         }
 
         if (empCode.isBlank() || baseUrl.isBlank()) {
@@ -427,10 +437,10 @@ class ShiftTrackingService : Service() {
             return
         }
 
-        // 1b. Auto-stop after 15 hours (forgotten punch-out safety)
+        // 1b. Auto-stop after 12 hours (forgotten punch-out / shift reset safety)
         val nowMs = System.currentTimeMillis()
         if (trackingStartTimeMs > 0L && (nowMs - trackingStartTimeMs) > MAX_TRACKING_MS) {
-            Log.i(TAG, "15-hour tracking limit reached; stopping service")
+            Log.i(TAG, "12-hour tracking limit reached; stopping service")
             stopTrackingInternal()
             return
         }
