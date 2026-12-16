@@ -712,15 +712,34 @@ export const WorkersListScreen: React.FC = () => {
         })
       );
 
-      // Also persist assigned shift_type and timings directly to Employee Master so Attendance Punch & Profile reflect it immediately
+      // Also persist assigned shift_type and actual timings/working_hours directly to Employee Master
       if (chosenShift) {
         try {
+          const shiftFrom = String(chosenShift.shift_from || chosenShift.in_time || '09:00').trim();
+          const shiftTo = String(chosenShift.shift_to || chosenShift.out_time || '').trim();
+          let computedWorkingHours = chosenShift.working_hours ? String(chosenShift.working_hours) : '';
+          if (!computedWorkingHours && shiftFrom && shiftTo) {
+            const m1 = shiftFrom.match(/(\d{1,2}):(\d{2})/);
+            const m2 = shiftTo.match(/(\d{1,2}):(\d{2})/);
+            if (m1 && m2) {
+              const min1 = parseInt(m1[1], 10) * 60 + parseInt(m1[2], 10);
+              let min2 = parseInt(m2[1], 10) * 60 + parseInt(m2[2], 10);
+              if (min2 < min1) min2 += 24 * 60; // overnight / night shift
+              if (min2 > min1) {
+                computedWorkingHours = ((min2 - min1) / 60).toFixed(1);
+              }
+            }
+          }
+          const patchPayload: Record<string, any> = {
+            shift_type: chosenShift.shift_name,
+            in_time: shiftFrom,
+            working_hours: computedWorkingHours || '8.0',
+          };
+          if (shiftTo) {
+            patchPayload.out_time = shiftTo;
+          }
           await timedWorkersApi(`Patch Employee Shift (PATCH /api/hr/employees/${selectedWorkerForShift.emp_code}/)`, () =>
-            apiClient.patch<any>(`/api/hr/employees/${encodeURIComponent(selectedWorkerForShift.emp_code)}/`, {
-              shift_type: chosenShift.shift_name,
-              in_time: chosenShift.shift_from || '09:00',
-              working_hours: '8.0',
-            })
+            apiClient.patch<any>(`/api/hr/employees/${encodeURIComponent(selectedWorkerForShift.emp_code)}/`, patchPayload)
           );
         } catch (ePatch) {
           console.warn('[WorkersList] could not patch employee master shift_type:', ePatch);
@@ -2193,6 +2212,19 @@ NG GLOBAL Administration`,
               ) : availableShifts.length > 0 ? (
                 availableShifts.map((shift: any) => {
                   const isSelected = selectedShiftId === shift.id;
+                  const sFrom = shift.shift_from || shift.in_time || '--:--';
+                  const sTo = shift.shift_to || shift.out_time || '--:--';
+                  let hrsLabel = shift.working_hours ? `${shift.working_hours} Hrs` : '';
+                  if (!hrsLabel) {
+                    const m1 = String(sFrom).match(/(\d{1,2}):(\d{2})/);
+                    const m2 = String(sTo).match(/(\d{1,2}):(\d{2})/);
+                    if (m1 && m2) {
+                      const min1 = parseInt(m1[1], 10) * 60 + parseInt(m1[2], 10);
+                      let min2 = parseInt(m2[1], 10) * 60 + parseInt(m2[2], 10);
+                      if (min2 < min1) min2 += 24 * 60;
+                      if (min2 > min1) hrsLabel = `${((min2 - min1) / 60).toFixed(1)} Hrs`;
+                    }
+                  }
                   return (
                     <TouchableOpacity
                       key={shift.id}
@@ -2203,7 +2235,7 @@ NG GLOBAL Administration`,
                       <View style={{ flex: 1 }}>
                         <Text style={styles.shiftOptionName}>{shift.shift_name}</Text>
                         <Text style={styles.shiftOptionTime}>
-                          {isHindi ? 'समय' : 'Timing'}: {shift.shift_from} - {shift.shift_to}
+                          {isHindi ? 'समय' : 'Timing'}: {sFrom} - {sTo}{hrsLabel ? ` (${hrsLabel})` : ''}
                         </Text>
                       </View>
                       <AppIcon

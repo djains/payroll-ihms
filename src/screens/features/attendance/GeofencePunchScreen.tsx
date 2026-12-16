@@ -95,6 +95,7 @@ export const GeofencePunchScreen: React.FC = () => {
   const [inTime, setInTime] = useState<string>('');
   const [_workingHours, setWorkingHours] = useState<string>('');
   const [shiftType, setShiftType] = useState<string>('');
+  const [shiftWindow, setShiftWindow] = useState<{ from?: string; to?: string } | null>(null);
   const storeWorkMode = useShiftTrackingStore((s) => s.workMode);
   const [selectedMode, setSelectedMode] = useState<WorkMode>(storeWorkMode || 'ONSITE');
   const [resolvedCurrentAddress, setResolvedCurrentAddress] = useState<string>('');
@@ -267,6 +268,7 @@ export const GeofencePunchScreen: React.FC = () => {
 
                 const sFrom = activeShiftObj.shift_from || todayInfo?.shift_from;
                 const sTo = activeShiftObj.shift_to || todayInfo?.shift_to;
+                if (sFrom || sTo) setShiftWindow({ from: sFrom, to: sTo });
 
                 if (sFrom && sTo) {
                   setInTime(`${formatTime12h(sFrom)} - ${formatTime12h(sTo)}`);
@@ -281,6 +283,9 @@ export const GeofencePunchScreen: React.FC = () => {
                 }
               } else if (todayInfo) {
                 if (todayInfo.shift_name) setShiftType(todayInfo.shift_name);
+                if (todayInfo.shift_from || todayInfo.shift_to) {
+                  setShiftWindow({ from: todayInfo.shift_from, to: todayInfo.shift_to });
+                }
                 if (todayInfo.shift_from && todayInfo.shift_to) {
                   setInTime(`${formatTime12h(todayInfo.shift_from)} - ${formatTime12h(todayInfo.shift_to)}`);
                   const computedHours = calcHours(todayInfo.shift_from, todayInfo.shift_to);
@@ -927,9 +932,44 @@ export const GeofencePunchScreen: React.FC = () => {
     }
   };
 
+  // Night shift post-midnight Punch-IN lock:
+  // If assigned shift is a night shift and current time is 00:00..11:59 (after 11:59 PM date change)
+  // without an active Punch-IN, block new Punch-IN until next shift window opens.
+  const isNightShiftPunchInBlocked = React.useMemo(() => {
+    if (shiftPunchState.hasPunchedIn) return false;
+    const parseMinutes = (t?: string): number | null => {
+      if (!t) return null;
+      const m = String(t).trim().match(/(\d{1,2}):(\d{2})/);
+      if (!m) return null;
+      return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+    };
+    const fromMin = parseMinutes(shiftWindow?.from);
+    const toMin = parseMinutes(shiftWindow?.to);
+    const isOvernight = fromMin !== null && toMin !== null && toMin < fromMin;
+    const isEveningStart = fromMin !== null && fromMin >= 17 * 60;
+    const isNightName = shiftType.toLowerCase().includes('night');
+    if (!isOvernight && !isEveningStart && !isNightName) return false;
+
+    const now = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const morningCutoffMin = toMin !== null && isOvernight ? Math.max(toMin, 12 * 60) : 12 * 60;
+    return nowMin >= 0 && nowMin < morningCutoffMin;
+  }, [shiftPunchState.hasPunchedIn, shiftWindow, shiftType]);
+
   // ─── Submit Punch to Backend ─────────────────────────────────────────
   const handlePunch = async (type: 'IN' | 'OUT') => {
     // 0. Shift IN/OUT state check: Disable IN if already punched IN, disable OUT if IN not yet marked
+    if (type === 'IN' && isNightShiftPunchInBlocked) {
+      showAlert(
+        isHindi ? 'नाइट शिफ्ट पंच IN बंद है' : 'Night Shift Punch-IN Closed',
+        isHindi
+          ? 'रात 11:59 PM के बाद दिन बदलने पर (12:00 AM से) नाइट शिफ्ट का नया पंच IN बंद हो जाता है।\n\nअगली शिफ्ट के समय दोबारा प्रयास करें।'
+          : 'Night shift Punch-IN is closed after 11:59 PM (from 12:00 AM onwards) once the date changes.\n\nPlease punch IN during your next shift window.',
+        'warning'
+      );
+      return;
+    }
+
     if (type === 'IN' && shiftPunchState.hasPunchedIn) {
       showAlert(
         isHindi ? 'पंच IN पहले ही दर्ज हो चुका है' : 'Punch IN Already Recorded',
@@ -1713,9 +1753,9 @@ export const GeofencePunchScreen: React.FC = () => {
               styles.punchBtn,
               isCompact && styles.punchBtnCompact,
               styles.punchInBtn,
-              (shiftPunchState.hasPunchedIn || !capturedImageUri || currentLat === null || !canSatisfyLocation) && styles.punchBtnDim,
+              (shiftPunchState.hasPunchedIn || isNightShiftPunchInBlocked || !capturedImageUri || currentLat === null || !canSatisfyLocation) && styles.punchBtnDim,
             ]}
-            activeOpacity={shiftPunchState.hasPunchedIn ? 1 : 0.88}
+            activeOpacity={shiftPunchState.hasPunchedIn || isNightShiftPunchInBlocked ? 1 : 0.88}
             disabled={shiftPunchState.hasPunchedIn || punchLoading}
             onPress={() => handlePunch('IN')}
           >
@@ -1724,7 +1764,7 @@ export const GeofencePunchScreen: React.FC = () => {
             ) : (
               <>
                 <Ionicons
-                  name={shiftPunchState.hasPunchedIn ? 'checkmark-circle' : 'finger-print'}
+                  name={shiftPunchState.hasPunchedIn ? 'checkmark-circle' : isNightShiftPunchInBlocked ? 'lock-closed' : 'finger-print'}
                   size={ms(20)}
                   color="#FFFFFF"
                 />
@@ -1737,6 +1777,8 @@ export const GeofencePunchScreen: React.FC = () => {
                   <Text style={styles.punchBtnSub} numberOfLines={1}>
                     {shiftPunchState.hasPunchedIn
                       ? (shiftPunchState.inTimeStr || (isHindi ? 'शिफ्ट सक्रिय' : 'Shift Active'))
+                      : isNightShiftPunchInBlocked
+                      ? (isHindi ? '11:59 PM के बाद बंद' : 'Closed after 11:59 PM')
                       : (isHindi ? 'शिफ्ट प्रारंभ' : 'Shift Start')}
                   </Text>
                 </View>

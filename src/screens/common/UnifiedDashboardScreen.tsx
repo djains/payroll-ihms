@@ -2262,7 +2262,8 @@ export const UnifiedDashboardScreen: React.FC = () => {
       iconColor: '#EA580C',
       badgeColor: '#C2410C',
       targetScreen: 'EmergencyDirectory',
-      isAvailable: () => true,
+      // Hidden for employees for now
+      isAvailable: () => false,
     },
     // 16. My Profile (Always available)
     {
