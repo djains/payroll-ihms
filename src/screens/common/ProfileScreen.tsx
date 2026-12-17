@@ -382,6 +382,8 @@ export const ProfileScreen: React.FC = () => {
               empWorkingHours = parseFloat(match.working_hours) || 8;
             }
             resolvedPhotoPath = match.photo || match.emp_photo || match.image || match.profile_image || null;
+            const empMasterPhoto = resolvedPhotoPath;
+            resolvedPhotoPath = null;
             newProf = {
               ...newProf,
               emp_name: match.emp_name || newProf?.emp_name,
@@ -467,8 +469,8 @@ export const ProfileScreen: React.FC = () => {
           }
         }
 
-        // 4. Resolve Employee Photo from modern employee documents (pick newest by id descending)
-        if (!resolvedPhotoPath && modernDocsRes.status === 'fulfilled' && modernDocsRes.value.success && modernDocsRes.value.data) {
+        // 4. Resolve Employee Photo from modern employee documents FIRST (newest by id descending)
+        if (modernDocsRes.status === 'fulfilled' && modernDocsRes.value.success && modernDocsRes.value.data) {
           const mRaw = modernDocsRes.value.data;
           const mList: any[] = Array.isArray(mRaw) ? mRaw : (mRaw as any).results || [];
           const sortedM = [...mList].sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
@@ -535,15 +537,19 @@ export const ProfileScreen: React.FC = () => {
         }
 
         if (resolvedPhotoPath) {
-          const imgSource = apiClient.getImageSource(resolvedPhotoPath);
+          const sep = resolvedPhotoPath.includes('?') ? '&' : '?';
+          const bustedUrl = `${resolvedPhotoPath}${sep}v=${Date.now()}`;
+          const imgSource = apiClient.getImageSource(bustedUrl);
+          console.log('[ProfileScreen][Avatar] resolvedPhotoPath ->', imgSource?.uri);
           if (imgSource) {
             newAvatar = imgSource;
             const curAvatar = currentUser?.avatarUrl || '';
             const curBase = curAvatar.split('?')[0];
-            if (!curAvatar.startsWith('file://') || curBase !== imgSource.uri) {
+            const nextBase = imgSource.uri.split('?')[0];
+            if (!curAvatar.startsWith('file://') || curBase !== nextBase) {
               setAvatarSource(imgSource);
               setAvatarError(false);
-              if (curBase !== imgSource.uri) {
+              if (curBase !== nextBase) {
                 updateCurrentUser({ avatarUrl: imgSource.uri });
               }
             }

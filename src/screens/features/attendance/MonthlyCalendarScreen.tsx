@@ -960,11 +960,26 @@ export const MonthlyCalendarScreen: React.FC = () => {
     return { icon: 'cafe', label: isHindi ? 'चाय ब्रेक' : 'Tea Break', color: '#C62828' };
   };
 
-  /** Total-hours cell: numeric hours as "8.5h", descriptive values as-is. */
+  /** Total-hours cell: numeric hours as "8h 30m", descriptive values as-is.
+   *  Handles "12.9 hrs", "8.0 hrs (Duty on Holiday...)", "0.0 hrs (Salary Cut)", "8.0h Shift"
+   *  Converts decimal to hr+min, preserves any trailing suffix. */
   const fmtHours = (h?: string): string => {
     if (!h || h === 'Before Joining') return '—';
-    const n = parseFloat(h);
-    return isNaN(n) ? h : `${n.toFixed(1)}h`;
+    // Match leading decimal number, optional h/hrs, optional trailing text
+    const match = h.match(/^([\d.]+)\s*h(?:rs?)?\s*(.*)/i);
+    if (!match) return h; // descriptive string — return as-is
+    const n = parseFloat(match[1]);
+    if (isNaN(n)) return h;
+    const totalMins = Math.round(n * 60);
+    const hrs = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    let hm = '';
+    if (hrs === 0 && mins === 0) hm = '0h';
+    else if (hrs === 0) hm = `${mins}m`;
+    else if (mins === 0) hm = `${hrs}h`;
+    else hm = `${hrs}h ${mins}m`;
+    const suffix = match[2].replace(/^\(|\)$/g, '').trim();
+    return suffix ? `${hm} (${suffix})` : hm;
   };
 
   // Date of Joining (DOJ) based attendance calculation

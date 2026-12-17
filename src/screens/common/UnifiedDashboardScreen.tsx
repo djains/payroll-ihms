@@ -321,6 +321,11 @@ export const UnifiedDashboardScreen: React.FC = () => {
         const base = activeDialRef.current === 'break' ? 1 : 0;
         const next = Math.max(0, Math.min(1, base + -gs.dx / 130));
         dialProgress.setValue(next);
+        const liveTarget: 'punch' | 'break' = next >= 0.5 ? 'break' : 'punch';
+        if (liveTarget !== activeDialRef.current) {
+          activeDialRef.current = liveTarget;
+          setActiveDial(liveTarget);
+        }
       },
       onPanResponderRelease: (_, gs) => {
         const current = activeDialRef.current;
@@ -874,9 +879,11 @@ export const UnifiedDashboardScreen: React.FC = () => {
                   }
                 }
                 if (rawP) {
-                  const src = apiClient.getImageSource(rawP);
-                  const curBase = (useAuthStore.getState().currentUser?.avatarUrl || '').split('?')[0];
-                  if (src?.uri && curBase !== src.uri) {
+                  const sep = rawP.includes('?') ? '&' : '?';
+                  const bustedP = `${rawP}${sep}v=${Date.now()}`;
+                  const src = apiClient.getImageSource(bustedP);
+                  console.log('[Dashboard][Avatar] rawP ->', rawP, '| uri ->', src?.uri);
+                  if (src?.uri) {
                     useAuthStore.getState().updateCurrentUser({ avatarUrl: src.uri });
                   }
                 }
@@ -3773,22 +3780,50 @@ export const UnifiedDashboardScreen: React.FC = () => {
 
             <View style={styles.timeStatsRow}>
               <View style={styles.statItem}>
-                <Ionicons name="log-in-outline" size={24} color="#C62828" />
-                <Text style={styles.statValue}>{punchInfo.inTime}</Text>
-                <Text style={styles.statCaption}>{t('in_time')}</Text>
+                <Ionicons
+                  name={activeDial === 'break' ? 'cafe-outline' : 'log-in-outline'}
+                  size={24}
+                  color="#C62828"
+                />
+                <Text style={styles.statValue}>
+                  {activeDial === 'break'
+                    ? (breakStatus.isOnBreak
+                        ? breakStatus.breakStarts?.[breakStatus.breakStarts.length - 1]?.start_time || '--:--'
+                        : '--:--')
+                    : punchInfo.inTime}
+                </Text>
+                <Text style={styles.statCaption}>
+                  {activeDial === 'break' ? (isHindi ? 'ब्रेक इन' : 'Break In') : t('in_time')}
+                </Text>
               </View>
               <View style={styles.statItem}>
-                <Ionicons name="log-out-outline" size={24} color="#C62828" />
-                <Text style={styles.statValue}>{punchInfo.outTime}</Text>
-                <Text style={styles.statCaption}>{t('out_time')}</Text>
+                <Ionicons
+                  name={activeDial === 'break' ? 'cafe-outline' : 'log-out-outline'}
+                  size={24}
+                  color="#C62828"
+                />
+                <Text style={styles.statValue}>
+                  {activeDial === 'break'
+                    ? (breakStatus.isOnBreak
+                        ? breakStatus.breakEnds?.[breakStatus.breakEnds.length - 1]?.end_time || '--:--'
+                        : '--:--')
+                    : punchInfo.outTime}
+                </Text>
+                <Text style={styles.statCaption}>
+                  {activeDial === 'break' ? (isHindi ? 'ब्रेक आउट' : 'Break Out') : t('out_time')}
+                </Text>
               </View>
               <View style={styles.statItem}>
                 <Ionicons name="timer-outline" size={24} color="#C62828" />
                 <Text style={styles.statValue}>
-                  {breakStatus.isOnBreak ? breakElapsedTimer : workingHoursTimer}
+                  {activeDial === 'break'
+                    ? (breakStatus.isOnBreak ? breakElapsedTimer : `${totalBreakDurationMinutes}m`)
+                    : workingHoursTimer}
                 </Text>
                 <Text style={styles.statCaption}>
-                  {isHindi ? 'कुल घंटे' : 'Total Hours'}
+                  {activeDial === 'break'
+                    ? (isHindi ? 'कुल ब्रेक' : 'Total Break')
+                    : (isHindi ? 'कुल घंटे' : 'Total Hours')}
                 </Text>
               </View>
             </View>
@@ -3906,32 +3941,46 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    {t('in_time')}
+                    {activeDial === 'break'
+                      ? (isHindi ? 'ब्रेक इन' : 'BREAK IN')
+                      : t('in_time')}
                   </Text>
                 </View>
                 <View style={styles.timeValueWrap}>
                   <View
                     style={[
                       styles.timeBadgeIcon,
-                      punchInfo.inTime !== '--:--' && styles.timeBadgeIconActive,
+                      (activeDial === 'break'
+                        ? Boolean(breakStatus.breakStarts?.length)
+                        : punchInfo.inTime !== '--:--') && styles.timeBadgeIconActive,
                     ]}
                   >
                     <AppIcon
-                      name="clock"
+                      name={activeDial === 'break' ? 'coffee' : 'clock'}
                       size={14}
-                      color={punchInfo.inTime !== '--:--' ? '#0D9488' : '#94A3B8'}
+                      color={
+                        (activeDial === 'break'
+                          ? Boolean(breakStatus.breakStarts?.length)
+                          : punchInfo.inTime !== '--:--')
+                          ? '#0D9488'
+                          : '#94A3B8'
+                      }
                     />
                   </View>
                   <Text
                     style={[
                       styles.timeRecordValue,
-                      punchInfo.inTime !== '--:--' && styles.timeRecordValueActive,
+                      (activeDial === 'break'
+                        ? Boolean(breakStatus.breakStarts?.length)
+                        : punchInfo.inTime !== '--:--') && styles.timeRecordValueActive,
                     ]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    {punchInfo.inTime}
+                    {activeDial === 'break'
+                      ? breakStatus.breakStarts?.[breakStatus.breakStarts.length - 1]?.start_time || '--:--'
+                      : punchInfo.inTime}
                   </Text>
                 </View>
               </View>
@@ -3947,38 +3996,52 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    {t('out_time')}
+                    {activeDial === 'break'
+                      ? (isHindi ? 'ब्रेक आउट' : 'BREAK OUT')
+                      : t('out_time')}
                   </Text>
                 </View>
                 <View style={styles.timeValueWrap}>
                   <View
                     style={[
                       styles.timeBadgeIcon,
-                      punchInfo.outTime !== '--:--' && styles.timeBadgeIconOutActive,
+                      (activeDial === 'break'
+                        ? Boolean(breakStatus.breakEnds?.length)
+                        : punchInfo.outTime !== '--:--') && styles.timeBadgeIconOutActive,
                     ]}
                   >
                     <AppIcon
-                      name="clock"
+                      name={activeDial === 'break' ? 'coffee' : 'clock'}
                       size={14}
-                      color={punchInfo.outTime !== '--:--' ? '#EF4444' : '#94A3B8'}
+                      color={
+                        (activeDial === 'break'
+                          ? Boolean(breakStatus.breakEnds?.length)
+                          : punchInfo.outTime !== '--:--')
+                          ? '#EF4444'
+                          : '#94A3B8'
+                      }
                     />
                   </View>
                   <Text
                     style={[
                       styles.timeRecordValue,
-                      punchInfo.outTime !== '--:--' && styles.timeRecordValueActive,
+                      (activeDial === 'break'
+                        ? Boolean(breakStatus.breakEnds?.length)
+                        : punchInfo.outTime !== '--:--') && styles.timeRecordValueActive,
                     ]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    {punchInfo.outTime}
+                    {activeDial === 'break'
+                      ? breakStatus.breakEnds?.[breakStatus.breakEnds.length - 1]?.end_time || '--:--'
+                      : punchInfo.outTime}
                   </Text>
                 </View>
               </View>
 
-              {/* Total Breaks Row in Timing Section */}
-              {completedBreaks.length > 0 && (
+              {/* Total Breaks Row when Break Dial is active */}
+              {activeDial === 'break' && (
                 <>
                   <View style={styles.timeDivider} />
                   <View style={styles.timeRecordRow}>
@@ -3990,7 +4053,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                         adjustsFontSizeToFit
                         minimumFontScale={0.85}
                       >
-                        {isHindi ? 'कुल ब्रेक' : 'TOTAL BREAKS'}
+                        {isHindi ? 'कुल ब्रेक' : 'TOTAL BREAK'}
                       </Text>
                     </View>
                     <View style={styles.timeValueWrap}>
@@ -4010,14 +4073,14 @@ export const UnifiedDashboardScreen: React.FC = () => {
                         minimumFontScale={0.85}
                       >
                         {completedBreaks.length} {completedBreaks.length === 1 ? 'Break' : 'Breaks'}
-                        {totalBreakDurationMinutes > 0 ? ` (${totalBreakDurationMinutes}m)` : ''}
+                        {totalBreakDurationMinutes > 0 ? ` (${totalBreakDurationMinutes}m)` : ' (0m)'}
                       </Text>
                     </View>
                   </View>
                 </>
               )}
 
-              {punchInfo.isPunchedOut && (
+              {activeDial === 'punch' && punchInfo.isPunchedOut && (
                 <>
                   <View style={styles.timeDivider} />
                   <View style={styles.timeRecordRow}>
