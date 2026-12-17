@@ -74,6 +74,16 @@ const dashboardMemoryCache: Record<string, DashboardCacheRecord> = {};
 let cachedHolidaysList: any[] | null = null;
 const cachedPolicyThresholds: Record<string, { working: number; short: number }> = {};
 
+export function clearDashboardCache() {
+  for (const key of Object.keys(dashboardMemoryCache)) {
+    delete dashboardMemoryCache[key];
+  }
+  cachedHolidaysList = null;
+  for (const key of Object.keys(cachedPolicyThresholds)) {
+    delete cachedPolicyThresholds[key];
+  }
+}
+
 interface FeatureCardConfig {
   id: string;
   title: string;
@@ -1357,7 +1367,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
           ? meRes.data.permissions.map((p: any) => ({
               id: p.id,
               menu_id: p.menu_id || p.menu?.id,
-              menu: p.menu?.name || p.menu || '',
+              menu: p.name || p.menu?.name || p.menu || '',
               permission: p.permission || 'I',
               needsReview: Boolean(p.needs_review),
             }))
@@ -2226,18 +2236,6 @@ export const UnifiedDashboardScreen: React.FC = () => {
       badgeColor: '#4338CA',
       targetScreen: 'TravelExpense',
       requiredMenus: ['Add Travel / Claim', 'Travel Expense', 'Conveyance Claim'],
-    },
-    // 13. Fire Safety
-    {
-      id: 'fire_safety',
-      title: 'Fire Safety',
-      getSubtitle: () => 'Extinguisher',
-      icon: 'fire',
-      bgColor: '#FEE2E2',
-      iconColor: '#DC2626',
-      badgeColor: '#B91C1C',
-      targetScreen: 'FireExtinguisher',
-      requiredMenus: ['Fire Safety', 'Fire Extinguisher'],
     },
     // 14. Spot Recruitment
     {

@@ -38,7 +38,7 @@ export const AddCompanyScreen: React.FC = () => {
   const [address1, setAddress1] = useState('');
   const [address2, setAddress2] = useState('');
   const [city, setCity] = useState('');
-  const [state, setState] = useState('Maharashtra');
+  const [state, setState] = useState('Select');
   const [pin, setPin] = useState('');
 
   // Step 3: Root Admin Credentials (accounts_user)
@@ -118,7 +118,7 @@ export const AddCompanyScreen: React.FC = () => {
       const autoSeries = `C${Date.now().toString().slice(-4)}`;
       const res = await superadminApi.createCompany({
         company_name: companyName.trim(),
-        emp_series_init: autoSeries,
+        emp_series_init: empSeriesInit.trim() || autoSeries,
         address1: address1.trim(),
         address2: address2.trim(),
         city: city.trim(),

@@ -54,6 +54,7 @@ interface WorkerItem {
   location_city?: string;
   location?: string;
   status?: string;
+  shift_type?: string;
   photo?: string;
   emp_photo?: string;
   profile_photo?: string;
@@ -456,6 +457,7 @@ export const WorkersListScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
 
   const [workers, setWorkers] = useState<WorkerItem[]>([]);
+  const [unitNameMap, setUnitNameMap] = useState<Record<string, string>>({});
   const [avatarMap, setAvatarMap] = useState<Record<string, string>>({});
   const [failedAvatars, setFailedAvatars] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState<boolean>(true);
@@ -567,6 +569,60 @@ export const WorkersListScreen: React.FC = () => {
       }
 
       setWorkers(allWorkers);
+
+      // Build shift map: shift_type from employee record as baseline
+      const shiftMap: Record<string, string> = {};
+      allWorkers.forEach((w) => {
+        if (w.emp_code && w.shift_type && String(w.shift_type).trim()) {
+          shiftMap[String(w.emp_code).trim().toUpperCase()] = String(w.shift_type).trim();
+        }
+      });
+      setAssignedShiftsMap(shiftMap);
+
+      // Enrich from shift-calendar: process endpoint returns current month grid
+      // with embedded shifts[] (id->name) and results[].days.dayNN = shift_id
+      const now = new Date();
+      const todayKey = `day${String(now.getDate()).padStart(2, '0')}`;
+      apiClient.get<any>(
+        `/api/masters/shift-calendar/process/?month=${now.getMonth() + 1}&year=${now.getFullYear()}`
+      ).then((calRes) => {
+        if (!calRes.success || !calRes.data) return;
+        const data = calRes.data;
+        // id -> shift_name lookup from embedded shifts array
+        const idToName: Record<number, string> = {};
+        (Array.isArray(data.shifts) ? data.shifts : []).forEach((s: any) => {
+          if (s.id && s.shift_name) idToName[Number(s.id)] = String(s.shift_name).trim();
+        });
+        const rows: any[] = Array.isArray(data.results) ? data.results : [];
+        const enriched: Record<string, string> = { ...shiftMap };
+        rows.forEach((row: any) => {
+          const empKey = String(row.emp_code || '').trim().toUpperCase();
+          if (!empKey) return;
+          const daysObj = row.days || {};
+          const sid = Number(daysObj[todayKey] || 0);
+          if (sid > 0 && idToName[sid]) {
+            enriched[empKey] = idToName[sid];
+          }
+        });
+        setAssignedShiftsMap(enriched);
+      }).catch(() => {});
+
+      // Fetch unit names so the Select Unit dropdown displays "CODE (Unit Name)"
+      superadminApi
+        .getUnits()
+        .then((uRes) => {
+          if (uRes.success && uRes.data) {
+            const uList = Array.isArray(uRes.data) ? uRes.data : (uRes.data as any).results || [];
+            const nextMap: Record<string, string> = {};
+            uList.forEach((u: any) => {
+              const code = String(u.unit_code || '').trim();
+              const name = String(u.unit_name || '').trim();
+              if (code && name) nextMap[code] = name;
+            });
+            if (Object.keys(nextMap).length > 0) setUnitNameMap(nextMap);
+          }
+        })
+        .catch(() => {});
       // Fetch employee profile/passport photos in one bulk call for worker avatars
       try {
         const docsRes = await apiClient.get<any>(`${API_ENDPOINTS.EMPLOYEE_DOCUMENTS}?page_size=500`);
@@ -658,9 +714,16 @@ export const WorkersListScreen: React.FC = () => {
     setAssignShiftModalVisible(true);
     setLoadingAvailableShifts(true);
     try {
+      console.log('[ShiftAssign] Fetching shifts for unit:', worker.unit_code);
       const res = await timedWorkersApi(`Shifts for Unit ${worker.unit_code} (GET /api/masters/shifts/)`, () =>
         superadminApi.getShifts(worker.unit_code)
       );
+      console.log('[ShiftAssign] GET /api/masters/shifts/ response:', {
+        success: res.success,
+        statusCode: res.statusCode,
+        error: res.error,
+        count: Array.isArray(res.data) ? res.data.length : (res.data as any)?.results?.length ?? 0,
+      });
       if (res.success && res.data) {
         const list = Array.isArray(res.data) ? res.data : (res.data as any).results || [];
         setAvailableShifts(list);
@@ -702,55 +765,48 @@ export const WorkersListScreen: React.FC = () => {
         daysPayload[`day${String(d).padStart(2, '0')}`] = selectedShiftId;
       }
 
-      const res = await timedWorkersApi(`Save Shift Calendar (POST /api/masters/shift-calendar/update_row/)`, () =>
-        apiClient.post<any>('/api/masters/shift-calendar/update_row/', {
-          emp_code: selectedWorkerForShift.emp_code,
-          unit_code: selectedWorkerForShift.unit_code || '',
-          month,
-          year,
-          days: daysPayload,
-        })
-      );
+      const calendarPayload = {
+        emp_code: selectedWorkerForShift.emp_code,
+        unit_code: selectedWorkerForShift.unit_code || '',
+        month,
+        year,
+        days: daysPayload,
+      };
+      console.log('[ShiftAssign] POST /api/masters/shift-calendar/update_row/ payload:', {
+        emp_code: calendarPayload.emp_code,
+        unit_code: calendarPayload.unit_code,
+        month: calendarPayload.month,
+        year: calendarPayload.year,
+        shiftId: selectedShiftId,
+        daysCount: Object.keys(daysPayload).length,
+      });
 
-      // Also persist assigned shift_type and actual timings/working_hours directly to Employee Master
-      if (chosenShift) {
-        try {
-          const shiftFrom = String(chosenShift.shift_from || chosenShift.in_time || '09:00').trim();
-          const shiftTo = String(chosenShift.shift_to || chosenShift.out_time || '').trim();
-          let computedWorkingHours = chosenShift.working_hours ? String(chosenShift.working_hours) : '';
-          if (!computedWorkingHours && shiftFrom && shiftTo) {
-            const m1 = shiftFrom.match(/(\d{1,2}):(\d{2})/);
-            const m2 = shiftTo.match(/(\d{1,2}):(\d{2})/);
-            if (m1 && m2) {
-              const min1 = parseInt(m1[1], 10) * 60 + parseInt(m1[2], 10);
-              let min2 = parseInt(m2[1], 10) * 60 + parseInt(m2[2], 10);
-              if (min2 < min1) min2 += 24 * 60; // overnight / night shift
-              if (min2 > min1) {
-                computedWorkingHours = ((min2 - min1) / 60).toFixed(1);
-              }
-            }
-          }
-          const patchPayload: Record<string, any> = {
-            shift_type: chosenShift.shift_name,
-            in_time: shiftFrom,
-            working_hours: computedWorkingHours || '8.0',
-          };
-          if (shiftTo) {
-            patchPayload.out_time = shiftTo;
-          }
-          await timedWorkersApi(`Patch Employee Shift (PATCH /api/hr/employees/${selectedWorkerForShift.emp_code}/)`, () =>
-            apiClient.patch<any>(`/api/hr/employees/${encodeURIComponent(selectedWorkerForShift.emp_code)}/`, patchPayload)
-          );
-        } catch (ePatch) {
-          console.warn('[WorkersList] could not patch employee master shift_type:', ePatch);
-        }
+      const res = await timedWorkersApi(`Save Shift Calendar (POST /api/masters/shift-calendar/update_row/)`, () =>
+        apiClient.post<any>('/api/masters/shift-calendar/update_row/', calendarPayload)
+      );
+      console.log('[ShiftAssign] POST /api/masters/shift-calendar/update_row/ response:', {
+        success: res.success,
+        statusCode: res.statusCode,
+        data: res.data,
+        error: res.error,
+      });
+
+      // Shift is saved in shift-calendar, not in employee.shift_type (read-only endpoint).
+      // Update local state directly from chosen shift so UI reflects immediately.
+      if (res.success && chosenShift) {
+        const shiftName = chosenShift.shift_name || '';
+        const empKey = String(selectedWorkerForShift.emp_code).trim().toUpperCase();
+        setAssignedShiftsMap((prev) => ({ ...prev, [empKey]: shiftName }));
+        setWorkers((prev) =>
+          prev.map((w) =>
+            w.emp_code === selectedWorkerForShift.emp_code
+              ? { ...w, shift_type: shiftName }
+              : w
+          )
+        );
       }
 
       if (res.success) {
-        setAssignedShiftsMap((prev) => ({
-          ...prev,
-          [selectedWorkerForShift.emp_code]: chosenShift?.shift_name || (isHindi ? 'असाइन की गई' : 'Assigned'),
-        }));
         showToast({
           type: 'success',
           title: isHindi ? 'शिफ्ट असाइन की गई' : 'Shift Assigned',
@@ -1576,14 +1632,22 @@ NG GLOBAL Administration`,
       { code: 'ALL', label: isHindi ? 'सभी यूनिट्स' : 'All Units', count: workers.length },
     ];
     map.forEach((count, code) => {
+      const uName = unitNameMap[code];
       list.push({
         code,
-        label: code === 'Unassigned' ? (isHindi ? 'अनिर्दिष्ट' : 'Unassigned') : code,
+        label:
+          code === 'Unassigned'
+            ? isHindi
+              ? 'अनिर्दिष्ट'
+              : 'Unassigned'
+            : uName
+              ? `${code} (${uName})`
+              : code,
         count,
       });
     });
     return list;
-  }, [workers, isHindi]);
+  }, [workers, unitNameMap, isHindi]);
 
   // Filtered workers list
   const filteredWorkers = useMemo(() => {
@@ -1819,7 +1883,7 @@ NG GLOBAL Administration`,
                     <Ionicons name="time-outline" size={13} color="#B45309" />
                   </View>
                   <Text style={[styles.actionTileText, { color: '#B45309' }]} numberOfLines={1}>
-                    {assignedShiftsMap[item.emp_code] || (isHindi ? 'शिफ्ट असाइन' : 'Assign Shift')}
+                    {assignedShiftsMap[String(item.emp_code || '').trim().toUpperCase()] || (isHindi ? 'शिफ्ट असाइन' : 'Assign Shift')}
                   </Text>
                 </TouchableOpacity>
 

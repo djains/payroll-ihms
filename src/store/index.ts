@@ -8,5 +8,4 @@ export * from './authStore';
 export * from './superAdminStore';
 export * from './tenantStore';
 export * from './offlineQueueStore';
-export * from './salarySlipStore';
 export * from './notificationStore';

@@ -365,10 +365,20 @@ export const LeavePolicyScreen: React.FC = () => {
 
       // If target unit selected, assign policy to that unit
       if (targetUnit !== 'ALL') {
-        await superadminApi.assignPolicyToUnits({
+        const assignRes = await superadminApi.assignPolicyToUnits({
           policy_name: pName,
           unit_codes: [targetUnit],
         });
+        if (!assignRes.success) {
+          showToast({
+            message:
+              (assignRes as any).error ||
+              (isHindi
+                ? 'नीति सहेजी गई, लेकिन यूनिट असाइनमेंट विफल रहा।'
+                : 'Policy saved, but unit assignment failed.'),
+            type: 'warning',
+          });
+        }
       }
 
       if (activateImmediately && savedPolicyId) {
@@ -382,14 +392,12 @@ export const LeavePolicyScreen: React.FC = () => {
           });
         } else {
           showToast({
-            message: editingPolicyId
-              ? isHindi
-                ? 'नीति अपडेट हुई, सिंक लंबित है।'
-                : 'Policy updated, sync pending.'
-              : isHindi
-                ? 'नीति बनाई गई, सिंक लंबित है।'
-                : 'Policy created, sync pending.',
-            type: 'info',
+            message:
+              (submitRes as any).error ||
+              (isHindi
+                ? 'नीति सहेजी गई, लेकिन कोटा सिंक विफल रहा।'
+                : 'Policy saved, but quota sync failed.'),
+            type: 'warning',
           });
         }
       } else {

@@ -30,7 +30,6 @@ import { staffApi } from '../../../api/staff.api';
 import { API_ENDPOINTS, apiConfig } from '../../../api/config';
 import { showToast, hideToast } from '../../../store/toastStore';
 import { useAuthStore } from '../../../store/authStore';
-import { useSalarySlipStore, PublishedSlipItem } from '../../../store/salarySlipStore';
 import { generateCrystalPayslipHtml } from '../../../utils/payslipHtml';
 import { styles } from './AdminSalarySlipScreen.styles';
 import { useTranslation } from '../../../i18n';
@@ -222,7 +221,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
     } finally {
       setLoadingUnits(false);
     }
-  }, [selectedUnit]);
+  }, []);
 
   useEffect(() => {
     fetchUnits();
@@ -438,29 +437,36 @@ export const AdminSalarySlipScreen: React.FC = () => {
 
       if (res.success && res.data && res.data.heads) {
         const heads = res.data.heads;
-        const b = heads.head1 || (ctc * 0.5).toFixed(2);
-        const h = heads.head2 || (ctc * 0.2).toFixed(2);
-        setHead1Input(String(b));
-        setHead2Input(String(h));
+        if (heads.head1 !== undefined) setHead1Input(String(heads.head1));
+        if (heads.head2 !== undefined) setHead2Input(String(heads.head2));
         showToast({
           type: 'success',
           title: isHindi ? 'विभाजन गणना पूर्ण' : 'Breakup Calculated',
           message: isHindi
-            ? `बेसिक: ₹${b} • एचआरए: ₹${h} यूनिट संरचना से गणना की गई।`
-            : `Basic: ₹${b} • HRA: ₹${h} calculated from Unit structure.`,
+            ? `बेसिक: ₹${heads.head1 ?? '—'} • एचआरए: ₹${heads.head2 ?? '—'} यूनिट संरचना से गणना की गई।`
+            : `Basic: ₹${heads.head1 ?? '—'} • HRA: ₹${heads.head2 ?? '—'} calculated from Unit structure.`,
         });
       } else {
-        // Standard industrial fallback calculation: 50% Basic, 20% HRA
-        const b = (ctc * 0.5).toFixed(2);
-        const h = (ctc * 0.2).toFixed(2);
-        setHead1Input(String(b));
-        setHead2Input(String(h));
+        showToast({
+          type: 'error',
+          title: isHindi ? 'गणना विफल' : 'Calculation Failed',
+          message:
+            res.error ||
+            (isHindi
+              ? 'यूनिट वेतन संरचना से विभाजन गणना नहीं हो सकी।'
+              : 'Could not calculate breakup from unit salary structure.'),
+        });
       }
     } catch (e: any) {
-      const b = (ctc * 0.5).toFixed(2);
-      const h = (ctc * 0.2).toFixed(2);
-      setHead1Input(String(b));
-      setHead2Input(String(h));
+      showToast({
+        type: 'error',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message:
+          e?.message ||
+          (isHindi
+            ? 'वेतन संरचना गणना के लिए सर्वर से संपर्क नहीं हो सका।'
+            : 'Unable to reach server to calculate salary structure.'),
+      });
     } finally {
       setCalculatingHeads(false);
     }
@@ -715,7 +721,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
           const eCode = String(emp.emp_code || emp.id).trim();
           punchLogsByEmp[eCode] = new Set<string>();
           try {
-            const pRes = await staffApi.getLivePunchLogs(eCode);
+            const pRes = await staffApi.getLivePunchLogs(eCode, selectedMonth, selectedYear);
             if (pRes.success && pRes.data) {
               const logs = (pRes.data as any).results || pRes.data;
               if (Array.isArray(logs)) {
@@ -797,7 +803,9 @@ export const AdminSalarySlipScreen: React.FC = () => {
       // Fetch Approved Paid Leaves from SQL (leave_transaction)
       const paidLeaveDaysByEmp: Record<string, Set<string>> = {};
       try {
-        const lvRes = await apiClient.get<any>(`${API_ENDPOINTS.LEAVE_APPLICATIONS}?page_size=all`);
+        const lvRes = await apiClient.get<any>(
+          `${API_ENDPOINTS.LEAVE_APPLICATIONS}?unit_code=${encodeURIComponent(selectedUnit)}`
+        );
         if (lvRes.success && lvRes.data) {
           const lvList: any[] = Array.isArray(lvRes.data) ? lvRes.data : lvRes.data.results || [];
           lvList.forEach((lv: any) => {
@@ -858,16 +866,6 @@ export const AdminSalarySlipScreen: React.FC = () => {
         };
       });
 
-      // If timesheet was previously approved, un-lock / reject it first so fresh real muster can be uploaded
-      try {
-        await apiClient.post('/api/attendance/branch-approval/reject/', {
-          month: selectedMonth,
-          year: selectedYear,
-          unit_codes: [selectedUnit],
-          reject_reason: 'Syncing real punch attendance records',
-        });
-      } catch {}
-
       const uploadRes = await apiClient.post<any>(
         '/api/attendance/bulk-attendance/upload/',
         {
@@ -880,14 +878,75 @@ export const AdminSalarySlipScreen: React.FC = () => {
 
       if (!uploadRes.success) {
         const uErr = String(uploadRes.error || '');
-        if (!uErr.toLowerCase().includes('already approved')) {
-          showToast({
-            type: 'error',
-            title: isHindi ? 'मस्टर फाइलिंग त्रुटि' : 'Muster Filing Error',
-            message: uErr || (isHindi ? 'इस यूनिट के लिए उपस्थिति मस्टर अपलोड नहीं हो सका।' : 'Unable to upload attendance muster for this unit.'),
+        if (uErr.toLowerCase().includes('already approved')) {
+          setAlertConfig({
+            visible: true,
+            title: isHindi ? 'मस्टर पहले से स्वीकृत है' : 'Muster Already Approved',
+            message: isHindi
+              ? 'इस यूनिट का उपस्थिति मस्टर पहले से स्वीकृत है। क्या आप इसे पुनः खोलकर (Re-open) फिर से प्रोसेस करना चाहते हैं?'
+              : 'Attendance muster for this unit is already approved. Do you want to explicitly Re-open it and re-process?',
+            type: 'warning',
+            buttons: [
+              {
+                text: isHindi ? 'रद्द करें' : 'Cancel',
+                style: 'cancel',
+                onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
+              },
+              {
+                text: isHindi ? 'Re-open और प्रोसेस करें' : 'Re-open & Process',
+                onPress: async () => {
+                  setAlertConfig((prev) => ({ ...prev, visible: false }));
+                  setProcessing(true);
+                  try {
+                    const rejRes = await apiClient.post('/api/attendance/branch-approval/reject/', {
+                      month: selectedMonth,
+                      year: selectedYear,
+                      unit_codes: [selectedUnit],
+                      reject_reason: 'Explicitly re-opened by admin for salary re-processing',
+                    });
+                    if (!rejRes.success) {
+                      showToast({
+                        type: 'error',
+                        title: isHindi ? 'Re-open विफल' : 'Re-open Failed',
+                        message: rejRes.error || (isHindi ? 'मस्टर Re-open नहीं हो सका।' : 'Could not re-open muster.'),
+                      });
+                      return;
+                    }
+                    const retryUpload = await apiClient.post<any>('/api/attendance/bulk-attendance/upload/', {
+                      month: selectedMonth,
+                      year: selectedYear,
+                      unit_code: selectedUnit,
+                      rows,
+                    });
+                    if (!retryUpload.success) {
+                      showToast({
+                        type: 'error',
+                        title: isHindi ? 'मस्टर फाइलिंग त्रुटि' : 'Muster Filing Error',
+                        message: retryUpload.error || (isHindi ? 'मस्टर अपलोड नहीं हो सका।' : 'Unable to upload attendance muster.'),
+                      });
+                      return;
+                    }
+                    await apiClient.post<any>('/api/attendance/branch-approval/approve/', {
+                      month: selectedMonth,
+                      year: selectedYear,
+                      unit_codes: [selectedUnit],
+                    });
+                    fetchSalaryList();
+                  } finally {
+                    setProcessing(false);
+                  }
+                },
+              },
+            ],
           });
           return;
         }
+        showToast({
+          type: 'error',
+          title: isHindi ? 'मस्टर फाइलिंग त्रुटि' : 'Muster Filing Error',
+          message: uErr || (isHindi ? 'इस यूनिट के लिए उपस्थिति मस्टर अपलोड नहीं हो सका।' : 'Unable to upload attendance muster for this unit.'),
+        });
+        return;
       }
 
       // Approve the freshly uploaded muster
@@ -1183,7 +1242,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
           month_label: `${monthName} ${selectedYear}`,
           month: selectedMonth,
           year: selectedYear,
-          net_salary: item.net_salary ?? totEarn,
+          net_salary: item.net_salary ?? item.Payment,
           gross_salary: ctcAmt || totEarn,
           ctc_amount: ctcAmt,
           month_total: staffMember?.month_total ?? ctcAmt,
@@ -1233,7 +1292,13 @@ export const AdminSalarySlipScreen: React.FC = () => {
   const [sendingEmpCode, setSendingEmpCode] = useState<string | null>(null);
   const [isSendingAll, setIsSendingAll] = useState<boolean>(false);
 
-  const buildSlipPayload = (item: ProcessedSalaryItem): PublishedSlipItem => {
+  const [dispatchedSlipKeys, setDispatchedSlipKeys] = useState<Record<string, boolean>>({});
+  const getSlipKey = (empCode: string, m: number, y: number) =>
+    `${String(empCode || '').trim().toUpperCase()}_${m}_${y}`;
+  const isSlipDispatched = (empCode: string, m: number, y: number) =>
+    Boolean(dispatchedSlipKeys[getSlipKey(empCode, m, y)]);
+
+  const buildSlipPayload = (item: ProcessedSalaryItem): Record<string, any> => {
     const staffMember = staffList.find((s) => s.emp_code === item.emp_code);
     const unitObj = units.find((u) => u.unit_code === selectedUnit);
     const companyMeta = resolveCompanyMeta(unitObj?.client_code);
@@ -1280,7 +1345,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
       tot_lumpsum: item.tot_lumpsum ?? item.tot_dl_head ?? 0,
       tot_deductions: totDed,
       tot_dd_head: item.tot_dd_head ?? totDed,
-      net_salary: item.net_salary ?? totEarn,
+      net_salary: item.net_salary ?? item.Payment,
       ctc_amount: ctcAmt,
       month_total: staffMember?.month_total ?? ctcAmt,
       ...structureHeads,
@@ -1312,21 +1377,44 @@ export const AdminSalarySlipScreen: React.FC = () => {
     setSendingEmpCode(item.emp_code);
 
     try {
-      const payload = buildSlipPayload(item);
-      useSalarySlipStore.getState().publishSlip(payload);
-
-      showToast({
-        type: 'success',
-        title: isHindi ? 'वेतन पर्ची भेजी गई' : 'Salary Slip Dispatched',
-        message: isHindi
-          ? `${item.emp_name} (${getMonthLabel(selectedMonth)} ${selectedYear}) की आधिकारिक वेतन पर्ची भेज दी गई है और अब उनके कर्मचारी पोर्टल में प्रकाशित है।`
-          : `Official payslip for ${item.emp_name} (${monthName} ${selectedYear}) has been sent and is now published in their Employee Portal.`,
+      const unitObj = units.find((u) => u.unit_code === selectedUnit);
+      const res = await apiClient.post<any>('/api/payroll/salary-slip-actions/employee_wise/', {
+        client_code: unitObj?.client_code || '',
+        state: unitObj?.state_name || '',
+        unit_code: selectedUnit,
+        month: selectedMonth,
+        year: selectedYear,
+        emp_code: item.emp_code,
       });
-    } catch {
+
+      if (res.success) {
+        const key = getSlipKey(item.emp_code, selectedMonth, selectedYear);
+        setDispatchedSlipKeys((prev) => ({ ...prev, [key]: true }));
+        showToast({
+          type: 'success',
+          title: isHindi ? 'वेतन पर्ची भेजी गई' : 'Salary Slip Dispatched',
+          message:
+            res.data?.status ||
+            (isHindi
+              ? `${item.emp_name} (${getMonthLabel(selectedMonth)} ${selectedYear}) की वेतन पर्ची सर्वर द्वारा भेज दी गई है।`
+              : `Payslip for ${item.emp_name} (${monthName} ${selectedYear}) dispatched via server.`),
+        });
+      } else {
+        showToast({
+          type: 'error',
+          title: isHindi ? 'प्रकाशन विफल' : 'Dispatch Failed',
+          message:
+            res.error ||
+            (isHindi
+              ? 'वेतन पर्ची सर्वर से नहीं भेजी जा सकी।'
+              : 'Could not dispatch salary slip from server.'),
+        });
+      }
+    } catch (err: any) {
       showToast({
         type: 'error',
-        title: isHindi ? 'प्रकाशन त्रुटि' : 'Publish Error',
-        message: isHindi ? 'प्रेषण सूचना पूर्ण नहीं हो सकी।' : 'Could not complete dispatch notification.',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message: err?.message || (isHindi ? 'प्रेषण पूर्ण नहीं हो सका।' : 'Could not complete dispatch.'),
       });
     } finally {
       setSendingEmpCode(null);
@@ -1374,9 +1462,9 @@ export const AdminSalarySlipScreen: React.FC = () => {
 
   const publishedCount = useMemo(() => {
     return filteredWorkers.filter((w) =>
-      useSalarySlipStore.getState().isSlipPublished(w.emp_code, selectedMonth, selectedYear)
+      isSlipDispatched(w.emp_code, selectedMonth, selectedYear)
     ).length;
-  }, [filteredWorkers, selectedMonth, selectedYear, isSendingAll, sendingEmpCode]);
+  }, [filteredWorkers, selectedMonth, selectedYear, dispatchedSlipKeys]);
 
   const handleConfirmSendAll = () => {
     const targetWorkers = filteredWorkers.length > 0 ? filteredWorkers : salaryRows;
@@ -1422,20 +1510,47 @@ export const AdminSalarySlipScreen: React.FC = () => {
 
     setIsSendingAll(true);
     try {
-      const payloads = targetWorkers.map((item) => buildSlipPayload(item));
-      useSalarySlipStore.getState().publishMultipleSlips(payloads);
-
-      showToast({
-        type: 'success',
-        title: isHindi ? 'सभी पर्चियाँ भेजी गईं ✓' : 'All Slips Dispatched ✓',
-        message: isHindi
-          ? `${monthName} ${selectedYear} के लिए ${payloads.length} वेतन पर्चियाँ कर्मचारी पोर्टल पर सफलतापूर्वक भेज दी गईं।`
-          : `Successfully sent ${payloads.length} salary slips for ${monthName} ${selectedYear} to Employee Portals.`,
+      const unitObj = units.find((u) => u.unit_code === selectedUnit);
+      const res = await apiClient.post<any>('/api/payroll/salary-slip-actions/send_email/', {
+        client_code: unitObj?.client_code || '',
+        state: unitObj?.state_name || '',
+        unit_code: selectedUnit,
+        month: selectedMonth,
+        year: selectedYear,
       });
+
+      if (res.success) {
+        setDispatchedSlipKeys((prev) => {
+          const next = { ...prev };
+          for (const item of targetWorkers) {
+            next[getSlipKey(item.emp_code, selectedMonth, selectedYear)] = true;
+          }
+          return next;
+        });
+        showToast({
+          type: 'success',
+          title: isHindi ? 'सभी पर्चियाँ भेजी गईं ✓' : 'All Slips Dispatched ✓',
+          message:
+            res.data?.status ||
+            (isHindi
+              ? `${monthName} ${selectedYear} के लिए ${targetWorkers.length} वेतन पर्चियाँ सर्वर द्वारा भेज दी गईं।`
+              : `Successfully dispatched ${targetWorkers.length} salary slips for ${monthName} ${selectedYear} via server.`),
+        });
+      } else {
+        showToast({
+          type: 'error',
+          title: isHindi ? 'सभी भेजने में त्रुटि' : 'Send All Failed',
+          message:
+            res.error ||
+            (isHindi
+              ? 'सर्वर से वेतन पर्चियाँ नहीं भेजी जा सकीं।'
+              : 'Could not dispatch salary slips from server.'),
+        });
+      }
     } catch (err: any) {
       showToast({
         type: 'error',
-        title: isHindi ? 'सभी भेजने में त्रुटि' : 'Send All Error',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
         message: err?.message || (isHindi ? 'सभी कर्मचारियों के लिए प्रेषण पूर्ण नहीं हो सका।' : 'Could not complete dispatch for all employees.'),
       });
     } finally {
@@ -2079,7 +2194,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
                           <Text
                             style={[
                               styles.sendSlipActionBtnText,
-                              useSalarySlipStore.getState().isSlipPublished(item.emp_code, selectedMonth, selectedYear) && {
+                              isSlipDispatched(item.emp_code, selectedMonth, selectedYear) && {
                                 color: '#047857',
                                 fontWeight: '700',
                               },
@@ -2088,7 +2203,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
                             adjustsFontSizeToFit
                             minimumFontScale={0.85}
                           >
-                            {useSalarySlipStore.getState().isSlipPublished(item.emp_code, selectedMonth, selectedYear)
+                            {isSlipDispatched(item.emp_code, selectedMonth, selectedYear)
                               ? (isHindi ? 'पर्ची भेजी गई ✓' : 'Slip Sent ✓')
                               : (isHindi ? 'पर्ची भेजें' : 'Send Slip')}
                           </Text>

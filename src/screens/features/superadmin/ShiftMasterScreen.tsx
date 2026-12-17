@@ -22,6 +22,10 @@ import { useTranslation } from '../../../i18n';
 // Module-level in-memory cache
 let cachedShifts: BackendShift[] | null = null;
 
+export function clearShiftMasterCache() {
+  cachedShifts = null;
+}
+
 export const ShiftMasterScreen: React.FC = () => {
   const { isHindi } = useTranslation();
   const { goBack } = useNavigation();
@@ -93,13 +97,13 @@ export const ShiftMasterScreen: React.FC = () => {
             <Text style={styles.timeLabel}>
               {isHindi ? 'शिफ्ट प्रारंभ (इन)' : 'SHIFT START (IN)'}
             </Text>
-            <Text style={styles.timeValue}>{item.in_time || '09:00 AM'}</Text>
+            <Text style={styles.timeValue}>{item.shift_from || item.in_time || '09:00 AM'}</Text>
           </View>
           <View style={styles.timeCol}>
             <Text style={styles.timeLabel}>
               {isHindi ? 'शिफ्ट समाप्त (आउट)' : 'SHIFT END (OUT)'}
             </Text>
-            <Text style={styles.timeValue}>{item.out_time || '06:00 PM'}</Text>
+            <Text style={styles.timeValue}>{item.shift_to || item.out_time || '06:00 PM'}</Text>
           </View>
         </View>
       </View>

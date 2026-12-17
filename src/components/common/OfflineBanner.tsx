@@ -18,6 +18,7 @@ export const OfflineBanner: React.FC = () => {
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [showRestored, setShowRestored] = useState<boolean>(false);
   const wasOfflineRef = useRef<boolean>(false);
+  const restoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const translateY = useRef(new Animated.Value(-120)).current;
   const insets = useSafeAreaInsets();
   const topInset = Math.max(insets.top, Platform.OS === 'android' ? 24 : 12);
@@ -50,19 +51,24 @@ export const OfflineBanner: React.FC = () => {
           slideDown();
 
           // Auto-hide restored notification after 3 seconds
-          const timer = setTimeout(() => {
+          if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
+          restoreTimerRef.current = setTimeout(() => {
             slideUp(() => {
               setShowRestored(false);
               wasOfflineRef.current = false;
             });
           }, 3000);
-          return () => clearTimeout(timer);
         } else {
           setIsOnline(true);
           slideUp();
         }
       }
     });
+
+    return () => {
+      if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
+      unsubscribe();
+    };
 
     return () => {
       unsubscribe();

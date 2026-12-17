@@ -1,4 +1,4 @@
-import { apiConfig, API_ENDPOINTS } from './config';
+import { apiConfig, API_ENDPOINTS, ANDROID_API_KEY } from './config';
 
 export interface ApiResponse<T = any> {
   success: boolean;
@@ -126,7 +126,7 @@ class ApiClient {
     const headers: Record<string, string> = {
       Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
     };
-    if (this.sessionCookie) {
+    if (this.sessionCookie && resolvedUri.startsWith(base)) {
       headers['Cookie'] = this.sessionCookie;
     }
 
@@ -167,7 +167,19 @@ class ApiClient {
 
     const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const defaultHeaders = this.buildHeaders(isFormData);
-    const headers = { ...defaultHeaders, ...(options.headers as Record<string, string>) };
+    const headers: Record<string, string> = { ...defaultHeaders, ...(options.headers as Record<string, string>) };
+
+    if (
+      ANDROID_API_KEY &&
+      !headers['X-API-Key'] &&
+      (path.startsWith('/api/mobile/') ||
+        path.startsWith('/api/attendance/android-punch') ||
+        path.startsWith('/api/attendance/break-punch') ||
+        path.startsWith('/api/attendance/mobile-settings') ||
+        path.startsWith('/api/attendance/tracking/'))
+    ) {
+      headers['X-API-Key'] = ANDROID_API_KEY;
+    }
 
     const url = apiConfig.getEndpoint(path);
     const method = (options.method || 'GET').toUpperCase();

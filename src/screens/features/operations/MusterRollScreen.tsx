@@ -9,6 +9,7 @@ import { supervisorApi, apiClient, API_ENDPOINTS } from '../../../api';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
 import { useTranslation } from '../../../i18n';
+import { toLocalYmd } from '../../../utils/dateUtils';
 
 const SHIFTS = ['Morning (06:00 - 14:00)', 'General (09:00 - 18:00)', 'Afternoon (14:00 - 22:00)', 'Night (22:00 - 06:00)'];
 const SHIFT_LABELS_HI: Record<string, string> = {
@@ -52,14 +53,17 @@ export const MusterRollScreen: React.FC = () => {
         if (isMounted && res.success && res.data) {
           const list = Array.isArray(res.data) ? res.data : res.data.results || [];
           if (list.length > 0) {
-            const mapped: GuardMusterItem[] = list.slice(0, 30).map((e: any, idx: number) => ({
-              id: e.emp_code || `EMP_${idx}`,
-              name: e.emp_name || `Guard ${idx + 1}`,
-              empCode: e.emp_code || `G${1000 + idx}`,
-              post: e.designation_code || e.grade_code || 'Security Guard',
-              status: 'PRESENT',
-              hasPhoto: false,
-            }));
+            const mapped: GuardMusterItem[] = list
+              .filter((e: any) => Boolean(e.emp_code))
+              .slice(0, 30)
+              .map((e: any, idx: number) => ({
+                id: e.emp_code || `EMP_${idx}`,
+                name: e.emp_name || e.emp_code,
+                empCode: String(e.emp_code),
+                post: e.designation_code || e.grade_code || 'Security Guard',
+                status: 'PRESENT',
+                hasPhoto: false,
+              }));
             setGuards(mapped);
           }
         }
@@ -126,13 +130,11 @@ export const MusterRollScreen: React.FC = () => {
     }
 
     setIsSubmitting(true);
-    const todayStr = new Date().toISOString().substring(0, 10);
+    const todayStr = toLocalYmd();
 
     const records = guards.map((g) => ({
       emp_code: g.empCode,
       status: (g.status === 'PRESENT' ? 'P' : 'A') as 'P' | 'A',
-      in_time: g.status === 'PRESENT' ? '09:00:00' : undefined,
-      out_time: g.status === 'PRESENT' ? '18:00:00' : undefined,
       replacement_emp_code: g.status === 'ABSENT' && relieverCode ? relieverCode : null,
     }));
 
@@ -151,33 +153,35 @@ export const MusterRollScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: isHindi ? 'बल्क मस्टर सहेजा गया' : 'Bulk Muster Saved to MySQL',
+          title: isHindi ? 'बल्क मस्टर सहेजा गया' : 'Bulk Muster Saved',
           message: isHindi
             ? `${shiftDisplay} मस्टर रोल सहेजा गया। ${presentCount} उपस्थित, ${guards.length - presentCount} अनुपस्थित।`
             : `${selectedShift.split(' ')[0]} muster roll saved. ${presentCount} present, ${guards.length - presentCount} absent.`,
         });
+        goBack();
       } else {
         showToast({
-          type: 'info',
-          title: isHindi ? 'मस्टर रोल सबमिट किया गया' : 'Muster Roll Submitted',
-          message: res.error || (isHindi
-            ? `यूनिट ${unitCode} के लिए ${presentCount} गार्ड उपस्थित दर्ज किए गए।`
-            : `${presentCount} guards present recorded for unit ${unitCode}.`),
+          type: 'error',
+          title: isHindi ? 'सबमिट विफल' : 'Submission Failed',
+          message:
+            res.error ||
+            (isHindi
+              ? 'मस्टर रोल सहेजा नहीं जा सका। कृपया पुनः प्रयास करें।'
+              : 'Could not save muster roll. Please try again.'),
         });
       }
     } catch (e: any) {
-      const shiftKey = selectedShift.split(' ')[0];
-      const shiftDisplay = isHindi ? SHIFT_LABELS_HI[shiftKey] || shiftKey : shiftKey;
       showToast({
-        type: 'info',
-        title: isHindi ? 'मस्टर रोल दर्ज किया गया' : 'Muster Roll Recorded',
-        message: isHindi
-          ? `यूनिट ${unitCode} (${shiftDisplay} शिफ्ट) के लिए मस्टर रोल दर्ज किया गया।`
-          : `Muster roll recorded for unit ${unitCode} (${selectedShift.split(' ')[0]} shift).`,
+        type: 'error',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message:
+          e?.message ||
+          (isHindi
+            ? 'सर्वर से संपर्क नहीं हो सका। कृपया इंटरनेट जांचें।'
+            : 'Unable to reach server. Please check your connection.'),
       });
     } finally {
       setIsSubmitting(false);
-      goBack();
     }
   };
 
@@ -242,13 +246,6 @@ export const MusterRollScreen: React.FC = () => {
             return (
               <View key={guard.id} style={styles.guardItem}>
                 <View style={styles.guardLeft}>
-                  <TouchableOpacity
-                    onPress={() => handleCapturePhoto(guard.id, guard.name)}
-                    style={[styles.guardAvatar, guard.hasPhoto && { backgroundColor: colors.successLight }]}
-                  >
-                    <AppIcon name="camera" size={16} color={guard.hasPhoto ? colors.success : colors.textMuted} />
-                  </TouchableOpacity>
-
                   <View>
                     <Text style={styles.guardName}>{guard.name}</Text>
                     <Text style={styles.guardMeta}>{guard.empCode} • {guard.post}</Text>

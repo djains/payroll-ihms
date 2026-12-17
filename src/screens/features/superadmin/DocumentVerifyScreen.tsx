@@ -538,7 +538,7 @@ export const DocumentVerifyScreen: React.FC = () => {
         >
           {imgUrl ? (
             <>
-              <Image source={{ uri: imgUrl }} style={styles.previewCardImage} resizeMode="cover" />
+              <Image source={apiClient.getImageSource(imgUrl) || { uri: imgUrl }} style={styles.previewCardImage} resizeMode="cover" />
               <View style={styles.previewCardOverlay}>
                 <View style={styles.previewCardPill}>
                   <Ionicons name="eye-outline" size={13} color="#FFFFFF" />
@@ -837,7 +837,7 @@ export const DocumentVerifyScreen: React.FC = () => {
           <View style={styles.previewBox}>
             {previewDoc?.image_url ? (
               <Image
-                source={{ uri: apiConfig.getEndpoint(previewDoc.image_url) }}
+                source={apiClient.getImageSource(previewDoc.image_url) || { uri: apiConfig.getEndpoint(previewDoc.image_url) }}
                 style={styles.previewImage}
                 resizeMode="contain"
               />

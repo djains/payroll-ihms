@@ -23,12 +23,15 @@ const STATUS_COLORS: Record<string, string> = {
 
 const LOGS_COLLAPSED_COUNT = 3;
 
-// Static stable date references to prevent render loops & screen flickering
-const CURRENT_DATE = new Date();
-const TODAY_YEAR = CURRENT_DATE.getFullYear();
-const TODAY_MONTH = CURRENT_DATE.getMonth();
-const TODAY_DAY = CURRENT_DATE.getDate();
-const TODAY_DATE_STR = `${TODAY_YEAR}-${String(TODAY_MONTH + 1).padStart(2, '0')}-${String(TODAY_DAY).padStart(2, '0')}`;
+// Helper to get fresh local "today" components at render/call time
+function getTodayParts() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const day = now.getDate();
+  const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return { year, month, day, dateStr };
+}
 
 function parseDateKey(rawStr: string): string {
   if (!rawStr) return '';
@@ -168,9 +171,16 @@ export const MonthlyCalendarScreen: React.FC = () => {
   const { currentRoute } = useNavigationState();
   const { t, isHindi } = useTranslation();
 
-  // Navigation state for month & year (Defaults to CURRENT live month: November 2026)
+  const {
+    year: TODAY_YEAR,
+    month: TODAY_MONTH,
+    day: TODAY_DAY,
+    dateStr: TODAY_DATE_STR,
+  } = getTodayParts();
+
+  // Navigation state for month & year
   const [selectedYear, setSelectedYear] = useState<number>(TODAY_YEAR);
-  const [selectedMonth, setSelectedMonth] = useState<number>(TODAY_MONTH); // Current month (November)
+  const [selectedMonth, setSelectedMonth] = useState<number>(TODAY_MONTH);
 
   const [activeTab, setActiveTab] = useState<'calendar' | 'break'>('calendar');
   const [breakRecords, setBreakRecords] = useState<
@@ -203,7 +213,7 @@ export const MonthlyCalendarScreen: React.FC = () => {
   });
 
   const empCode = currentUser?.empCode || currentUser?.username || '';
-  const unitCode = currentUser?.branchOrUnit || (currentUser as any)?.unitCode || (currentUser as any)?.unit_code || (currentUser as any)?.scope?.unit_code || '';
+  const unitCode = (currentUser as any)?.scope?.unit_code || (currentUser as any)?.unitCode || (currentUser as any)?.unit_code || currentUser?.branchOrUnit || '';
 
   // Display string for the selected month/year
   const monthDate = useMemo(() => new Date(selectedYear, selectedMonth, 1), [selectedYear, selectedMonth]);
@@ -737,25 +747,12 @@ export const MonthlyCalendarScreen: React.FC = () => {
         }
       } else if (!isCurrentMonth && matchedApproved) {
         // Official HR-approved muster record in MySQL (payroll_staff_salary_pro) for past completed month
-        if (approvedHolidays > 0 && i > (daysInMonth - approvedHolidays)) {
-          // Designated approved Gazetted Government Holiday in official muster
-          status = 'HOLIDAY';
-          holidayName = gazettedName || 'Company Approved Gazetted Holiday';
-          inTime = 'Paid Holiday';
-          outTime = 'Paid Holiday';
-          totalHours = 'Paid Shift Credit';
-        } else if (gazettedName) {
+        if (gazettedName) {
           status = 'HOLIDAY';
           holidayName = gazettedName;
           inTime = 'Paid Holiday';
           outTime = 'Paid Holiday';
           totalHours = 'Paid Shift Credit';
-        } else if (approvedPresent !== null && i <= approvedPresent) {
-          // Marked Present in approved payroll muster
-          status = 'PRESENT';
-          inTime = 'Approved Muster';
-          outTime = 'Approved Muster';
-          totalHours = 'Muster Record';
         } else if (isWeeklyOff) {
           status = 'WEEKLY_OFF';
           inTime = 'Weekly Off';
@@ -1457,7 +1454,7 @@ export const MonthlyCalendarScreen: React.FC = () => {
                 {selectedDay.inImageUrl ? (
                   <View style={styles.photoItem}>
                     <Image
-                      source={{ uri: apiConfig.getEndpoint(selectedDay.inImageUrl) }}
+                      source={apiClient.getImageSource(selectedDay.inImageUrl) || { uri: apiConfig.getEndpoint(selectedDay.inImageUrl) }}
                       style={styles.photoThumb}
                       resizeMode="cover"
                     />
@@ -1467,7 +1464,7 @@ export const MonthlyCalendarScreen: React.FC = () => {
                 {selectedDay.outImageUrl ? (
                   <View style={styles.photoItem}>
                     <Image
-                      source={{ uri: apiConfig.getEndpoint(selectedDay.outImageUrl) }}
+                      source={apiClient.getImageSource(selectedDay.outImageUrl) || { uri: apiConfig.getEndpoint(selectedDay.outImageUrl) }}
                       style={styles.photoThumb}
                       resizeMode="cover"
                     />

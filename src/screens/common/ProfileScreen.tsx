@@ -26,6 +26,10 @@ let cachedProfileData: {
   avatarSource?: any;
 } | null = null;
 
+export function clearProfileCache() {
+  cachedProfileData = null;
+}
+
 export const ProfileScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   const { width: winWidth, height: windowHeight } = useWindowDimensions();
@@ -407,10 +411,15 @@ export const ProfileScreen: React.FC = () => {
           }
         }
 
-        // 2. Process Mobile GetUserDetails from SQL
+        // 2. Process Mobile GetUserDetails from SQL (match exact empCode, never blind list[0])
         if (userDetailsRes.status === 'fulfilled' && userDetailsRes.value.success && userDetailsRes.value.data) {
-          const uList = userDetailsRes.value.data;
-          const uData = Array.isArray(uList) ? uList[0] : (uList?.first || uList?.data || uList);
+          const uRaw = userDetailsRes.value.data;
+          const uCandidates = Array.isArray(uRaw) ? uRaw : [uRaw?.first || uRaw?.data || uRaw].filter(Boolean);
+          const cleanEmp = empCode.trim().toLowerCase();
+          const uData = uCandidates.find((u: any) => {
+            const rowCode = String(u?.EMP_CODE || u?.emp_code || '').trim().toLowerCase();
+            return !rowCode || rowCode === cleanEmp;
+          });
           if (uData && uData.EMP_NAME && uData.EMP_NAME.trim()) {
             const resolvedName = uData.EMP_NAME.trim();
             newProf = {
@@ -448,7 +457,8 @@ export const ProfileScreen: React.FC = () => {
               ...newProf,
               bank_account_no: kMatch.bank_account_masked || newProf?.bank_account_no,
               ifsc_code: kMatch.ifsc || newProf?.ifsc_code,
-              bank_branch: kMatch.bank_name || newProf?.bank_branch,
+              bank_name: kMatch.bank_name || (newProf as any)?.bank_name,
+              bank_branch: kMatch.bank_branch || newProf?.bank_branch,
               pan_number: kMatch.pan_masked || newProf?.pan_number,
               aadhaar_number: kMatch.aadhaar_masked || (newProf as any)?.aadhaar_number,
               bank_status: kMatch.bank_status || (newProf as any)?.bank_status,
@@ -1451,7 +1461,9 @@ export const ProfileScreen: React.FC = () => {
           <View style={styles.accordionBody}>
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>{t('bank_and_branch')}</Text>
-              <Text style={styles.infoValue}>{profileData?.bank_branch || '-'}</Text>
+              <Text style={styles.infoValue}>
+                {[(profileData as any)?.bank_name, profileData?.bank_branch].filter(Boolean).join(' • ') || '-'}
+              </Text>
             </View>
 
             <View style={styles.infoRow}>

@@ -128,9 +128,10 @@ export const UpdatePromptModal: React.FC = () => {
 
               {/* Primary Action Button */}
               <TouchableOpacity
-                style={styles.btnPrimary}
+                style={[styles.btnPrimary, isDownloading && { opacity: 0.65 }]}
                 onPress={handleUpdatePress}
                 activeOpacity={0.8}
+                disabled={isDownloading}
               >
                 {isDownloading ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />

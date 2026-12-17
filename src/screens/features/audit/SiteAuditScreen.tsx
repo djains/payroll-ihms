@@ -190,11 +190,11 @@ export const SiteAuditScreen: React.FC = () => {
     try {
       const payload: Record<string, any> = {
         emp_code: supervisorEmpCode,
-        client_code: clientCode || (currentUser as any)?.scope?.client_code || '5',
+        client_code: clientCode || (currentUser as any)?.scope?.client_code || '',
         unit_code: unitCode,
         grade_name: selectedGrade,
         remarks: clientRemarks.trim() || 'Site audit inspection completed as per protocol.',
-        current_address: unitCity || unitName || 'Raipur',
+        current_address: unitCity || unitName || '',
         // Pass comp_code directly so backend can skip pay_client_master lookup
         comp_code: currentUser?.companyId || (currentUser as any)?.scope?.comp_code || '',
       };
@@ -299,7 +299,7 @@ export const SiteAuditScreen: React.FC = () => {
             <View style={styles.scopeGridCell}>
               <Text style={styles.scopeGridLabel}>{isHindi ? 'स्थान' : 'Location'}</Text>
               <Text style={styles.scopeGridValue} numberOfLines={1}>
-                {unitCity || unitName || 'Raipur'}
+                {unitCity || unitName || '—'}
               </Text>
             </View>
           </View>

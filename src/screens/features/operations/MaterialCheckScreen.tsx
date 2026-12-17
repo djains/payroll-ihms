@@ -148,7 +148,26 @@ export const MaterialCheckScreen: React.FC = () => {
           stock: item.verifiedStock,
         })
       );
-      await Promise.allSettled(updates);
+      const results = await Promise.allSettled(updates);
+      const failedCount = results.filter(
+        (r) => r.status === 'rejected' || (r.status === 'fulfilled' && !r.value?.success)
+      ).length;
+
+      if (failedCount > 0) {
+        const firstErr = results.find(
+          (r) => r.status === 'fulfilled' && !r.value?.success && r.value?.error
+        ) as PromiseFulfilledResult<any> | undefined;
+        showToast({
+          type: 'error',
+          title: isHindi ? 'कुछ आइटम सहेजे नहीं गए' : 'Save Failed',
+          message:
+            firstErr?.value?.error ||
+            (isHindi
+              ? `${failedCount} आइटम अपडेट नहीं हो सके। कृपया पुनः प्रयास करें।`
+              : `${failedCount} item(s) could not be updated. Please try again.`),
+        });
+        return;
+      }
 
       showToast({
         type: 'success',

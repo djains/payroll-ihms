@@ -316,17 +316,29 @@ export const TravelExpenseScreen: React.FC = () => {
     setIsSubmitting(true);
     try {
       const travelPlanPayload = {
-        travel_mode: (selectedMode === 'Bike' ? 'Auto' : selectedMode) as any,
+        travel_mode: selectedMode as any,
         from_designation: origin.trim(),
         to_designation: destination.trim(),
         from_date: travelDate,
         to_date: travelDate,
         adv_amount: String(amountVal),
-        total_km: selectedMode === 'Bike' ? parseFloat(distanceKm) || 10 : 10,
+        total_km: parseFloat(distanceKm) || 0,
         add_description: `${purpose} (${selectedMode} - ₹${amountVal})`,
       };
 
-      await supervisorApi.submitTravelPlan(travelPlanPayload);
+      const res = await supervisorApi.submitTravelPlan(travelPlanPayload);
+      if (!res.success) {
+        showToast({
+          type: 'error',
+          title: isHindi ? 'सबमिशन विफल' : 'Submission Failed',
+          message:
+            res.error ||
+            (isHindi
+              ? 'यात्रा व्यय दावा सबमिट नहीं हो सका। कृपया पुनः प्रयास करें।'
+              : 'Could not submit travel claim. Please try again.'),
+        });
+        return;
+      }
 
       // Also upload file receipt to conveyance-bills endpoint if photo was attached
       if (receiptImage) {

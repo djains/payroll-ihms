@@ -224,10 +224,12 @@ export const staffApi = {
       const mergedList: any[] = [];
 
       // 1. Prioritize live review queue from android-documents (hr_document_verification)
-      // Contains the real-time status: reject=0 (Pending), reject=1 (Rejected with reason), reject=2 (Approved)
+      // Sort newest first by id so a resubmitted document overrides an older Rejected row.
       if (legacyRes.status === 'fulfilled' && legacyRes.value.success && legacyRes.value.data) {
         const lRaw = legacyRes.value.data;
-        const lDocs = Array.isArray(lRaw) ? lRaw : (lRaw as any).results || [];
+        const lDocs = [...(Array.isArray(lRaw) ? lRaw : (lRaw as any).results || [])].sort(
+          (a: any, b: any) => Number(b.id || 0) - Number(a.id || 0)
+        );
         lDocs.forEach((ld: any) => {
           if (!mergedList.some((m) => m.image_name === ld.image_name)) {
             mergedList.push({
@@ -239,10 +241,17 @@ export const staffApi = {
       }
 
       // 2. Map modern hr_employee_document rows (Website uploads from Employee Master)
-      // If a document was uploaded from the website and has not been overridden by a mobile upload:
+      // Sort newest first by uploaded_at / id before merging.
       if (modernDocsRes.status === 'fulfilled' && modernDocsRes.value.success && modernDocsRes.value.data) {
         const raw = modernDocsRes.value.data;
-        const docs = Array.isArray(raw) ? raw : (raw as any).results || [];
+        const docs = [...(Array.isArray(raw) ? raw : (raw as any).results || [])].sort(
+          (a: any, b: any) => {
+            const tA = a.uploaded_at ? new Date(a.uploaded_at).getTime() : 0;
+            const tB = b.uploaded_at ? new Date(b.uploaded_at).getTime() : 0;
+            if (tB !== tA) return tB - tA;
+            return Number(b.id || 0) - Number(a.id || 0);
+          }
+        );
         docs.forEach((doc: any) => {
           const typeName = String(doc.document_type || '').trim();
           const lower = typeName.toLowerCase();
@@ -410,8 +419,10 @@ export const staffApi = {
   /**
    * Get Live MySQL Punch Logs -> GET /api/attendance/android-logs/?emp_code=...
    */
-  async getLivePunchLogs(empCode: string) {
-    const url = `${API_ENDPOINTS.ATTENDANCE_LOGS}?emp_code=${encodeURIComponent(empCode)}`;
+  async getLivePunchLogs(empCode: string, month?: number, year?: number) {
+    let url = `${API_ENDPOINTS.ATTENDANCE_LOGS}?emp_code=${encodeURIComponent(empCode)}`;
+    if (month) url += `&month=${month}`;
+    if (year) url += `&year=${year}`;
     return apiClient.get(url);
   },
 

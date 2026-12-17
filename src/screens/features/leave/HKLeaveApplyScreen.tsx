@@ -13,6 +13,7 @@ import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme';
 import { styles } from './HKLeaveApplyScreen.styles';
 import { useTranslation } from '../../../i18n';
+import { toLocalYmd, parseFlexibleDate } from '../../../utils/dateUtils';
 
 const SHIFT_OPTIONS = ['General (09:00 - 18:00)', 'Morning (07:00 - 15:00)', 'Evening (14:00 - 22:00)'];
 
@@ -21,7 +22,7 @@ export const HKLeaveApplyScreen: React.FC = () => {
   const { goBack } = useNavigation();
   const brandColor = colors.primary; // app theme (crimson)
 
-  const todayStr = new Date().toISOString().substring(0, 10);
+  const todayStr = toLocalYmd();
   const [selectedShift, setSelectedShift] = useState(SHIFT_OPTIONS[0]);
   const [fromDate, setFromDate] = useState(todayStr);
   const [toDate, setToDate] = useState(todayStr);
@@ -35,6 +36,29 @@ export const HKLeaveApplyScreen: React.FC = () => {
   };
 
   const handleSubmit = async () => {
+    const parsedFrom = parseFlexibleDate(fromDate);
+    const parsedTo = parseFlexibleDate(toDate);
+    if (!parsedFrom || !parsedTo) {
+      showToast({
+        type: 'error',
+        title: isHindi ? 'अमान्य तिथि' : 'Invalid Date',
+        message: isHindi
+          ? 'कृपया YYYY-MM-DD प्रारूप में मान्य प्रारंभ और समाप्ति तिथि दर्ज करें।'
+          : 'Please enter valid From and To dates (YYYY-MM-DD).',
+      });
+      return;
+    }
+    if (parsedTo.getTime() < parsedFrom.getTime()) {
+      showToast({
+        type: 'error',
+        title: isHindi ? 'तिथि सीमा त्रुटि' : 'Invalid Date Range',
+        message: isHindi
+          ? 'समाप्ति तिथि प्रारंभ तिथि से पहले नहीं हो सकती।'
+          : 'To Date cannot be earlier than From Date.',
+      });
+      return;
+    }
+
     if (!reason.trim()) {
       showToast({
         type: 'error',

@@ -464,6 +464,7 @@ export const GeofencePunchScreen: React.FC = () => {
 
   // Camera / selfie state (Gallery removed completely as requested)
   const [capturedImageUri, setCapturedImageUri] = useState<string | null>(null);
+  const [capturedImageAt, setCapturedImageAt] = useState<number | null>(null);
   const [capturedImageBase64, setCapturedImageBase64] = useState<string | null>(null);
   const [capturedImageName, setCapturedImageName] = useState<string | null>(null);
   const [capturedImageType, setCapturedImageType] = useState<string>('image/jpeg');
@@ -683,7 +684,7 @@ export const GeofencePunchScreen: React.FC = () => {
 
   useEffect(() => {
     fetchTodayPunchStatus();
-  }, [currentUser]);
+  }, [currentUser?.empCode, currentUser?.username]);
 
   const compactWebViewRef = useRef<any>(null);
   const modalWebViewRef = useRef<any>(null);
@@ -912,6 +913,7 @@ export const GeofencePunchScreen: React.FC = () => {
       const asset = response.assets?.[0];
       if (asset?.uri) {
         setCapturedImageUri(asset.uri);
+      setCapturedImageAt(Date.now());
         setCapturedImageBase64(asset.base64 || null);
         setCapturedImageName(asset.fileName || `punch_${Date.now()}.jpg`);
         setCapturedImageType(asset.type || 'image/jpeg');
@@ -1071,13 +1073,17 @@ export const GeofencePunchScreen: React.FC = () => {
       return;
     }
 
-    // 3. Selfie check
-    if (!capturedImageUri) {
+    // 3. Selfie check (must be present and captured within the last 2 minutes)
+    if (!capturedImageUri || !capturedImageAt || Date.now() - capturedImageAt > 2 * 60 * 1000) {
+      if (capturedImageUri) {
+        setCapturedImageUri(null);
+        setCapturedImageAt(null);
+      }
       showAlert(
-        isHindi ? 'सेल्फी आवश्यक है' : 'Selfie Required',
+        isHindi ? 'ताज़ा सेल्फी आवश्यक है' : 'Fresh Selfie Required',
         isHindi
-          ? 'उपस्थिति दर्ज करने से पहले कृपया फ्रंट कैमरे से अपनी सेल्फी लें।'
-          : 'Please take your front-camera selfie before submitting attendance.',
+          ? 'उपस्थिति दर्ज करने के लिए कृपया अभी फ्रंट कैमरे से एक ताज़ा सेल्फी लें।'
+          : 'Please take a fresh front-camera selfie at punch time before submitting attendance.',
         'warning',
         [
           {
@@ -1223,6 +1229,12 @@ export const GeofencePunchScreen: React.FC = () => {
     const canSatisfyLocation = insideGeofence || isModeBypassed;
 
     // ─── Real-Time Leaflet OpenStreetMap HTML Generator ──────────────────
+    const safeUnitName = String(unitName || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
     const buildMapHtml = (isInteractive: boolean) => `
 <!DOCTYPE html>
 <html>
@@ -1274,7 +1286,7 @@ export const GeofencePunchScreen: React.FC = () => {
 
     // Unit Marker (Office Flag)
     var unitIcon = L.divIcon({
-      html: '<div style="background-color:#0284c7;color:white;padding:4px 8px;border-radius:6px;font-size:11px;font-weight:bold;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.35);">🏢 ${unitName}</div>',
+      html: '<div style="background-color:#0284c7;color:white;padding:4px 8px;border-radius:6px;font-size:11px;font-weight:bold;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.35);">🏢 ${safeUnitName}</div>',
       iconSize: [100, 26],
       iconAnchor: [50, 13]
     });

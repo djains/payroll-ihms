@@ -28,6 +28,10 @@ import { useTranslation } from '../../../i18n';
 // Module-level in-memory cache
 let cachedUsers: BackendUserItem[] | null = null;
 
+export function clearUserManagementCache() {
+  cachedUsers = null;
+}
+
 export const UserManagementScreen: React.FC = () => {
   const { isHindi } = useTranslation();
   const { goBack } = useNavigation();

@@ -10,6 +10,7 @@ import { useNotificationStore } from './notificationStore';
 import { usePermissionStore } from './permissionStore';
 import { useSuperAdminStore } from './superAdminStore';
 import { useShiftTrackingStore } from './shiftTrackingStore';
+import { resetAllStores } from './resetAllStores';
 import {
   initFcmNotifications,
   cleanupFcmListeners,
@@ -134,7 +135,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 : (u.is_staff ? 'Super Administrator' : u.username);
               let employeeUnit = u.scope?.unit_name || u.scope?.unit_code || (u.is_staff ? 'Central Administration' : 'Not Assigned');
               let employeeMobile = '';
-              let employeeEmail = `${u.username.toLowerCase()}@ihmsindia.com`;
+              let employeeEmail = '';
               let employeeJoiningDate = sessionData.user.joiningDate || '';
               let employeeAvatarUrl = sessionData.user.avatarUrl || '';
               let employeeCompanyName = sessionData.user.companyName || (sessionData.user.scope as any)?.comp_name || '';
@@ -428,7 +429,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           ? u.username
           : (u.is_staff ? 'Super Administrator' : u.username);
         let employeeMobile = '';
-        let employeeEmail = `${u.username.toLowerCase()}@ihmsindia.com`;
+        let employeeEmail = '';
         let employeeUnit = u.scope?.unit_name || u.scope?.unit_code || (u.is_staff ? 'Central Administration' : 'Not Assigned');
         let employeeJoiningDate = '';
         let employeeAvatarUrl = '';
@@ -764,11 +765,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         .then((deviceId) => mobileSettingsApi.unlockDevice(empCode, deviceId, user.name, compCode))
         .catch(() => {});
     }
-    usePermissionStore.getState().resetDeviceLock();
-
     unregisterFcmToken().catch(() => {});
-    // Stop background shift GPS tracking immediately on logout
-    useShiftTrackingStore.getState().setShiftActive(false);
     if (Platform.OS === 'android') {
       NativeModules.LiveLocationModule?.stopTracking?.().catch?.(() => {});
     }
@@ -778,10 +775,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     // Clear hardware credentials
     Keychain.resetGenericPassword().catch(() => { });
-    apiClient.setSessionCookie('');
 
-    // Clear notifications from memory on logout so the next user never sees previous session's alerts.
-    useNotificationStore.getState().resetScope();
+    // Clear session cookie, CSRF token, all stores, and module-level screen caches
+    resetAllStores();
 
     set({
       currentUser: null,

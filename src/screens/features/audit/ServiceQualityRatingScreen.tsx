@@ -109,10 +109,10 @@ export const ServiceQualityRatingScreen: React.FC = () => {
     setHasSignature(!hasSignature);
     showToast({
       type: 'info',
-      title: isHindi ? 'डिजिटल हस्ताक्षर' : 'Digital Signature',
+      title: isHindi ? 'क्लाइंट सत्यापन' : 'Client Verification',
       message: hasSignature
-        ? (isHindi ? 'हस्ताक्षर हटाया गया।' : 'Signature cleared.')
-        : (isHindi ? 'क्लाइंट प्राधिकारी डिजिटल हस्ताक्षर की पुष्टि हुई।' : 'Client authority digital signature confirmed.'),
+        ? (isHindi ? 'सत्यापन हटाया गया।' : 'Confirmation cleared.')
+        : (isHindi ? 'क्लाइंट प्रतिनिधि की पुष्टि दर्ज की गई।' : 'Client representative confirmation recorded.'),
     });
   };
 
@@ -237,7 +237,7 @@ export const ServiceQualityRatingScreen: React.FC = () => {
             <View style={styles.scopeGridCell}>
               <Text style={styles.scopeGridLabel}>{isHindi ? 'शहर / स्थान' : 'City / Location'}</Text>
               <Text style={styles.scopeGridValue} numberOfLines={1}>
-                {unitCity || unitName || 'Raipur'}
+                {unitCity || unitName || '—'}
               </Text>
             </View>
           </View>

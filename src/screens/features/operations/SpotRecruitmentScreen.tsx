@@ -10,6 +10,7 @@ import { colors } from '../../../theme/colors';
 import { supervisorApi, apiClient } from '../../../api';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { useTranslation } from '../../../i18n';
+import { toLocalYmd } from '../../../utils/dateUtils';
 
 const DESIGNATION_GRADES = ['SECURITY GUARD', 'HEAD GUARD', 'SUPERVISOR', 'HOUSEKEEPING'];
 const GRADE_LABELS_HI: Record<string, string> = {
@@ -287,7 +288,7 @@ export const SpotRecruitmentScreen: React.FC = () => {
     }
 
     setIsSubmitting(true);
-    const todayDate = new Date().toISOString().split('T')[0];
+    const todayDate = toLocalYmd();
 
     try {
       const res = await supervisorApi.submitSpotRecruitment({
@@ -296,14 +297,14 @@ export const SpotRecruitmentScreen: React.FC = () => {
         grade: grade.trim().toUpperCase(),
         supervisor_code: supervisorCode,
         new_employee_name: candidateName.trim(),
-        father_name: fatherName.trim() || 'Parent',
+        father_name: fatherName.trim(),
         dob: dob.trim(),
         gender: gender,
         doj: todayDate,
         blood_group: bloodGroup,
         working_hours: workingHours,
         mobile_no: mobileNo.trim(),
-        address: address.trim() || 'Unit Site',
+        address: address.trim(),
         uniform_size: uniformSize,
         shoes_size: shoeSize,
         account_no: bankAccount.trim() || undefined,
@@ -391,7 +392,7 @@ export const SpotRecruitmentScreen: React.FC = () => {
             <View style={styles.scopeGridCell}>
               <Text style={styles.scopeGridLabel}>{isHindi ? 'शहर / स्थान' : 'City / Location'}</Text>
               <Text style={styles.scopeGridValue} numberOfLines={1}>
-                {unitCity || unitName || 'Raipur'}
+                {unitCity || unitName || '—'}
               </Text>
             </View>
           </View>

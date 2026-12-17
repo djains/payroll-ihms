@@ -27,6 +27,7 @@ import { colors } from '../../../theme';
 import { styles } from './WorkProofPhotosScreen.styles';
 import { companyWorkImagesReviewCache } from '../superadmin/CompanyWorkImagesReviewScreen';
 import { useTranslation } from '../../../i18n';
+import { toLocalYmd } from '../../../utils/dateUtils';
 
 // 1. Strict Backend IMAGE_TYPES allowed in apps/employees/working_image.py
 const BACKEND_IMAGE_TYPES = [
@@ -165,10 +166,13 @@ export const WorkProofPhotosScreen: React.FC = () => {
         ? `${API_ENDPOINTS.WORKING_IMAGES}?unit_code=${unitCode}`
         : API_ENDPOINTS.WORKING_IMAGES;
 
+      const empUrl = unitCode
+        ? `/api/hr/employees/?unit_code=${encodeURIComponent(unitCode)}`
+        : '/api/hr/employees/';
       // Fetch unit images and employee names in parallel
       const [res, empRes] = await Promise.allSettled([
         apiClient.get<any>(url),
-        apiClient.get<any>('/api/hr/employees/'),
+        apiClient.get<any>(empUrl),
       ]);
 
       const empMap: Record<string, string> = {};
@@ -325,10 +329,19 @@ export const WorkProofPhotosScreen: React.FC = () => {
     }
 
     setSubmitting(true);
-    const todayStr = new Date().toISOString().substring(0, 10);
+    const todayStr = toLocalYmd();
 
     try {
-      const empCode = currentUser?.empCode || currentUser?.username || 'hk_demo';
+      const empCode = currentUser?.empCode || currentUser?.username || '';
+      if (!empCode) {
+        showToast({
+          type: 'error',
+          title: isHindi ? 'त्रुटि' : 'Error',
+          message: isHindi ? 'कर्मचारी कोड उपलब्ध नहीं है।' : 'Employee code is missing.',
+        });
+        setSubmitting(false);
+        return;
+      }
       const formData = new FormData();
       formData.append('emp_code', empCode);
       formData.append('unit_code', unitCode);

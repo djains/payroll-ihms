@@ -7,7 +7,7 @@ import { useNotificationStore } from '../../store/notificationStore';
 import { usePermissionStore } from '../../store/permissionStore';
 import { showToast } from '../../store/toastStore';
 import { apiClient, API_ENDPOINTS, staffApi } from '../../api';
-import { apiConfig } from '../../api/config';
+import { apiConfig, ANDROID_API_KEY } from '../../api/config';
 import { reportSiteLeaveAlert } from '../../services/fcmNotificationService';
 import { mobileSettingsApi } from '../../api/mobileSettings.api';
 import { isDeviceGpsEnabled } from '../../utils/deviceId';
@@ -321,7 +321,7 @@ export const LiveShiftTracker: React.FC = () => {
           empName,
           compCode,
           apiConfig.getBaseUrl(),
-          '',
+          ANDROID_API_KEY,
           unitLabel,
           baseCoords?.lat || 0,
           baseCoords?.lon || 0,

@@ -155,6 +155,17 @@ export const GroomingChecklistScreen: React.FC = () => {
       return;
     }
 
+    if (!capturedPhoto?.base64) {
+      showToast({
+        type: 'warning',
+        title: isHindi ? 'फोटो आवश्यक है' : 'Photo Required',
+        message: isHindi
+          ? 'कृपया सबमिट करने से पहले निरीक्षण फोटो कैप्चर करें।'
+          : 'Please capture an inspection photo before submitting.',
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       // Backend mobile endpoint: /api/mobile/Employee_woring_image_send_new/
@@ -163,9 +174,7 @@ export const GroomingChecklistScreen: React.FC = () => {
         EMP_CODE: supervisorEmpCode,
         userName: supervisorEmpCode,
         Category_name: `Grooming (${checkedIds.length}/10) - ${inspectedStaff}`,
-        Upload_Image_base64:
-          capturedPhoto?.base64 ||
-          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        Upload_Image_base64: capturedPhoto.base64,
       };
 
       const res = await apiClient.post<any>(
@@ -265,7 +274,7 @@ export const GroomingChecklistScreen: React.FC = () => {
             <View style={styles.scopeGridCell}>
               <Text style={styles.scopeGridLabel}>{isHindi ? 'शहर / स्थान' : 'City / Location'}</Text>
               <Text style={styles.scopeGridValue} numberOfLines={1}>
-                {unitCity || unitName || 'Raipur'}
+                {unitCity || unitName || '—'}
               </Text>
             </View>
           </View>

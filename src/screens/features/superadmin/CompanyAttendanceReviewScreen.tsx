@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -184,8 +184,11 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
     setSelectedDay(today.getDate());
   };
 
+  const fetchSeqRef = useRef(0);
+
   // Fetch Attendance for the selected date
   const fetchDayAttendance = useCallback(async () => {
+    const reqId = ++fetchSeqRef.current;
     setLoading(true);
     setErrorMsg('');
     try {
@@ -199,6 +202,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
 
       console.log('[CompanyAttendanceReview] Fetching logs for date:', dateFormatted, url);
       const res = await apiClient.get<any>(url);
+      if (reqId !== fetchSeqRef.current) return;
 
       if (res.success && res.data) {
         const list = Array.isArray(res.data)
@@ -214,6 +218,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
         // Fallback: If portal logs returns empty or 403, try generic android-logs
         const altUrl = `/api/attendance/android-logs/?date_time__date=${yStr}-${mStr}-${dStr}`;
         const altRes = await apiClient.get<any>(altUrl);
+        if (reqId !== fetchSeqRef.current) return;
         if (altRes.success && altRes.data) {
           const altList = Array.isArray(altRes.data) ? altRes.data : altRes.data.results || [];
           setRecords(altList);
@@ -230,12 +235,15 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
         }
       }
     } catch (err: any) {
+      if (reqId !== fetchSeqRef.current) return;
       console.warn('[CompanyAttendanceReview] Error fetching attendance:', err);
       setErrorMsg(err?.message || (isHindi ? 'कंपनी उपस्थिति लॉग लोड नहीं हो सके।' : 'Could not load company attendance logs.'));
       setRecords([]);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (reqId === fetchSeqRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [selectedDay, selectedMonth, selectedYear, isHindi]);
 
@@ -820,7 +828,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
                       }
                       style={uiStyles.photoWrap}
                     >
-                      <Image source={{ uri: inPhotoUrl }} style={uiStyles.photoImg} />
+                      <Image source={apiClient.getImageSource(inPhotoUrl) || { uri: inPhotoUrl }} style={uiStyles.photoImg} />
                       <View style={uiStyles.zoomBadge}>
                         <AppIcon name="search" size={11} color="#FFFFFF" />
                         <Text style={uiStyles.zoomText}>{isHindi ? 'देखें' : 'View'}</Text>
@@ -850,7 +858,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
                       }
                       style={uiStyles.photoWrap}
                     >
-                      <Image source={{ uri: outPhotoUrl }} style={uiStyles.photoImg} />
+                      <Image source={apiClient.getImageSource(outPhotoUrl) || { uri: outPhotoUrl }} style={uiStyles.photoImg} />
                       <View style={uiStyles.zoomBadge}>
                         <AppIcon name="search" size={11} color="#FFFFFF" />
                         <Text style={uiStyles.zoomText}>{isHindi ? 'देखें' : 'View'}</Text>
@@ -900,7 +908,7 @@ export const CompanyAttendanceReviewScreen: React.FC = () => {
             {/* Large Image Preview */}
             {previewImage?.url ? (
               <Image
-                source={{ uri: previewImage.url }}
+                source={apiClient.getImageSource(previewImage.url) || { uri: previewImage.url }}
                 style={uiStyles.largePreviewImg}
                 resizeMode="contain"
               />

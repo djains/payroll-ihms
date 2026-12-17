@@ -177,12 +177,6 @@ export const PettyCashScreen: React.FC = () => {
           name: receiptPhoto.name,
           type: receiptPhoto.type,
         } as any);
-      } else {
-        formData.append('qr_image', {
-          uri: 'https://via.placeholder.com/300.png',
-          name: 'receipt_placeholder.png',
-          type: 'image/png',
-        } as any);
       }
 
       const res = await staffApi.submitPettyCash(formData);

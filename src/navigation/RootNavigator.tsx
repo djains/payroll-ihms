@@ -23,7 +23,6 @@ import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 import { SuperAdminDashboardScreen } from '../screens/features/superadmin/SuperAdminDashboardScreen';
 import { CompanyListScreen } from '../screens/features/superadmin/CompanyListScreen';
 import { AddCompanyScreen } from '../screens/features/superadmin/AddCompanyScreen';
-import { ImpersonateUserScreen } from '../screens/features/superadmin/ImpersonateUserScreen';
 import { RolePermissionsScreen } from '../screens/features/superadmin/RolePermissionsScreen';
 import { CreateRoleScreen } from '../screens/features/superadmin/CreateRoleScreen';
 import { UserManagementScreen } from '../screens/features/superadmin/UserManagementScreen';
@@ -68,7 +67,6 @@ import { WorkProofPhotosScreen } from '../screens/features/operations/WorkProofP
 import { MaterialCheckScreen } from '../screens/features/operations/MaterialCheckScreen';
 import { MusterRollScreen } from '../screens/features/operations/MusterRollScreen';
 import { TravelExpenseScreen } from '../screens/features/operations/TravelExpenseScreen';
-import { FireExtinguisherScreen } from '../screens/features/operations/FireExtinguisherScreen';
 import { EmergencyDirectoryScreen } from '../screens/features/operations/EmergencyDirectoryScreen';
 import { SpotRecruitmentScreen } from '../screens/features/operations/SpotRecruitmentScreen';
 
@@ -95,7 +93,6 @@ const SCREEN_COMPONENTS: Record<string, ScreenRenderer> = {
   AddCompany: AddCompanyScreen,
   RolePermissions: RolePermissionsScreen,
   CreateRole: CreateRoleScreen,
-  ImpersonateUser: ImpersonateUserScreen,
   UserManagement: UserManagementScreen,
   SiteUnits: SiteUnitsScreen,
   ShiftMaster: ShiftMasterScreen,
@@ -142,7 +139,6 @@ const SCREEN_COMPONENTS: Record<string, ScreenRenderer> = {
   GroomingChecklist: GroomingChecklistScreen,
   SiteAudit: SiteAuditScreen,
   ServiceQualityRating: ServiceQualityRatingScreen,
-  FireExtinguisher: FireExtinguisherScreen,
   EmergencyDirectory: EmergencyDirectoryScreen,
   SpotRecruitment: SpotRecruitmentScreen,
   TravelExpense: TravelExpenseScreen,
@@ -284,7 +280,7 @@ const NavigationRouter: React.FC = () => {
   if (showSplash || isRestoring) {
     return (
       <SplashScreen
-        minDuration={2000}
+        minDuration={1000}
         onFinish={() => {
           setShowSplash(false);
           const auth = useAuthStore.getState();

@@ -7,6 +7,7 @@ import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
 import { staffApi } from '../../../api';
 import { useTranslation } from '../../../i18n';
+import { parseFlexibleDate } from '../../../utils/dateUtils';
 
 interface LeaveBalanceItem {
   abbreviation: string;
@@ -206,6 +207,29 @@ export const LeaveApplyScreen: React.FC = () => {
   const balRemaining = currentSelection.remaining;
 
   const handleSubmitLeave = async () => {
+    const parsedStart = parseFlexibleDate(startDate);
+    const parsedEnd = parseFlexibleDate(endDate);
+    if (!parsedStart || !parsedEnd) {
+      showAlert(
+        isHindi ? 'अमान्य तिथि' : 'Invalid Date',
+        isHindi
+          ? 'कृपया DD/MM/YYYY प्रारूप में मान्य प्रारंभ और समाप्ति तिथि दर्ज करें।'
+          : 'Please enter valid Start and End dates (DD/MM/YYYY).',
+        'warning'
+      );
+      return;
+    }
+    if (parsedEnd.getTime() < parsedStart.getTime()) {
+      showAlert(
+        isHindi ? 'तिथि सीमा त्रुटि' : 'Invalid Date Range',
+        isHindi
+          ? 'समाप्ति तिथि प्रारंभ तिथि से पहले नहीं हो सकती।'
+          : 'End Date cannot be earlier than Start Date.',
+        'warning'
+      );
+      return;
+    }
+
     if (!reason.trim()) {
       showAlert(
         isHindi ? 'कारण आवश्यक है' : 'Reason Required',

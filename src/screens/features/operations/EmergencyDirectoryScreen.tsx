@@ -209,7 +209,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
 
           // Select Supervisory / Officer staff with a valid phone number
           const isOfficer =
-            desig.includes('SO') ||
+            /\bSO\b/.test(desig) ||
             desig.includes('SUPERVISOR') ||
             desig.includes('OFFICER') ||
             desig.includes('JSO') ||
@@ -224,12 +224,12 @@ export const EmergencyDirectoryScreen: React.FC = () => {
               name,
               role: desig.includes('JSO')
                 ? 'Junior Site Officer (JSO)'
-                : desig.includes('SO') || desig === '0'
+                : /\bSO\b/.test(desig) || desig === '0'
                   ? 'Site Operations Officer (SO)'
                   : 'Duty Supervisor',
               roleHi: desig.includes('JSO')
                 ? 'जूनियर साइट ऑफिसर (JSO)'
-                : desig.includes('SO') || desig === '0'
+                : /\bSO\b/.test(desig) || desig === '0'
                   ? 'साइट संचालन अधिकारी (SO)'
                   : 'ड्यूटी पर्यवेक्षक',
               phone,

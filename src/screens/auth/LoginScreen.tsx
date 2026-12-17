@@ -72,7 +72,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       return;
     }
 
-    const success = await login('', username, password);
+    const success = await login(selectedCompany?.id || '', username, password);
     if (success) {
       const state = useAuthStore.getState();
       const u = state.currentUser;

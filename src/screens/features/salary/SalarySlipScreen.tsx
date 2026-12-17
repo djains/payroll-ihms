@@ -27,7 +27,6 @@ import { useNavigation } from '../../../navigation';
 import { useTenantStore } from '../../../store/tenantStore';
 import { useAuthStore } from '../../../store/authStore';
 import { showToast } from '../../../store/toastStore';
-import { useSalarySlipStore } from '../../../store/salarySlipStore';
 import { staffApi, apiClient } from '../../../api';
 import { apiConfig, API_ENDPOINTS } from '../../../api/config';
 import { generateCrystalPayslipHtml } from '../../../utils/payslipHtml';
@@ -293,11 +292,6 @@ export const SalarySlipScreen: React.FC = () => {
           }
         } catch {}
 
-        // Ensure persistent slips are hydrated from secure storage (offline/last-resort fallback)
-        if (!useSalarySlipStore.getState().isHydrated) {
-          await useSalarySlipStore.getState().hydrateSlips();
-        }
-
         // 1. Primary priority: Query approved processed records from real SQL table (payroll_staff_salary_pro via pro_list)
         try {
           const resolvedUnit = (currentUser as any)?.scope?.unit_code || fetchedProfile?.unit_code || '';
@@ -437,50 +431,6 @@ export const SalarySlipScreen: React.FC = () => {
           console.warn('[SalarySlipScreen] mobile-salary-slip/months fallback:', e);
         }
 
-        // 3. Last-resort fallback: locally dispatched slips (only when backend has no processed records)
-        const published = useSalarySlipStore.getState().getPublishedSlipsForEmp(empCode);
-        if (published && published.length > 0) {
-          const publishedMonths: MonthOption[] = published.map((p) => {
-            const mNum = p.month;
-            const yNum = p.year;
-            return {
-              id: `${yNum}_${String(mNum).padStart(2, '0')}`,
-              label: `${MONTH_NAMES[mNum] || `Month ${mNum}`} ${yNum}`,
-              monthNum: mNum,
-              year: yNum,
-              status: 'Processed & Dispatched',
-            };
-          });
-
-          setAllRecords(published);
-          setAvailableMonths(publishedMonths);
-          const activeSlip = published[published.length - 1];
-          if (activeSlip.labels && typeof activeSlip.labels === 'object') {
-            setProLabels(activeSlip.labels);
-          }
-          if (activeSlip.company_meta) {
-            setCompanyMeta(activeSlip.company_meta);
-          }
-          const resolvedNet =
-            activeSlip.net_salary !== undefined && activeSlip.net_salary !== null
-              ? String(activeSlip.net_salary)
-              : activeSlip.tot_earnings !== undefined
-              ? String(activeSlip.tot_earnings)
-              : '0.00';
-
-          setSelectedMonth(publishedMonths[publishedMonths.length - 1]);
-          setSalaryRecord(normalizeSalaryRecord({
-            ...(staffDetailsRow ? { ctc_amount: staffDetailsRow.ctc_amount, month_total: staffDetailsRow.month_total } : {}),
-            ...activeSlip,
-            net_salary: resolvedNet,
-            isApprovedPro: true,
-            status: 'PROCESSED & DISPATCHED BY HR',
-          }));
-          setLoading(false);
-          setRefreshing(false);
-          return;
-        }
-
         // If no records in database for this employee
         setAvailableMonths([]);
         setSelectedMonth(null);
@@ -505,7 +455,10 @@ export const SalarySlipScreen: React.FC = () => {
     fetchLiveSalary();
   };
 
+  const monthReqSeqRef = useRef(0);
+
   const handleSelectMonth = async (m: MonthOption) => {
+    const reqId = ++monthReqSeqRef.current;
     setSelectedMonth(m);
     // 1. If we already have the approved MySQL record in allRecords, load it immediately
     const row = allRecords.find(
@@ -520,20 +473,10 @@ export const SalarySlipScreen: React.FC = () => {
       return;
     }
 
-    // 1.5. Check published slips
-    const pub = useSalarySlipStore.getState().getPublishedSlip(empCode, m.monthNum, m.year);
-    if (pub) {
-      setSalaryRecord(normalizeSalaryRecord({
-        ...pub,
-        isApprovedPro: true,
-        status: 'APPROVED & DISPATCHED BY HR',
-      }));
-      return;
-    }
-
     // 2. Otherwise try mobile-salary-slip/data
     try {
       const dRes = await staffApi.getMobileSalarySlipData(m.monthNum, m.year);
+      if (reqId !== monthReqSeqRef.current) return;
       if (dRes.success && dRes.data) {
         setSalaryRecord(normalizeSalaryRecord({
           ...dRes.data,
@@ -543,10 +486,13 @@ export const SalarySlipScreen: React.FC = () => {
         return;
       }
     } catch (e) {
+      if (reqId !== monthReqSeqRef.current) return;
       console.warn('Fallback on select month:', e);
     }
 
-    setSalaryRecord(null);
+    if (reqId === monthReqSeqRef.current) {
+      setSalaryRecord(null);
+    }
   };
 
   // Calculations from live approved MySQL record (payroll_staff_salary_pro or mobile-salary-slip/data)
@@ -612,9 +558,14 @@ export const SalarySlipScreen: React.FC = () => {
   // Proration / Absent deduction (Sanctioned Monthly CTC - Earned Gross)
   const attendanceProrationCut = Math.max(0, Math.round((standardMonthlyGross - earnedGross) * 100) / 100);
 
-  // Total Deductions matching backend staff_statutory.net_salary() / pay_pro_master (no proration cut double-count)
-  const statutoryDeductionsTotal = hasStaffPro
-    ? Math.round((d1 + d1Er + d2 + d2Er + d3 + d4 + dAdv) * 100) / 100
+  // Total Deductions strictly from backend SQL (tot_dd_head / tot_deductions), fallback to employee statutory sum
+  const hasBackendDedTotal =
+    (salaryRecord?.tot_dd_head !== undefined && salaryRecord?.tot_dd_head !== null && String(salaryRecord.tot_dd_head).trim() !== '') ||
+    (salaryRecord?.tot_deductions !== undefined && salaryRecord?.tot_deductions !== null && String(salaryRecord.tot_deductions).trim() !== '');
+  const statutoryDeductionsTotal = hasBackendDedTotal
+    ? Math.max(0, parseFloat(String(salaryRecord?.tot_dd_head ?? salaryRecord?.tot_deductions ?? '0')) || 0)
+    : hasStaffPro
+    ? Math.round((d1 + d2 + d3 + d4 + dAdv) * 100) / 100
     : Math.round((d1 + d2 + d3 + d4 + dOther + dAdv) * 100) / 100;
   const totalDeductions = statutoryDeductionsTotal;
 
@@ -799,7 +750,7 @@ export const SalarySlipScreen: React.FC = () => {
         month: selMonthNum,
         year: selYear,
         month_label: monthFullLabel,
-        labels: activeLabels,
+        labels: Object.keys(activeLabels).length > 0 ? activeLabels : undefined,
       },
       {
         companyName: resolvedCompName,

@@ -7,6 +7,8 @@ import { Platform } from 'react-native';
  */
 // export const PC_LOCAL_IP = '192.168.1.22';
 
+export const ANDROID_API_KEY = 'c_iwIXRC1zx-ejzyaazVOTWbx8mlCR9fZRdN7gBoAoc';
+
 // Live Render Cloud Backend
 // const DEFAULT_HOST = 'https://ihms-backend-2.onrender.com';
 // const DEFAULT_HOST = 'https://abhi-render-payroll.onrender.com';

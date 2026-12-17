@@ -20,7 +20,7 @@ interface SplashScreenProps {
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({
   onFinish,
-  minDuration = 2000,
+  minDuration = 1000,
 }) => {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();

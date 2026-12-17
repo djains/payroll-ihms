@@ -39,6 +39,15 @@ let cachedClients: BackendClientItem[] | null = null;
 let cachedStates: BackendStateItem[] | null = null;
 const cachedCitiesByState: Record<string, string[]> = {};
 
+export function clearSiteUnitsCache() {
+  cachedUnits = null;
+  cachedClients = null;
+  cachedStates = null;
+  for (const key of Object.keys(cachedCitiesByState)) {
+    delete cachedCitiesByState[key];
+  }
+}
+
 const ALL_INDIAN_STATES: string[] = [
   'Andaman and Nicobar Islands',
   'Andhra Pradesh',
@@ -151,6 +160,7 @@ export const SiteUnitsScreen: React.FC = () => {
   const [newShiftName, setNewShiftName] = useState('General Shift');
   const [newShiftFrom, setNewShiftFrom] = useState('09:00');
   const [newShiftTo, setNewShiftTo] = useState('18:00');
+  const [editingShiftId, setEditingShiftId] = useState<number | null>(null);
   const [savingShift, setSavingShift] = useState(false);
 
   // Edit GPS Modal State
@@ -342,6 +352,10 @@ export const SiteUnitsScreen: React.FC = () => {
 
   const handleOpenShifts = async (unit: BackendUnit) => {
     setSelectedUnitForShifts(unit);
+    setEditingShiftId(null);
+    setNewShiftName('General Shift');
+    setNewShiftFrom('09:00');
+    setNewShiftTo('18:00');
     setShiftsModalVisible(true);
     setLoadingShifts(true);
     try {
@@ -359,6 +373,20 @@ export const SiteUnitsScreen: React.FC = () => {
     } finally {
       setLoadingShifts(false);
     }
+  };
+
+  const handleStartEditShift = (shift: any) => {
+    setEditingShiftId(shift.id ?? null);
+    setNewShiftName(String(shift.shift_name || ''));
+    setNewShiftFrom(String(shift.shift_from || shift.in_time || '09:00'));
+    setNewShiftTo(String(shift.shift_to || shift.out_time || '18:00'));
+  };
+
+  const handleCancelEditShift = () => {
+    setEditingShiftId(null);
+    setNewShiftName('General Shift');
+    setNewShiftFrom('09:00');
+    setNewShiftTo('18:00');
   };
 
   const handleCreateShift = async () => {
@@ -383,24 +411,54 @@ export const SiteUnitsScreen: React.FC = () => {
     }
 
     setSavingShift(true);
+    const shiftPayload = {
+      unit_code: selectedUnitForShifts.unit_code,
+      shift_name: newShiftName.trim(),
+      shift_from: newShiftFrom.trim(),
+      shift_to: newShiftTo.trim(),
+    };
+    console.log(
+      editingShiftId
+        ? `[SiteUnits][ShiftUpdate] PATCH /api/masters/shifts/${editingShiftId}/ payload:`
+        : '[SiteUnits][ShiftCreate] POST /api/masters/shifts/ payload:',
+      {
+        ...shiftPayload,
+        userRole: currentUser?.role,
+        userCompCode: currentUser?.companyId || (currentUser as any)?.scope?.comp_code || null,
+      }
+    );
     try {
-      const res = await timedSiteUnitsApi(`Create Shift for ${selectedUnitForShifts.unit_code} (POST /api/masters/shifts/)`, () =>
-        superadminApi.createShift({
-          unit_code: selectedUnitForShifts.unit_code,
-          shift_name: newShiftName.trim(),
-          shift_from: newShiftFrom.trim(),
-          shift_to: newShiftTo.trim(),
-        })
-      );
+      const res = editingShiftId
+        ? await timedSiteUnitsApi(
+            `Update Shift ${editingShiftId} for ${selectedUnitForShifts.unit_code} (PATCH /api/masters/shifts/${editingShiftId}/)`,
+            () => superadminApi.updateShift(editingShiftId, shiftPayload)
+          )
+        : await timedSiteUnitsApi(
+            `Create Shift for ${selectedUnitForShifts.unit_code} (POST /api/masters/shifts/)`,
+            () => superadminApi.createShift(shiftPayload)
+          );
+      console.log('[SiteUnits][ShiftSave] response:', {
+        success: res.success,
+        statusCode: res.statusCode,
+        data: res.data,
+        error: res.error,
+      });
 
       if (res.success) {
         showToast({
           type: 'success',
-          title: isHindi ? 'शिफ्ट जोड़ी गई' : 'Shift Added',
-          message: isHindi
-            ? `यूनिट ${selectedUnitForShifts.unit_code} के लिए शिफ्ट '${newShiftName}' बनाई गई!`
-            : `Shift '${newShiftName}' created for unit ${selectedUnitForShifts.unit_code}!`,
+          title: editingShiftId
+            ? (isHindi ? 'शिफ्ट अपडेट की गई' : 'Shift Updated')
+            : (isHindi ? 'शिफ्ट जोड़ी गई' : 'Shift Added'),
+          message: editingShiftId
+            ? (isHindi
+                ? `शिफ्ट '${newShiftName}' सफलतापूर्वक अपडेट हो गई!`
+                : `Shift '${newShiftName}' updated successfully!`)
+            : (isHindi
+                ? `यूनिट ${selectedUnitForShifts.unit_code} के लिए शिफ्ट '${newShiftName}' बनाई गई!`
+                : `Shift '${newShiftName}' created for unit ${selectedUnitForShifts.unit_code}!`),
         });
+        setEditingShiftId(null);
         setNewShiftName('');
         // Refresh shift list
         const refreshed = await timedSiteUnitsApi(`Refresh Shifts for ${selectedUnitForShifts.unit_code} (GET /api/masters/shifts/)`, () =>
@@ -1315,14 +1373,15 @@ export const SiteUnitsScreen: React.FC = () => {
         transparent
         onRequestClose={() => setShiftsModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 24}
+        >
           <View
             style={[
               styles.modalContent,
-              {
-                paddingBottom: keyboardHeight > 0 ? keyboardHeight + 10 : bottomInset + 10,
-                maxHeight: keyboardHeight > 0 ? '95%' : '85%',
-              },
+              { maxHeight: '90%' },
             ]}
           >
             <View style={styles.modalHeader}>
@@ -1347,8 +1406,8 @@ export const SiteUnitsScreen: React.FC = () => {
             <ScrollView
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
-              contentContainerStyle={{ paddingBottom: ms(30) }}
+              keyboardDismissMode="interactive"
+              contentContainerStyle={{ paddingBottom: bottomInset + ms(30) }}
             >
               {/* Existing Shifts for this Unit */}
               <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A', marginTop: 8, marginBottom: 6 }}>
@@ -1365,10 +1424,25 @@ export const SiteUnitsScreen: React.FC = () => {
                         <Ionicons name="time-outline" size={ms(14)} color="#C62828" />
                         <Text style={styles.shiftNameText}>{s.shift_name}</Text>
                       </View>
-                      <View style={styles.shiftTimeBadge}>
-                        <Text style={styles.shiftTimeText}>
-                          {s.shift_from} - {s.shift_to}
-                        </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <View style={styles.shiftTimeBadge}>
+                          <Text style={styles.shiftTimeText}>
+                            {s.shift_from || s.in_time} - {s.shift_to || s.out_time}
+                          </Text>
+                        </View>
+                        {s.id ? (
+                          <TouchableOpacity
+                            onPress={() => handleStartEditShift(s)}
+                            style={{
+                              padding: 6,
+                              borderRadius: 8,
+                              backgroundColor: editingShiftId === s.id ? '#FEE2E2' : '#F1F5F9',
+                            }}
+                            activeOpacity={0.7}
+                          >
+                            <Ionicons name="create-outline" size={ms(15)} color="#C62828" />
+                          </TouchableOpacity>
+                        ) : null}
                       </View>
                     </View>
                   ))}
@@ -1388,13 +1462,24 @@ export const SiteUnitsScreen: React.FC = () => {
                 </View>
               )}
 
-              {/* Add New Shift to this Unit */}
+              {/* Add / Edit Shift for this Unit */}
               <View style={styles.addShiftBox}>
-                <Text style={styles.addShiftBoxTitle}>
-                  {isHindi
-                    ? `+ ${selectedUnitForShifts?.unit_code} के लिए शिफ्ट जोड़ें`
-                    : `+ Add Shift for ${selectedUnitForShifts?.unit_code}`}
-                </Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                  <Text style={styles.addShiftBoxTitle}>
+                    {editingShiftId
+                      ? (isHindi ? 'शिफ्ट संपादित करें' : 'Edit Shift')
+                      : isHindi
+                        ? `+ ${selectedUnitForShifts?.unit_code} के लिए शिफ्ट जोड़ें`
+                        : `+ Add Shift for ${selectedUnitForShifts?.unit_code}`}
+                  </Text>
+                  {editingShiftId ? (
+                    <TouchableOpacity onPress={handleCancelEditShift} activeOpacity={0.7}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#C62828' }}>
+                        {isHindi ? 'रद्द करें' : 'Cancel Edit'}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
 
                 <AppTextInput
                   label={isHindi ? 'शिफ्ट का नाम' : 'Shift Name'}
@@ -1428,9 +1513,9 @@ export const SiteUnitsScreen: React.FC = () => {
                       ? isHindi
                         ? 'सहेजा जा रहा है...'
                         : 'Saving...'
-                      : isHindi
-                        ? 'यूनिट में शिफ्ट जोड़ें'
-                        : 'Add Shift to Unit'
+                      : editingShiftId
+                        ? (isHindi ? 'शिफ्ट अपडेट करें' : 'Update Shift')
+                        : (isHindi ? 'यूनिट में शिफ्ट जोड़ें' : 'Add Shift to Unit')
                   }
                   onPress={handleCreateShift}
                   loading={savingShift}
@@ -1439,7 +1524,7 @@ export const SiteUnitsScreen: React.FC = () => {
               </View>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ── Edit GPS Coordinates Modal ── */}
