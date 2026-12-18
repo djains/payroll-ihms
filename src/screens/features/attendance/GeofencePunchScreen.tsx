@@ -104,8 +104,8 @@ export const GeofencePunchScreen: React.FC = () => {
   }, [storeWorkMode]);
 
   // Accordion dropdown state for Site & Shift details
-  // Middle tabs: live location map / face verification
-  const [punchTab, setPunchTab] = useState<'map' | 'face'>('map');
+  // Middle tabs: face verification / live location map
+  const [punchTab, setPunchTab] = useState<'map' | 'face'>('face');
   const [pagerWidth, setPagerWidth] = useState<number>(0);
   // Responsive layout: compact on short screens / large system font, centred column on tablets
   const { width: winWidth, height: winHeight, fontScale } = useWindowDimensions();
@@ -1019,31 +1019,16 @@ export const GeofencePunchScreen: React.FC = () => {
       return;
     }
 
-    // 1c. Weak GPS fix (indoor Wi-Fi / tower location) must not decide attendance
+    // 1c. Weak GPS fix: warn via non-blocking toast without blocking punch-in
     const maxPunchAccuracy = selectedMode === 'ONSITE' ? MAX_PUNCH_ACCURACY_ONSITE_M : MAX_PUNCH_ACCURACY_OTHER_M;
     if (gpsAccuracy !== null && gpsAccuracy > maxPunchAccuracy) {
-      showAlert(
-        isHindi ? 'GPS सिग्नल कमज़ोर है' : 'Weak GPS Signal',
-        isHindi
-          ? `अभी लोकेशन की सटीकता ±${gpsAccuracy}m है (ज़रूरी: ±${maxPunchAccuracy}m)।\n\nकृपया खुली जगह / खिड़की के पास जाएँ और GPS रीफ्रेश करें।`
-          : `Current location accuracy is ±${gpsAccuracy}m (required: ±${maxPunchAccuracy}m).\n\nPlease move to an open area / near a window and refresh GPS.`,
-        'warning',
-        [
-          {
-            text: isHindi ? 'ठीक है' : 'OK',
-            style: 'cancel',
-            onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
-          },
-          {
-            text: isHindi ? 'GPS रीफ्रेश करें' : 'Refresh GPS',
-            onPress: () => {
-              setAlertConfig((prev) => ({ ...prev, visible: false }));
-              refreshGpsLocation();
-            },
-          },
-        ]
-      );
-      return;
+      showToast({
+        type: 'warning',
+        title: isHindi ? 'GPS सिग्नल कमज़ोर है' : 'Weak GPS Signal',
+        message: isHindi
+          ? `लोकेशन की सटीकता ±${gpsAccuracy}m है (सुझाव: ±${maxPunchAccuracy}m)।`
+          : `Location accuracy is ±${gpsAccuracy}m (recommended: ±${maxPunchAccuracy}m).`,
+      });
     }
 
     // 2. Geofence check (Bypassed for WFH and Offsite / Field Visit)
@@ -1445,21 +1430,21 @@ export const GeofencePunchScreen: React.FC = () => {
 
   const pageTabs = [
     {
-      key: 'map' as const,
-      icon: 'map-outline',
-      label: isHindi ? 'लाइव लोकेशन' : 'Live Location',
-      done: currentLat !== null && canSatisfyLocation,
-    },
-    {
       key: 'face' as const,
       icon: 'scan-outline',
       label: isHindi ? 'फोटो सत्यापन' : 'Photo Verification',
       done: Boolean(capturedImageUri),
     },
+    {
+      key: 'map' as const,
+      icon: 'map-outline',
+      label: isHindi ? 'लाइव लोकेशन' : 'Live Location',
+      done: currentLat !== null && canSatisfyLocation,
+    },
   ];
 
   useEffect(() => {
-    if (pagerWidth > 0 && punchTab === 'face') {
+    if (pagerWidth > 0 && punchTab === 'map') {
       requestAnimationFrame(() => pagerRef.current?.scrollTo({ x: pagerWidth, animated: false }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1468,7 +1453,7 @@ export const GeofencePunchScreen: React.FC = () => {
   const goToPage = (key: 'map' | 'face') => {
     setPunchTab(key);
     if (pagerWidth > 0) {
-      pagerRef.current?.scrollTo({ x: key === 'map' ? 0 : pagerWidth, animated: true });
+      pagerRef.current?.scrollTo({ x: key === 'face' ? 0 : pagerWidth, animated: true });
     }
   };
 
@@ -1560,6 +1545,24 @@ export const GeofencePunchScreen: React.FC = () => {
             );
           })}
         </View>
+
+        <Text
+          style={{
+            fontSize: ms(10.5),
+            color: '#64748B',
+            fontWeight: '500',
+            textAlign: 'center',
+            paddingHorizontal: 8,
+            marginTop: 4,
+          }}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.75}
+        >
+          {isHindi
+            ? 'फोटो और लाइव लोकेशन बदलने के लिए स्वाइप करें'
+            : 'Swipe left or right to switch Photo & Live Location'}
+        </Text>
       </View>
 
       {/* ================= SWIPE PAGES (fill the remaining height, fixed layout) ================= */}
@@ -1577,11 +1580,81 @@ export const GeofencePunchScreen: React.FC = () => {
             overScrollMode="never"
             onMomentumScrollEnd={(e) => {
               const page = Math.round(e.nativeEvent.contentOffset.x / pagerWidth);
-              setPunchTab(page === 0 ? 'map' : 'face');
+              setPunchTab(page === 0 ? 'face' : 'map');
             }}
             style={{ flex: 1 }}
           >
-            {/* PAGE 1: Live location */}
+            {/* PAGE 1: Photo verification */}
+            <View style={[styles.page, isCompact && styles.pageCompact, { width: pagerWidth }]}>
+              <View style={[styles.pageCard, colStyle]}>
+                <View style={styles.faceFrame}>
+                  {capturedImageUri ? (
+                    <Image source={{ uri: capturedImageUri }} style={styles.faceImage} resizeMode="cover" />
+                  ) : (
+                    <View style={styles.facePlaceholder}>
+                      <View style={[styles.faceRing, isCompact && styles.faceRingCompact]}>
+                        <Ionicons name="person" size={isCompact ? ms(36) : ms(50)} color="rgba(198,40,40,0.35)" />
+                      </View>
+                      <Text style={styles.facePlaceholderText} numberOfLines={2}>
+                        {isHindi
+                          ? 'शिफ्ट एंट्री के लिए अपना चेहरा फ्रेम के बीच में रखें'
+                          : 'Center your face inside the frame to verify shift entry'}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={[styles.faceCorner, styles.faceCornerTL, capturedImageUri && styles.faceCornerOk]} />
+                  <View style={[styles.faceCorner, styles.faceCornerTR, capturedImageUri && styles.faceCornerOk]} />
+                  <View style={[styles.faceCorner, styles.faceCornerBL, capturedImageUri && styles.faceCornerOk]} />
+                  <View style={[styles.faceCorner, styles.faceCornerBR, capturedImageUri && styles.faceCornerOk]} />
+
+                  {capturedImageUri ? (
+                    <View style={styles.faceOverlay}>
+                      <Text style={styles.faceOverlayTitle}>{isHindi ? 'सेल्फी कैप्चर हुई' : 'Selfie Captured'}</Text>
+                      <Text style={styles.faceOverlaySub} numberOfLines={1}>
+                        {new Date().toLocaleDateString('en-GB')} {currentTime} • {unitName}
+                      </Text>
+                      <Text style={styles.faceOverlaySub} numberOfLines={1}>
+                        GPS: {currentLat ? `${currentLat.toFixed(5)}N, ${currentLon?.toFixed(5)}E` : (isHindi ? 'लॉक की प्रतीक्षा' : 'Pending Lock')}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+
+                {!isCompact && (
+                <View style={styles.faceCaptureInfo}>
+                  <Text style={styles.faceCaptureTitle}>{isHindi ? 'लाइव फेस कैप्चर' : 'LIVE FACE CAPTURE'}</Text>
+                  <View style={styles.faceCaptureRow}>
+                    <Ionicons name="location" size={ms(11)} color="#6B7280" />
+                    <Text style={styles.faceCaptureSub} numberOfLines={1}>
+                      {isHindi ? 'GPS और समय' : 'GPS & Timestamp'}: {currentTime} | {unitName}
+                    </Text>
+                  </View>
+                </View>
+                )}
+
+                <TouchableOpacity
+                  style={[capturedImageUri ? styles.retakeOutlineBtn : styles.cameraBtn, isCompact && styles.cameraBtnCompact]}
+                  activeOpacity={0.8}
+                  onPress={openCamera}
+                  disabled={cameraLoading}
+                >
+                  {cameraLoading ? (
+                    <ActivityIndicator size="small" color={capturedImageUri ? '#C62828' : '#FFFFFF'} />
+                  ) : (
+                    <>
+                      <Ionicons name="camera" size={ms(17)} color={capturedImageUri ? '#C62828' : '#FFFFFF'} />
+                      <Text style={capturedImageUri ? styles.retakeOutlineText : styles.cameraBtnText}>
+                        {capturedImageUri
+                          ? (isHindi ? 'फोटो फिर से लें' : 'Retake Photo')
+                          : (isHindi ? 'कैमरा खोलें और कैप्चर करें' : 'Open Camera & Capture')}
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* PAGE 2: Live location */}
             <View style={[styles.page, isCompact && styles.pageCompact, { width: pagerWidth }]}>
               <View style={[styles.pageCard, colStyle]}>
                 <View style={styles.mapBox}>
@@ -1651,81 +1724,11 @@ export const GeofencePunchScreen: React.FC = () => {
                 </View>
               </View>
             </View>
-
-            {/* PAGE 2: Photo verification */}
-            <View style={[styles.page, isCompact && styles.pageCompact, { width: pagerWidth }]}>
-              <View style={[styles.pageCard, colStyle]}>
-                <View style={styles.faceFrame}>
-                  {capturedImageUri ? (
-                    <Image source={{ uri: capturedImageUri }} style={styles.faceImage} resizeMode="cover" />
-                  ) : (
-                    <View style={styles.facePlaceholder}>
-                      <View style={[styles.faceRing, isCompact && styles.faceRingCompact]}>
-                        <Ionicons name="person" size={isCompact ? ms(36) : ms(50)} color="rgba(198,40,40,0.35)" />
-                      </View>
-                      <Text style={styles.facePlaceholderText} numberOfLines={2}>
-                        {isHindi
-                          ? 'शिफ्ट एंट्री के लिए अपना चेहरा फ्रेम के बीच में रखें'
-                          : 'Center your face inside the frame to verify shift entry'}
-                      </Text>
-                    </View>
-                  )}
-                  <View style={[styles.faceCorner, styles.faceCornerTL, capturedImageUri && styles.faceCornerOk]} />
-                  <View style={[styles.faceCorner, styles.faceCornerTR, capturedImageUri && styles.faceCornerOk]} />
-                  <View style={[styles.faceCorner, styles.faceCornerBL, capturedImageUri && styles.faceCornerOk]} />
-                  <View style={[styles.faceCorner, styles.faceCornerBR, capturedImageUri && styles.faceCornerOk]} />
-
-                  {capturedImageUri ? (
-                    <View style={styles.faceOverlay}>
-                      <Text style={styles.faceOverlayTitle}>{isHindi ? 'सेल्फी कैप्चर हुई' : 'Selfie Captured'}</Text>
-                      <Text style={styles.faceOverlaySub} numberOfLines={1}>
-                        {new Date().toLocaleDateString('en-GB')} {currentTime} • {unitName}
-                      </Text>
-                      <Text style={styles.faceOverlaySub} numberOfLines={1}>
-                        GPS: {currentLat ? `${currentLat.toFixed(5)}N, ${currentLon?.toFixed(5)}E` : (isHindi ? 'लॉक की प्रतीक्षा' : 'Pending Lock')}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-
-                {!isCompact && (
-                <View style={styles.faceCaptureInfo}>
-                  <Text style={styles.faceCaptureTitle}>{isHindi ? 'लाइव फेस कैप्चर' : 'LIVE FACE CAPTURE'}</Text>
-                  <View style={styles.faceCaptureRow}>
-                    <Ionicons name="location" size={ms(11)} color="#6B7280" />
-                    <Text style={styles.faceCaptureSub} numberOfLines={1}>
-                      {isHindi ? 'GPS और समय' : 'GPS & Timestamp'}: {currentTime} | {unitName}
-                    </Text>
-                  </View>
-                </View>
-                )}
-
-                <TouchableOpacity
-                  style={[capturedImageUri ? styles.retakeOutlineBtn : styles.cameraBtn, isCompact && styles.cameraBtnCompact]}
-                  activeOpacity={0.8}
-                  onPress={openCamera}
-                  disabled={cameraLoading}
-                >
-                  {cameraLoading ? (
-                    <ActivityIndicator size="small" color={capturedImageUri ? '#C62828' : '#FFFFFF'} />
-                  ) : (
-                    <>
-                      <Ionicons name="camera" size={ms(17)} color={capturedImageUri ? '#C62828' : '#FFFFFF'} />
-                      <Text style={capturedImageUri ? styles.retakeOutlineText : styles.cameraBtnText}>
-                        {capturedImageUri
-                          ? (isHindi ? 'फोटो फिर से लें' : 'Retake Photo')
-                          : (isHindi ? 'कैमरा खोलें और कैप्चर करें' : 'Open Camera & Capture')}
-                      </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </View>
           </ScrollView>
         )}
 
         {/* Page dots */}
-        <View pointerEvents="none" style={styles.pageDots}>
+        <View pointerEvents="none" style={[styles.pageDots, { marginBottom: 8 }]}>
           {pageTabs.map((tab) => (
             <View key={`dot-${tab.key}`} style={[styles.pageDot, punchTab === tab.key && styles.pageDotActive]} />
           ))}
@@ -1733,7 +1736,7 @@ export const GeofencePunchScreen: React.FC = () => {
       </View>
 
       {/* ================= FIXED BOTTOM: PUNCH IN / PUNCH OUT ================= */}
-      <View style={[styles.bottomBar, isCompact && styles.bottomBarCompact]}>
+      <View style={[styles.bottomBar, isCompact && styles.bottomBarCompact, { paddingBottom: 14 }]}>
         <View style={[styles.bottomStatusRow, isCompact && styles.bottomStatusRowCompact, colStyle]}>
           <View style={styles.bottomTimeChip}>
             <Ionicons name="log-in-outline" size={ms(12)} color="#15803D" />

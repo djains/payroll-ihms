@@ -509,10 +509,7 @@ export const styles = StyleSheet.create({
   },
 
   pageDots: {
-    position: 'absolute',
-    bottom: ms(5),
-    left: 0,
-    right: 0,
+    paddingVertical: ms(6),
     flexDirection: 'row',
     justifyContent: 'center',
     gap: ms(5),

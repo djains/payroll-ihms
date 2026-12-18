@@ -233,6 +233,13 @@ export const ProfileScreen: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
+
+  // Account Deletion State (Apple Guideline 5.1.1(v))
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteReason, setDeleteReason] = useState('');
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
@@ -1620,11 +1627,172 @@ export const ProfileScreen: React.FC = () => {
                 loading={isChangingPassword}
                 disabled={isChangingPassword}
               />
+
+              <View style={{ borderTopWidth: 1, borderTopColor: '#E2E8F0', paddingTop: 14, marginTop: 8 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626', marginBottom: 4 }}>
+                  Delete Account
+                </Text>
+                <Text style={{ fontSize: 11, color: '#64748B', marginBottom: 10, lineHeight: 16 }}>
+                  Your login will be deactivated immediately. Statutory attendance and payroll records are retained by your employer as required by law.
+                </Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    setDeletePassword('');
+                    setDeleteReason('');
+                    setDeleteError(null);
+                    setDeleteModalVisible(true);
+                  }}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    paddingVertical: 11,
+                    borderRadius: 10,
+                    backgroundColor: '#FEF2F2',
+                    borderWidth: 1,
+                    borderColor: '#FECACA',
+                  }}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="trash-outline" size={16} color="#DC2626" />
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#DC2626' }}>
+                    Delete Account
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         )}
       </View>
       )}
+
+      {/* DELETE ACCOUNT CONFIRMATION MODAL */}
+      <Modal
+        visible={deleteModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isDeletingAccount) {
+            setDeleteModalVisible(false);
+          }
+        }}>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.55)',
+            justifyContent: 'center',
+            padding: 20,
+          }}>
+          <View
+            style={{
+              backgroundColor: '#FFFFFF',
+              borderRadius: 16,
+              padding: 20,
+              borderWidth: 1,
+              borderColor: '#FEE2E2',
+            }}>
+            <Text style={{ fontSize: 18, fontWeight: '700', color: '#DC2626', marginBottom: 6 }}>
+              Delete Account
+            </Text>
+            <Text style={{ fontSize: 13, color: '#4B5563', marginBottom: 14, lineHeight: 19 }}>
+              This action is permanent and will deactivate your account. Enter your password to confirm.
+            </Text>
+
+            {deleteError ? (
+              <Text style={{ color: '#DC2626', fontSize: 12, marginBottom: 10 }}>
+                {deleteError}
+              </Text>
+            ) : null}
+
+            <AppTextInput
+              label="Password *"
+              placeholder="Enter your password"
+              value={deletePassword}
+              onChangeText={(text: string) => {
+                setDeletePassword(text);
+                if (deleteError) setDeleteError('');
+              }}
+              secureTextEntry
+              editable={!isDeletingAccount}
+            />
+
+            <View style={{ height: 10 }} />
+
+            <AppTextInput
+              label="Reason (Optional)"
+              placeholder="Reason for deleting account"
+              value={deleteReason}
+              onChangeText={setDeleteReason}
+              editable={!isDeletingAccount}
+            />
+
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  setDeleteModalVisible(false);
+                  setDeletePassword('');
+                  setDeleteReason('');
+                  setDeleteError('');
+                }}
+                disabled={isDeletingAccount}
+                style={{
+                  paddingVertical: 10,
+                  paddingHorizontal: 16,
+                  borderRadius: 10,
+                  backgroundColor: '#F3F4F6',
+                }}>
+                <Text style={{ color: '#374151', fontWeight: '600', fontSize: 14 }}>
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                disabled={isDeletingAccount}
+                onPress={async () => {
+                  if (!deletePassword.trim()) {
+                    setDeleteError('Please enter your password.');
+                    return;
+                  }
+                  setIsDeletingAccount(true);
+                  setDeleteError('');
+                  try {
+                    const res = await authApi.deleteAccount({
+                      login_id: currentUser?.username || empCode,
+                      password: deletePassword.trim(),
+                      reason: deleteReason.trim() || undefined,
+                    });
+                    if (res.success) {
+                      setDeleteModalVisible(false);
+                      showToast({
+                        type: 'success',
+                        title: 'Account Deleted',
+                        message: res.data?.message || 'Account deleted successfully.',
+                      });
+                      await logout();
+                    } else {
+                      setDeleteError(res.error || 'Failed to delete account.');
+                    }
+                  } catch (err: any) {
+                    setDeleteError(err?.message || 'Something went wrong.');
+                  } finally {
+                    setIsDeletingAccount(false);
+                  }
+                }}
+                style={{
+                  paddingVertical: 10,
+                  paddingHorizontal: 16,
+                  borderRadius: 10,
+                  backgroundColor: isDeletingAccount ? '#FCA5A5' : '#DC2626',
+                }}>
+                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>
+                  {isDeletingAccount ? 'Deleting...' : 'Delete Permanently'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* PHOTO ACTION MODAL (same popup style as Start / End Break) */}
       <CustomAlertModal
