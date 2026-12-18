@@ -534,12 +534,26 @@ export const MonthlyCalendarScreen: React.FC = () => {
     }
 
     // 3b. Fetch rich punch photos from MySQL portal logs (includes Camera_intime_images & Camera_outtime_images)
+    const dayStatusMap: Record<string, any> = {};
     try {
       const selMonth = String(selectedMonth + 1).padStart(2, '0');
       const selYear = selectedYear;
       const lastDay = String(new Date(selYear, selectedMonth + 1, 0).getDate()).padStart(2, '0');
+      const dayStatusUrl = `/api/attendance/day-status/?date=${selYear}-${selMonth}-01&to=${selYear}-${selMonth}-${lastDay}&emp_code=${encodeURIComponent(empCode)}`;
       const portalUrl = `/api/attendance/android-logs-portal/attendance-logs/?from_date=01/${selMonth}/${selYear}&to_date=${lastDay}/${selMonth}/${selYear}&state_name=ALL&unit_code=ALL&client_code=ALL`;
-      const portalRes = await apiClient.get<any>(portalUrl);
+      const [portalRes, dayStatusRes] = await Promise.all([
+        apiClient.get<any>(portalUrl),
+        apiClient.get<any>(dayStatusUrl).catch(() => null),
+      ]);
+      if (dayStatusRes?.success && dayStatusRes.data) {
+        const dsRows = Array.isArray(dayStatusRes.data)
+          ? dayStatusRes.data
+          : dayStatusRes.data.results || [];
+        dsRows.forEach((row: any) => {
+          const key = String(row.att_date || row.date || '').slice(0, 10);
+          if (key) dayStatusMap[key] = row;
+        });
+      }
       if (portalRes.success && portalRes.data) {
         const pRows = Array.isArray(portalRes.data) ? portalRes.data : portalRes.data.results || [];
         pRows.forEach((r: any) => {
@@ -849,6 +863,16 @@ export const MonthlyCalendarScreen: React.FC = () => {
         }
       }
 
+      const serverDay = !isBeforeJoining ? dayStatusMap[dateStr] : null;
+      if (serverDay?.status) {
+        const code = String(serverDay.status).trim().toUpperCase();
+        if (code === 'P') status = 'PRESENT';
+        else if (code === 'HD') status = 'HALF_DAY';
+        else if (code === 'A') status = 'ABSENT';
+        else if (code === 'WO') status = 'WEEKLY_OFF';
+        else if (code === 'H') status = 'HOLIDAY';
+      }
+
       calculatedDays.push({
         date: dateStr,
         status,
@@ -862,10 +886,15 @@ export const MonthlyCalendarScreen: React.FC = () => {
         holidayName,
         shiftName: isBeforeJoining
           ? 'Not Joined Yet'
+          : serverDay?.shift_name
+          ? serverDay.shift_name
           : holidayName
           ? `${holidayName} (Holiday)`
           : 'General Shift',
-      });
+        ...(serverDay?.reason ? { reason: String(serverDay.reason) } : {}),
+        ...(serverDay?.warning ? { warning: String(serverDay.warning) } : {}),
+        ...(serverDay?.late_no_in_week != null ? { lateNoInWeek: Number(serverDay.late_no_in_week) } : {}),
+      } as any);
     }
 
     setDays(calculatedDays);
@@ -1461,6 +1490,68 @@ export const MonthlyCalendarScreen: React.FC = () => {
               <View style={styles.dayNote}>
                 <Ionicons name="gift-outline" size={ms(14)} color="#C62828" />
                 <Text style={styles.dayNoteText} numberOfLines={2}>{selectedDay.holidayName}</Text>
+              </View>
+            ) : null}
+
+            {((selectedDay as any).reason ||
+              ((selectedDay.status === 'ABSENT' || selectedDay.status === 'HALF_DAY') &&
+                selectedDay.totalHours !== 'Before Joining')) ? (
+              <View
+                style={[
+                  styles.dayNote,
+                  {
+                    backgroundColor: selectedDay.status === 'ABSENT' ? '#FEF2F2' : '#FFFBEB',
+                    borderColor: selectedDay.status === 'ABSENT' ? '#FECACA' : '#FDE68A',
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="information-circle-outline"
+                  size={ms(14)}
+                  color={selectedDay.status === 'ABSENT' ? '#DC2626' : '#D97706'}
+                />
+                <Text
+                  style={[
+                    styles.dayNoteText,
+                    { color: selectedDay.status === 'ABSENT' ? '#B91C1C' : '#B45309' },
+                  ]}
+                  numberOfLines={2}
+                >
+                  {(selectedDay as any).reason
+                    ? `${isHindi ? 'कारण' : 'Reason'}: ${(selectedDay as any).reason}`
+                    : selectedDay.status === 'ABSENT'
+                    ? !selectedDay.inTime
+                      ? isHindi
+                        ? 'कारण: पंच-इन रिकॉर्ड नहीं मिला'
+                        : 'Reason: No punch-in recorded'
+                      : !selectedDay.outTime || selectedDay.outTime === 'No Punch'
+                      ? isHindi
+                        ? 'कारण: पंच-आउट नहीं हुआ (0 कार्य घंटे)'
+                        : 'Reason: No punch-out (0 working hours)'
+                      : isHindi
+                      ? 'कारण: 5 घंटे से कम कार्य समय'
+                      : 'Reason: Worked less than 5 hours'
+                    : isHindi
+                    ? 'कारण: शिफ्ट के पूरे घंटे पूरे नहीं हुए या साप्ताहिक लेट नियम'
+                    : 'Reason: Worked less than full shift hours or weekly late rule'}
+                </Text>
+              </View>
+            ) : null}
+
+            {(selectedDay as any).warning ? (
+              <View
+                style={[
+                  styles.dayNote,
+                  { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' },
+                ]}
+              >
+                <Ionicons name="warning-outline" size={ms(14)} color="#D97706" />
+                <Text style={[styles.dayNoteText, { color: '#B45309' }]} numberOfLines={2}>
+                  {(selectedDay as any).warning}
+                  {(selectedDay as any).lateNoInWeek
+                    ? ` (${isHindi ? 'सप्ताह में लेट' : 'Late #'}${(selectedDay as any).lateNoInWeek})`
+                    : ''}
+                </Text>
               </View>
             ) : null}
 

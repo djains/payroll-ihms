@@ -15,6 +15,7 @@ import {
   useWindowDimensions,
   NativeModules,
   PermissionsAndroid,
+  Modal,
 } from 'react-native';
 import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -253,6 +254,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
 
   // Custom Global Modal Alert State
   const [logoutModalVisible, setLogoutModalVisible] = useState<boolean>(false);
+  const [policyInfoModalVisible, setPolicyInfoModalVisible] = useState<boolean>(false);
   const { unreadCount, syncNotifications } = useNotificationStore();
   const [alertConfig, setAlertConfig] = useState<{
     visible: boolean;
@@ -2829,6 +2831,16 @@ export const UnifiedDashboardScreen: React.FC = () => {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(8), flexShrink: 0, zIndex: 5 }}>
               <TouchableOpacity
                 style={[styles.bellButton, { width: ms(38), height: ms(38), borderRadius: ms(19), backgroundColor: '#FFFFFF', borderColor: '#F2C6C6' }]}
+                onPress={() => setPolicyInfoModalVisible(true)}
+                activeOpacity={0.7}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Attendance Policy Info"
+              >
+                <Ionicons name="information-circle" size={ms(21)} color="#C62828" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.bellButton, { width: ms(38), height: ms(38), borderRadius: ms(19), backgroundColor: '#FFFFFF', borderColor: '#F2C6C6' }]}
                 onPress={() => navigate('Notifications')}
                 activeOpacity={0.7}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -4702,6 +4714,75 @@ export const UnifiedDashboardScreen: React.FC = () => {
     })()}
       </View>
     )}
+
+    <Modal
+      visible={policyInfoModalVisible}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setPolicyInfoModalVisible(false)}
+    >
+      <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', padding: 18 }}>
+        <View style={{ backgroundColor: '#FFFFFF', borderRadius: 18, maxHeight: '85%', overflow: 'hidden', borderWidth: 1, borderColor: '#E2E8F0' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#F1F5F9', backgroundColor: '#FEF2F2' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name="information-circle" size={22} color="#C62828" />
+              <Text style={{ fontSize: 16, fontWeight: '700', color: '#0F172A' }}>
+                {isHindi ? 'उपस्थिति नियम और नीति' : 'Attendance Policy & Rules'}
+              </Text>
+            </View>
+            <TouchableOpacity onPress={() => setPolicyInfoModalVisible(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name="close" size={22} color="#475569" />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} showsVerticalScrollIndicator={false}>
+            <View style={{ backgroundColor: '#F0FDF4', borderRadius: 12, padding: 13, borderWidth: 1, borderColor: '#BBF7D0' }}>
+              <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#15803D', marginBottom: 6 }}>
+                {isHindi ? '1. उपस्थिति कैसे गिनी जाती है? (P / HD / A)' : '1. How Attendance is Calculated (P / HD / A)'}
+              </Text>
+              <Text style={{ fontSize: 12.5, color: '#1E293B', lineHeight: 19, textAlign: 'left' }}>
+                {isHindi
+                  ? '✅ Present (P): अपनी पूरी शिफ्ट (जैसे 9 घंटे, या असाइन की गई शिफ्ट) पूरी करने पर।\n⚠️ Half Day (HD): कम से कम 5 घंटे काम करने पर, लेकिन पूरी शिफ्ट से कम होने पर।\n❌ Absent (A): पंच-इन न करने पर, पंच-आउट भूल जाने पर (0 घंटे माने जाते हैं), या 5 घंटे से कम काम पर।\n⏰ लेट नियम: शिफ्ट शुरू होने के 15 मिनट तक ग्रेस है। सप्ताह (सोम–रवि) में 1st लेट पर P + चेतावनी मिलती है; 2nd+ लेट पर पूरे घंटे होने के बावजूद HD हो जाता है।\n☕ ब्रेक: ब्रेक टाइम कुल शिफ्ट घंटों में शामिल रहता है।'
+                  : '✅ Present (P): Completing your full shift hours (default 9h, or your assigned shift).\n⚠️ Half Day (HD): Working at least 5 hours, but less than full shift hours.\n❌ Absent (A): No punch-in, missed punch-out (counted as 0 hours), or working less than 5 hours.\n⏰ Late Rule: 15-min grace after shift start. 1st late in a Mon–Sun week = P + warning; 2nd+ late = HD even if full hours are worked.\n☕ Breaks: Break time is included in shift hours.'}
+              </Text>
+            </View>
+
+            <View style={{ backgroundColor: '#EFF6FF', borderRadius: 12, padding: 13, borderWidth: 1, borderColor: '#BFDBFE' }}>
+              <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#1D4ED8', marginBottom: 6 }}>
+                {isHindi ? '2. Onsite / Offsite / WFH मोड' : '2. Onsite / Offsite / WFH Modes'}
+              </Text>
+              <Text style={{ fontSize: 12.5, color: '#1E293B', lineHeight: 19 }}>
+                {isHindi
+                  ? '📍 Onsite: जब आप अपनी असाइन की गई साइट/ऑफिस की जियोफेंस सीमा के अंदर हों।\n🚗 Offsite: क्लाइंट विज़िट, फील्ड वर्क, या साइट के बाहर से काम करने पर।\n🏠 WFH: जब आपको घर से काम (Work From Home) की अनुमति मिली हो।'
+                  : '📍 Onsite: Use when you are inside your assigned site/unit geofence.\n🚗 Offsite: Use for client visits, field work, or when punching outside the site.\n🏠 WFH: Use when Work From Home is approved for you.'}
+              </Text>
+            </View>
+
+            <View style={{ backgroundColor: '#FFFBEB', borderRadius: 12, padding: 13, borderWidth: 1, borderColor: '#FDE68A' }}>
+              <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#B45309', marginBottom: 6 }}>
+                {isHindi ? '3. GPS कमजोर हो या लोकेशन न आए तो क्या करें?' : '3. What if GPS is Weak or Not Loading?'}
+              </Text>
+              <Text style={{ fontSize: 12.5, color: '#1E293B', lineHeight: 19 }}>
+                {isHindi
+                  ? '📡 नेटवर्क बदलें: अगर आपके फोन में GPS सिग्नल कमजोर है या लोकेशन नहीं आ रही, तो मोबाइल डेटा / Wi-Fi स्विच करें और खुली जगह पर जाकर GPS रीफ्रेश करें।\n🔄 Offsite चुनें: अगर फिर भी GPS लॉक न हो, तो आप Offsite मोड चुनकर पंच-इन कर सकते हैं — आपकी उपस्थिति ब्लॉक नहीं होगी।\n🤳 सेल्फी: हर पंच-इन और पंच-आउट पर फ्रंट कैमरे से ताज़ा सेल्फी लेना ज़रूरी है।'
+                  : '📡 Switch Network: If GPS is weak or not detecting on your device, switch between Mobile Data / Wi-Fi, move to an open area, and tap Refresh GPS.\n🔄 Use Offsite Mode: If GPS still does not lock properly, select Offsite mode and punch in — your attendance will not be blocked.\n🤳 Live Selfie: A fresh front-camera selfie is required for every punch-in and punch-out.'}
+              </Text>
+            </View>
+          </ScrollView>
+
+          <View style={{ padding: 14, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
+            <TouchableOpacity
+              onPress={() => setPolicyInfoModalVisible(false)}
+              style={{ backgroundColor: '#C62828', paddingVertical: 11, borderRadius: 10, alignItems: 'center' }}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>
+                {isHindi ? 'समझ गया' : 'Got It'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
     </View>
   );
 };
