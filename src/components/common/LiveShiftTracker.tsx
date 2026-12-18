@@ -98,6 +98,8 @@ const CONFIRM_CLUSTER_METERS = 25;
 const CONFIRM_SAMPLES = 3;
 const WFH_RADIUS_METERS = 20; // backend WFH_RADIUS_M
 const DEFAULT_UNIT_RADIUS_METERS = 50; // backend DEFAULT_ONSITE_RADIUS_M
+const IOS_TRACK_INTERVAL_MS = 20_000; // iOS foreground tracking: one native fix every 20 s
+const IOS_TRACK_MAX_WAIT_MS = 6_000;
 
 /**
  * Live tracking rules (same in the Android background service ShiftTrackingService.kt):
@@ -231,6 +233,11 @@ export const LiveShiftTracker: React.FC = () => {
 
   // 3. Android Native Foreground Service & Background Location Permission
   const useNativeAndroidTracker = Platform.OS === 'android' && Boolean(LiveLocationModule);
+  // iOS: foreground tracking with native CoreLocation (ios/IH/NGNativeModules.m) instead of a hidden
+  // WebView, so iOS never shows a web "use your location" prompt. Tracking runs while the app is open.
+  const useNativeIosTracker =
+    Platform.OS === 'ios' && typeof LiveLocationModule?.getAccurateLocation === 'function';
+  const handleMessageRef = useRef<((event: any) => Promise<void>) | null>(null);
   const lastGpsOffAlertRef = useRef<number>(0);
 
   useEffect(() => {
@@ -338,6 +345,35 @@ export const LiveShiftTracker: React.FC = () => {
       cancelled = true;
     };
   }, [useNativeAndroidTracker, isTrackableWorker, isShiftActive, workMode, punchInCoords, empCode, unitCoords, unitLookupDone, currentUser?.branchOrUnit]);
+
+  useEffect(() => {
+    if (!useNativeIosTracker || !isTrackableWorker || !isShiftActive) return;
+    let stopped = false;
+    const poll = () => {
+      LiveLocationModule.getAccurateLocation(MAX_ACCURACY_METERS, IOS_TRACK_MAX_WAIT_MS)
+        .then((fix: any) => {
+          if (stopped || !fix) return;
+          handleMessageRef.current?.({
+            nativeEvent: {
+              data: JSON.stringify({
+                type: 'LOCATION',
+                latitude: fix.latitude,
+                longitude: fix.longitude,
+                accuracy: fix.accuracy,
+                timestamp: fix.time || Date.now(),
+              }),
+            },
+          });
+        })
+        .catch(() => {});
+    };
+    poll();
+    const timer = setInterval(poll, IOS_TRACK_INTERVAL_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [useNativeIosTracker, isTrackableWorker, isShiftActive]);
 
   if (!isTrackableWorker || !isShiftActive || useNativeAndroidTracker) {
     return null;
@@ -508,6 +544,12 @@ export const LiveShiftTracker: React.FC = () => {
       // Ignore
     }
   };
+
+  handleMessageRef.current = handleMessage;
+
+  if (useNativeIosTracker) {
+    return null;
+  }
 
   return (
     <View

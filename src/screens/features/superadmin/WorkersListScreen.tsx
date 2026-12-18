@@ -500,8 +500,7 @@ export const WorkersListScreen: React.FC = () => {
   const [sendCredsModalVisible, setSendCredsModalVisible] = useState(false);
   const [selectedWorkerForCreds, setSelectedWorkerForCreds] = useState<WorkerItem | null>(null);
   const [recipientEmail, setRecipientEmail] = useState('');
-  const [tempPassword, setTempPassword] = useState('Staff@123');
-
+  
   // Send Salary Slip Modal State
   const [sendSlipModalVisible, setSendSlipModalVisible] = useState(false);
   const [selectedWorkerForSlip, setSelectedWorkerForSlip] = useState<WorkerItem | null>(null);
@@ -907,18 +906,24 @@ export const WorkersListScreen: React.FC = () => {
               }
 
               // 3. Set reporting_to on all other workers in the same unit
+              let reportingFailed = 0;
+              let reportingTotal = 0;
               if (worker.unit_code) {
                 const unitWorkers = workers.filter(
                   (w) => w.unit_code === worker.unit_code && w.emp_code !== worker.emp_code
                 );
                 if (unitWorkers.length > 0) {
-                  await Promise.allSettled(
+                  reportingTotal = unitWorkers.length;
+                  const results = await Promise.allSettled(
                     unitWorkers.map((w) =>
                       apiClient.patch(`${API_ENDPOINTS.EMPLOYEES}${w.emp_code}/`, {
                         reporting_to: worker.emp_code,
                       })
                     )
                   );
+                  reportingFailed = results.filter(
+                    (r) => r.status === 'rejected' || !(r.value as any)?.success
+                  ).length;
                 }
               }
 
@@ -928,7 +933,15 @@ export const WorkersListScreen: React.FC = () => {
                 message: isHindi
                   ? `${worker.emp_name} अब यूनिट ${worker.unit_code || ''} के सुपरवाइज़र हैं।\n\nइस यूनिट के सभी कर्मचारियों को उन्हें रिपोर्ट करने के लिए असाइन किया गया है, और अवकाश आवेदन अब समीक्षा के लिए सीधे उन्हें भेजे जाएंगे।`
                   : `${worker.emp_name} is now the Supervisor for Unit ${worker.unit_code || ''}.\n\nAll workers in this unit have been assigned to report to them, and leave applications will now be routed directly to them for review.`,
-                type: 'success',
+                ...(reportingFailed > 0
+                  ? {
+                      title: isHindi ? 'सुपरवाइज़र नियुक्त (अधूरा)' : 'Supervisor Appointed (Incomplete)',
+                      message: isHindi
+                        ? `${worker.emp_name} अब सुपरवाइज़र हैं, लेकिन ${reportingTotal} में से ${reportingFailed} कर्मचारियों को उन्हें रिपोर्ट करने के लिए असाइन नहीं किया जा सका। कृपया दोबारा प्रयास करें।`
+                        : `${worker.emp_name} is now the Supervisor, but ${reportingFailed} of ${reportingTotal} workers could not be assigned to report to them. Please try again.`,
+                    }
+                  : {}),
+                type: reportingFailed > 0 ? 'warning' : 'success',
                 buttons: [
                   {
                     text: isHindi ? 'पूर्ण' : 'Done',
@@ -964,7 +977,6 @@ export const WorkersListScreen: React.FC = () => {
   const handleOpenSendCredentials = (worker: WorkerItem) => {
     setSelectedWorkerForCreds(worker);
     setRecipientEmail(worker.emp_email_id || '');
-    setTempPassword('Staff@123');
     setSendCredsModalVisible(true);
   };
 
@@ -1527,7 +1539,7 @@ Please find below the summary of your official Salary Slip for ${mName} ${slipYe
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 You can also view and download your full printable PDF salary slip anytime by logging into the NG GLOBAL Mobile App:
-🔗 Portal: https://ihms.app
+🔗 Portal: https://payroll.coreal.in
 
 For any payroll queries, please reach out to the NG GLOBAL Accounts & HR Department.
 
@@ -1564,7 +1576,7 @@ NG GLOBAL Integrated Solutions`;
     }
   };
 
-  const buildCredentialMessage = (worker: WorkerItem, pass: string) => {
+  const buildCredentialMessage = (worker: WorkerItem) => {
     return {
       subject: `NG GLOBAL Portal - Login Credentials for ${worker.emp_name} (${worker.emp_code})`,
       body: `Hello ${worker.emp_name},
@@ -1572,14 +1584,14 @@ NG GLOBAL Integrated Solutions`;
 Welcome to the team! Below are your official NG GLOBAL mobile app login credentials:
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-• Portal / App Link: https://ihms.app
+• Portal / App Link: https://payroll.coreal.in
 • Login ID (Username): ${worker.emp_code}
-• Password: ${pass}
+• Password: the password set by your administrator (if you do not have it, use "Forgot Password" in the app or contact your HR)
 • Designation: ${worker.designation_code || worker.role || 'Staff'}
 • Assigned Site: ${worker.unit_code || 'Site Unit'}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Please download the NG GLOBAL app and sign in with the Login ID and Password provided above.
+Please download the NG GLOBAL app and sign in with the Login ID above.
 If you have any questions or need assistance, please contact your unit supervisor.
 
 Best regards,
@@ -1589,7 +1601,7 @@ NG GLOBAL Administration`,
 
   const handleSendEmail = async () => {
     if (!selectedWorkerForCreds) return;
-    const { subject, body } = buildCredentialMessage(selectedWorkerForCreds, tempPassword);
+    const { subject, body } = buildCredentialMessage(selectedWorkerForCreds);
     const emailTo = recipientEmail.trim();
     const mailtoUrl = `mailto:${encodeURIComponent(emailTo)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
@@ -2383,7 +2395,7 @@ NG GLOBAL Administration`,
                   <Text style={styles.credsPreviewLabel}>
                     {isHindi ? 'पोर्टल URL:' : 'Portal URL:'}
                   </Text>
-                  <Text style={styles.credsPreviewVal}>https://ihms.app</Text>
+                  <Text style={styles.credsPreviewVal}>https://payroll.coreal.in</Text>
                 </View>
                 <View style={styles.credsPreviewRow}>
                   <Text style={styles.credsPreviewLabel}>
@@ -2391,14 +2403,6 @@ NG GLOBAL Administration`,
                   </Text>
                   <Text style={[styles.credsPreviewVal, { color: '#C62828', fontWeight: '800' }]}>
                     {selectedWorkerForCreds?.emp_code}
-                  </Text>
-                </View>
-                <View style={styles.credsPreviewRow}>
-                  <Text style={styles.credsPreviewLabel}>
-                    {isHindi ? 'पासवर्ड:' : 'Password:'}
-                  </Text>
-                  <Text style={[styles.credsPreviewVal, { color: '#B45309', fontWeight: '800' }]}>
-                    {tempPassword}
                   </Text>
                 </View>
               </View>
@@ -2419,20 +2423,6 @@ NG GLOBAL Administration`,
                 />
               </View>
 
-              {/* Editable Temporary Password Input */}
-              <View style={{ marginBottom: 16 }}>
-                <Text style={styles.inputFieldLabel}>
-                  {isHindi ? 'भेजने के लिए अस्थायी पासवर्ड:' : 'Temporary Password to Send:'}
-                </Text>
-                <TextInput
-                  style={styles.modalTextInput}
-                  placeholder="Staff@123"
-                  placeholderTextColor="#94A3B8"
-                  value={tempPassword}
-                  onChangeText={setTempPassword}
-                  autoCapitalize="none"
-                />
-              </View>
 
               {/* Action Button: Send via Gmail */}
               <TouchableOpacity

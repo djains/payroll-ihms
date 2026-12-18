@@ -118,7 +118,7 @@ export const OfflineBanner: React.FC = () => {
         <Text style={styles.bannerText}>
           {isRestored
             ? (isHindi ? 'ऑनलाइन • इंटरनेट कनेक्ट हो गया है' : 'Back Online • Internet Connected')
-            : (isHindi ? 'इंटरनेट कनेक्शन नहीं है • ऑफ़लाइन मोड में काम कर रहा है' : 'No Internet Connection • Working in Offline Mode')}
+            : (isHindi ? 'इंटरनेट कनेक्शन नहीं है • कृपया इंटरनेट चालू करें' : 'No Internet Connection • Please reconnect to continue')}
         </Text>
       </View>
     </Animated.View>

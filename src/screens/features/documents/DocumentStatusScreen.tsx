@@ -274,17 +274,11 @@ export const DocumentStatusScreen: React.FC = () => {
   const totalCount = DOCUMENT_CATEGORIES.length;
   const percent = Math.round((approvedCount / totalCount) * 100);
 
-  // When active record is loaded or category switched, pre-fill from SQL
+  // When active record is loaded or category switched, start with an empty field.
+  // The saved value is shown separately ("Saved: ..."); it is often masked (e.g. "XXXX XXXX 1234"),
+  // so it must never be pre-filled and sent back to the server as the real number.
   useEffect(() => {
-    if (activeRecord) {
-      if (activeRecord.field1) {
-        setIdentifierInput(activeRecord.field1);
-      } else {
-        setIdentifierInput('');
-      }
-    } else {
-      setIdentifierInput('');
-    }
+    setIdentifierInput('');
     setPickedPhoto(null);
   }, [selectedCategory.key, activeRecord?.id, activeRecord?.field1]);
 
@@ -374,6 +368,25 @@ export const DocumentStatusScreen: React.FC = () => {
       return;
     }
 
+    // Aadhaar / PAN must be the full, real number (never a masked value)
+    const rawId = identifierInput.trim();
+    if (selectedCategory.key === 'adhar_card_upload' && rawId && !/^\d{12}$/.test(rawId.replace(/\s+/g, ''))) {
+      showToast({
+        type: 'warning',
+        title: isHindi ? 'आधार नंबर गलत है' : 'Invalid Aadhaar Number',
+        message: isHindi ? 'कृपया पूरा 12 अंकों का आधार नंबर दर्ज करें।' : 'Please enter the full 12-digit Aadhaar number.',
+      });
+      return;
+    }
+    if (selectedCategory.key === 'Pan_card_upload' && rawId && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(rawId.toUpperCase())) {
+      showToast({
+        type: 'warning',
+        title: isHindi ? 'PAN नंबर गलत है' : 'Invalid PAN Number',
+        message: isHindi ? 'कृपया सही PAN दर्ज करें (जैसे ABCDE1234F)।' : 'Please enter a valid PAN (e.g. ABCDE1234F).',
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const formData = new FormData();
@@ -393,15 +406,13 @@ export const DocumentStatusScreen: React.FC = () => {
 
       const res = await staffApi.uploadDocument(formData);
 
-      // Best effort sync for KYC
-      if (selectedCategory.key === 'adhar_card_upload') {
-        try {
-          await staffApi.submitKyc({ emp_code: empCode, aadhaar: identifierInput.trim() });
-        } catch {}
-      } else if (selectedCategory.key === 'Pan_card_upload') {
-        try {
-          await staffApi.submitKyc({ emp_code: empCode, pan: identifierInput.trim().toUpperCase() });
-        } catch {}
+      // Sync KYC only after the document itself was saved, and only with a real typed number
+      if (res.success && rawId) {
+        if (selectedCategory.key === 'adhar_card_upload') {
+          await staffApi.submitKyc({ emp_code: empCode, aadhaar: rawId.replace(/\s+/g, '') });
+        } else if (selectedCategory.key === 'Pan_card_upload') {
+          await staffApi.submitKyc({ emp_code: empCode, pan: rawId.toUpperCase() });
+        }
       }
 
       if (res.success) {

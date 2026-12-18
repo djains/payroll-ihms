@@ -363,14 +363,15 @@ export const SalarySlipScreen: React.FC = () => {
                       parseInt(r.year, 10) === active.year
                   ) || myRows[0];
 
+                  // Net pay only from the server (net_salary / Payment). Never use gross earnings
+                  // (tot_de_head / tot_earnings) as net: if both are missing, the screen computes
+                  // gross - deductions from the server totals instead.
                   const resolvedNet =
                     activeRecord.net_salary !== undefined && activeRecord.net_salary !== null
                       ? String(activeRecord.net_salary)
-                      : activeRecord.tot_de_head !== undefined
-                      ? String(activeRecord.tot_de_head)
-                      : activeRecord.tot_earnings !== undefined
-                      ? String(activeRecord.tot_earnings)
-                      : '0.00';
+                      : activeRecord.Payment !== undefined && activeRecord.Payment !== null
+                      ? String(activeRecord.Payment)
+                      : undefined;
 
                   setSalaryRecord(normalizeSalaryRecord({
                     ...activeRecord,

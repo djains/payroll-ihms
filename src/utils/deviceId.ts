@@ -10,7 +10,9 @@ let cachedDeviceId: string | null = null;
  */
 export async function getDeviceId(): Promise<string> {
   if (cachedDeviceId) return cachedDeviceId;
-  if (Platform.OS === 'android' && LiveLocationModule?.getDeviceId) {
+  // Android: ANDROID_ID. iOS: identifierForVendor kept in the Keychain (ios/IH/NGNativeModules.m),
+  // so every iPhone gets its own id and it survives a reinstall.
+  if ((Platform.OS === 'android' || Platform.OS === 'ios') && LiveLocationModule?.getDeviceId) {
     try {
       const id = await LiveLocationModule.getDeviceId();
       if (typeof id === 'string' && id.trim()) {
@@ -25,7 +27,7 @@ export async function getDeviceId(): Promise<string> {
 }
 
 export async function isDeviceGpsEnabled(): Promise<boolean> {
-  if (Platform.OS === 'android' && LiveLocationModule?.isGpsEnabled) {
+  if ((Platform.OS === 'android' || Platform.OS === 'ios') && LiveLocationModule?.isGpsEnabled) {
     try {
       return Boolean(await LiveLocationModule.isGpsEnabled());
     } catch {

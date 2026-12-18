@@ -341,6 +341,7 @@ export const TravelExpenseScreen: React.FC = () => {
       }
 
       // Also upload file receipt to conveyance-bills endpoint if photo was attached
+      let receiptFailed = false;
       if (receiptImage) {
         try {
           const now = new Date(travelDate);
@@ -356,11 +357,24 @@ export const TravelExpenseScreen: React.FC = () => {
             type: receiptImage.type,
           } as any);
 
-          await apiClient.upload('/api/attendance/conveyance-bills/upload/', formData);
+          const upRes = await apiClient.upload('/api/attendance/conveyance-bills/upload/', formData);
+          receiptFailed = !upRes.success;
         } catch {
-          // Travel plan was already saved
+          receiptFailed = true;
         }
       }
+
+      if (receiptFailed) {
+        // The claim itself is saved; tell the user the receipt photo did not reach the server.
+        showToast({
+          type: 'warning',
+          title: isHindi ? 'रसीद अपलोड नहीं हुई' : 'Receipt Not Uploaded',
+          message: isHindi
+            ? 'दावा सहेजा गया, लेकिन रसीद की फोटो अपलोड नहीं हो सकी। कृपया रसीद अपने एडमिन को भेजें।'
+            : 'Your claim was saved, but the receipt photo could not be uploaded. Please send the receipt to your admin.',
+          duration: 5000,
+        });
+      } else {
 
       showToast({
         type: 'success',
@@ -369,6 +383,7 @@ export const TravelExpenseScreen: React.FC = () => {
           ? `₹${amountVal} का यात्रा व्यय दावा एडमिन और वित्त अनुमोदन के लिए भेजा गया।`
           : `Conveyance claim for ₹${amountVal} forwarded for Admin & Finance approval.`,
       });
+      }
 
       // Reset and switch to history
       setOrigin('');

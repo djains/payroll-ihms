@@ -816,7 +816,7 @@ export const AddStaffScreen: React.FC = () => {
         }
       }
 
-      const finalPassword = password.trim() || 'Staff@123';
+      const finalPassword = password.trim();
 
       // 3. Register Employee with Live Backend API
       const payload = {
@@ -881,7 +881,7 @@ export const AddStaffScreen: React.FC = () => {
           const siteDisplay = selectedUnitObj?.unit_name || selectedUnitCode.trim() || 'Site Unit';
           const roleDisplay = selectedRole.trim() || 'Staff';
           const subject = `NG GLOBAL Portal - Login Credentials for ${empName.trim()} (${createdCode})`;
-          const body = `Hello ${empName.trim()},\n\nWelcome to the team! Below are your official NG GLOBAL mobile app login credentials:\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n• Portal / App Link: https://ihms.app\n• Login ID (Username): ${createdCode}\n• Password: ${finalPassword}\n• Designation: ${roleDisplay}\n• Assigned Site: ${siteDisplay}\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\nPlease download the NG GLOBAL app and sign in with the Login ID and Password provided above.\nIf you have any questions or need assistance, please contact your unit supervisor.\n\nBest regards,\nNG GLOBAL Administration`;
+          const body = `Hello ${empName.trim()},\n\nWelcome to the team! Below are your official NG GLOBAL mobile app login credentials:\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n• Portal / App Link: https://payroll.coreal.in\n• Login ID (Username): ${createdCode}\n• Password: ${finalPassword}\n• Designation: ${roleDisplay}\n• Assigned Site: ${siteDisplay}\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\nPlease download the NG GLOBAL app and sign in with the Login ID and Password provided above.\nIf you have any questions or need assistance, please contact your unit supervisor.\n\nBest regards,\nNG GLOBAL Administration`;
 
           const mailtoUrl = `mailto:${encodeURIComponent(emailTo)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 

@@ -52,8 +52,10 @@ export const PermissionChecklistScreen: React.FC = () => {
   const { height } = useWindowDimensions();
   const isCompact = height < 700;
   const [busy, setBusy] = useState(false);
+  // iOS only reaches this screen for the employee device lock (permissions are asked when needed).
+  const isIOS = Platform.OS === 'ios';
 
-  const items: PermItem[] = [
+  const allItems: PermItem[] = [
     {
       key: 'location',
       title: isHindi ? 'लोकेशन एक्सेस' : 'Location Access',
@@ -104,6 +106,8 @@ export const PermissionChecklistScreen: React.FC = () => {
         ]
       : []),
   ];
+
+  const items: PermItem[] = isIOS ? allItems.filter((i) => i.key === 'deviceLock') : allItems;
 
   const grantedCount = items.filter((i) => i.granted).length;
 
@@ -211,7 +215,13 @@ export const PermissionChecklistScreen: React.FC = () => {
         {/* Header */}
         <View style={styles.header}>
           <Text style={[styles.title, { fontSize: isCompact ? ms(18) : ms(20) }]}>
-            {isHindi ? 'अनुमतियां आवश्यक हैं' : 'Permissions Required'}
+            {isIOS
+              ? isHindi
+                ? 'डिवाइस सेटअप'
+                : 'Device Setup'
+              : isHindi
+              ? 'अनुमतियां आवश्यक हैं'
+              : 'Permissions Required'}
           </Text>
           <Text
             style={[
@@ -225,7 +235,11 @@ export const PermissionChecklistScreen: React.FC = () => {
             ]}
             numberOfLines={2}
           >
-            {isHindi
+            {isIOS
+              ? isHindi
+                ? 'जारी रखने के लिए इस फ़ोन को अपने कर्मचारी खाते से जोड़ें।'
+                : 'Link this phone to your employee account to continue.'
+              : isHindi
               ? 'ऐप एक्सेस अनलॉक करने के लिए नीचे दी गई सभी अनुमतियां दें।'
               : 'Allow all permissions below to unlock app access.'}
           </Text>
@@ -240,7 +254,11 @@ export const PermissionChecklistScreen: React.FC = () => {
             ]}
           >
             <Text style={[styles.progressText, { fontSize: ms(11.5) }]}>
-              {isHindi
+              {isIOS
+                ? isHindi
+                  ? `${items.length} में से ${grantedCount} पूर्ण`
+                  : `${grantedCount} of ${items.length} Completed`
+                : isHindi
                 ? `${items.length} में से ${grantedCount} अनुमतियां मिलीं`
                 : `${grantedCount} of ${items.length} Permissions Granted`}
             </Text>
@@ -354,6 +372,8 @@ export const PermissionChecklistScreen: React.FC = () => {
 
         {/* Footer Actions */}
         <View style={[styles.footer, { gap: isCompact ? ms(7) : ms(9) }]}>
+          {!isIOS && (
+          <>
           <TouchableOpacity
             style={[
               styles.primaryBtn,
@@ -385,6 +405,8 @@ export const PermissionChecklistScreen: React.FC = () => {
               {isHindi ? 'ऐप सेटिंग्स खोलें' : 'Open App Settings'}
             </Text>
           </TouchableOpacity>
+          </>
+          )}
 
           <TouchableOpacity
             style={[styles.logoutBtn, { paddingVertical: ms(4) }]}

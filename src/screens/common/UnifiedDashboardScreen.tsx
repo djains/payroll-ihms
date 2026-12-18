@@ -195,6 +195,11 @@ export const UnifiedDashboardScreen: React.FC = () => {
   const [dashboardAvatarError, setDashboardAvatarError] = useState<boolean>(false);
   // Pre-warm GPS so the punch screen gets a fresh, accurate fix instantly (never prompts for permission)
   useEffect(() => {
+    if (Platform.OS === 'ios') {
+      // iOS warm-up does nothing unless location was already allowed (it never prompts).
+      NativeModules.LiveLocationModule?.warmUpLocation?.();
+      return;
+    }
     if (Platform.OS !== 'android' || !NativeModules.LiveLocationModule?.warmUpLocation) return;
     PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION)
       .then((granted) => {

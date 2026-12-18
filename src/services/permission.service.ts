@@ -1,4 +1,47 @@
-import { Platform, PermissionsAndroid, Linking } from 'react-native';
+import { Platform, PermissionsAndroid, Linking, NativeModules } from 'react-native';
+
+// iOS: LiveLocationModule (ios/IH/NGNativeModules.m) reports real location/camera status.
+const IosNative = Platform.OS === 'ios' ? NativeModules.LiveLocationModule : null;
+
+type IosPermState = 'granted' | 'denied' | 'undetermined';
+
+async function getIosStatus(): Promise<{ location: IosPermState; camera: IosPermState }> {
+  try {
+    if (IosNative?.getPermissionStatus) {
+      return await IosNative.getPermissionStatus();
+    }
+  } catch (e) {
+    console.warn('[PermissionService] iOS status error:', e);
+  }
+  return { location: 'undetermined', camera: 'undetermined' };
+}
+
+/**
+ * iOS: asks for "While Using the App" location (system prompt only the first time).
+ * Returns 'granted', 'denied' or 'undetermined'.
+ */
+export async function requestIosLocationPermission(): Promise<IosPermState> {
+  try {
+    if (IosNative?.requestLocationPermission) {
+      return await IosNative.requestLocationPermission();
+    }
+  } catch (e) {
+    console.warn('[PermissionService] iOS location request error:', e);
+  }
+  return 'undetermined';
+}
+
+/** iOS: asks for camera access (system prompt only the first time). */
+export async function requestIosCameraPermission(): Promise<IosPermState> {
+  try {
+    if (IosNative?.requestCameraPermission) {
+      return await IosNative.requestCameraPermission();
+    }
+  } catch (e) {
+    console.warn('[PermissionService] iOS camera request error:', e);
+  }
+  return 'undetermined';
+}
 
 export interface AppPermissionStatus {
   location: boolean;
@@ -11,6 +54,14 @@ export interface AppPermissionStatus {
  * Checks all core permissions required by NG GLOBAL.
  */
 export async function checkAppPermissions(): Promise<AppPermissionStatus> {
+  if (Platform.OS === 'ios') {
+    // Real status. iOS asks for each permission when the feature is first used
+    // (punch screen -> location, selfie -> camera), as Apple requires.
+    const ios = await getIosStatus();
+    const location = ios.location === 'granted';
+    const camera = ios.camera === 'granted';
+    return { location, camera, notifications: true, allGranted: location && camera };
+  }
   if (Platform.OS !== 'android') {
     return {
       location: true,
@@ -62,6 +113,13 @@ export async function checkAppPermissions(): Promise<AppPermissionStatus> {
  * Requests all missing core permissions with system prompt.
  */
 export async function requestAppPermissions(): Promise<AppPermissionStatus> {
+  if (Platform.OS === 'ios') {
+    const loc = await requestIosLocationPermission();
+    const cam = await requestIosCameraPermission();
+    const location = loc === 'granted';
+    const camera = cam === 'granted';
+    return { location, camera, notifications: true, allGranted: location && camera };
+  }
   if (Platform.OS !== 'android') {
     return {
       location: true,

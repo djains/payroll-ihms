@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, BackHandler, AppState } from 'react-native';
+import { View, BackHandler, AppState, Platform } from 'react-native';
 import * as Keychain from 'react-native-keychain';
 import { styles } from './RootNavigator.styles';
 import { useAuthStore } from '../store/authStore';
@@ -214,12 +214,16 @@ const NavigationRouter: React.FC = () => {
     return () => sub.remove();
   }, [isAuthenticated, currentRoute.name, checkPermissions, isEmployeeUser, empCode, compCode, checkDeviceLockStatus]);
 
+  // iOS: permissions are requested when a feature needs them (Apple guideline 5.1.1), so only the
+  // employee device lock is required before entering the app.
   const allPermissionsGranted =
-    Boolean(permStatus?.location) &&
-    Boolean(permStatus?.camera) &&
-    Boolean(permStatus?.notifications) &&
-    Boolean(isBackgroundGranted) &&
-    (!isEmployeeUser || Boolean(isDeviceLocked));
+    Platform.OS === 'ios'
+      ? !isEmployeeUser || Boolean(isDeviceLocked)
+      : Boolean(permStatus?.location) &&
+        Boolean(permStatus?.camera) &&
+        Boolean(permStatus?.notifications) &&
+        Boolean(isBackgroundGranted) &&
+        (!isEmployeeUser || Boolean(isDeviceLocked));
 
   useEffect(() => {
     if (isAuthenticated && allPermissionsGranted && currentUser) {

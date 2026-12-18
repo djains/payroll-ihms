@@ -126,7 +126,9 @@ class ApiClient {
     const headers: Record<string, string> = {
       Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
     };
-    if (this.sessionCookie && resolvedUri.startsWith(base)) {
+    // Attach the session cookie only for our own API host (exact origin match, so a look-alike
+    // host such as "<api-host>.evil.com" never receives it).
+    if (this.sessionCookie && (resolvedUri === base || resolvedUri.startsWith(`${base}/`))) {
       headers['Cookie'] = this.sessionCookie;
     }
 

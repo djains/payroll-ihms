@@ -111,9 +111,9 @@ export const PanUploadScreen: React.FC = () => {
 
       const res = await staffApi.uploadDocument(formData);
 
-      // Best effort update in employee-kyc as well
+      // Update employee-kyc only when the document upload itself succeeded
       try {
-        await staffApi.submitKyc({
+        if (res.success) await staffApi.submitKyc({
           emp_code: empCode,
           pan: cleanPan,
         });

@@ -328,9 +328,9 @@ export const RolePermissionsScreen: React.FC = () => {
 
   const handleSavePermissions = async () => {
     if (!selectedRoleId) return;
-    setSaving(true);
     const selectedRole = roles.find((r) => r.id === selectedRoleId);
     if (!selectedRole) return;
+    setSaving(true);
 
     // Convert matrix state into deduplicated backend menu permissions (highest rank wins per menu_id)
     const permByMenuId = new Map<number, string>();

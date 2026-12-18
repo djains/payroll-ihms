@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   TouchableWithoutFeedback,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { useUpdateStore } from '../../store/updateStore';
 import {
@@ -24,6 +25,11 @@ export const UpdatePromptModal: React.FC = () => {
     downloadPercent,
     hideModal,
   } = useUpdateStore();
+
+  // Play Store in-app updates exist only on Android; iOS updates come from the App Store.
+  if (Platform.OS !== 'android') {
+    return null;
+  }
 
   if (!isModalVisible && !isDownloaded && !isDownloading) {
     return null;

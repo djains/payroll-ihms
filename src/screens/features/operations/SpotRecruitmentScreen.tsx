@@ -1,12 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, TouchableOpacity, Modal, ScrollView, Image } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, ScrollView } from 'react-native';
 import { styles } from './SpotRecruitmentScreen.styles';
 import { AppScreenContainer, AppHeader, AppButton, AppTextInput, AppIcon, CustomAlertModal } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
 import { useAuthStore } from '../../../store/authStore';
 import { useTenantStore } from '../../../store/tenantStore';
 import { showToast } from '../../../store/toastStore';
-import { colors } from '../../../theme/colors';
 import { supervisorApi, apiClient } from '../../../api';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { useTranslation } from '../../../i18n';
@@ -68,21 +67,15 @@ export const SpotRecruitmentScreen: React.FC = () => {
   const [branchName, setBranchName] = useState('');
 
   // 5. Real Camera Document Proofs State
-  const [capturedDocs, setCapturedDocs] = useState<Record<string, { uri: string; name: string; type: string } | null>>({
+  const [, setCapturedDocs] = useState<Record<string, { uri: string; name: string; type: string } | null>>({
     photo: null,
     aadhaar: null,
     police: null,
     passbook: null,
   });
-  const [activeDocKey, setActiveDocKey] = useState<string | null>(null);
-  const [activeDocLabel, setActiveDocLabel] = useState<string>('');
+  const [activeDocKey] = useState<string | null>(null);
+  const [activeDocLabel] = useState<string>('');
   const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState<boolean>(false);
-
-  const handlePressDocCard = (key: string, label: string) => {
-    setActiveDocKey(key);
-    setActiveDocLabel(label);
-    setIsPhotoPickerOpen(true);
-  };
 
   const openCameraPicker = () => {
     setIsPhotoPickerOpen(false);
@@ -147,7 +140,6 @@ export const SpotRecruitmentScreen: React.FC = () => {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const brandColor = colors.primary; // app theme (crimson)
   const unitCode = currentUser?.branchOrUnit || '';
   const supervisorName = currentUser?.name || currentUser?.username || '';
   const supervisorCode = currentUser?.username || '';
@@ -638,109 +630,8 @@ export const SpotRecruitmentScreen: React.FC = () => {
         />
       </View>
 
-      {/* ── Section 5: Mandatory On-Site Proofs ── */}
-      <View style={styles.card}>
-        <View style={styles.sectionHeaderRow}>
-          <View style={styles.sectionBadge}>
-            <Text style={styles.sectionBadgeText}>5</Text>
-          </View>
-          <Text style={styles.sectionTitle}>{isHindi ? 'ऑन-साइट दस्तावेज़ प्रमाण' : 'On-Site Document Proofs'}</Text>
-        </View>
-
-        {/* Row 1: Candidate Photo & Aadhaar Card */}
-        <View style={styles.photoRow}>
-          <TouchableOpacity
-            onPress={() => handlePressDocCard('photo', isHindi ? 'उम्मीदवार की फोटो' : 'Candidate Photo')}
-            style={[styles.photoCard, capturedDocs.photo && styles.photoCardAttached]}
-            activeOpacity={0.8}
-          >
-            {capturedDocs.photo ? (
-              <>
-                <Image source={{ uri: capturedDocs.photo.uri }} style={styles.docThumbnail} resizeMode="cover" />
-                <Text style={styles.photoCardBadge}>{isHindi ? 'फोटो संलग्न ✓' : 'PHOTO ATTACHED ✓'}</Text>
-                <Text style={styles.retakeText}>{isHindi ? 'दोबारा लेने के लिए टैप करें' : 'Tap to Retake'}</Text>
-              </>
-            ) : (
-              <>
-                <AppIcon name="camera" size={24} color={brandColor} />
-                <Text style={styles.photoCardText}>{isHindi ? 'उम्मीदवार की फोटो' : 'Candidate Photo'}</Text>
-                <Text style={{ fontSize: 10, color: '#64748B' }}>
-                  {isHindi ? 'फोटो लेने के लिए टैप करें' : 'Tap to Snap Photo'}
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => handlePressDocCard('aadhaar', isHindi ? 'आधार कार्ड' : 'Aadhaar Card')}
-            style={[styles.photoCard, capturedDocs.aadhaar && styles.photoCardAttached]}
-            activeOpacity={0.8}
-          >
-            {capturedDocs.aadhaar ? (
-              <>
-                <Image source={{ uri: capturedDocs.aadhaar.uri }} style={styles.docThumbnail} resizeMode="cover" />
-                <Text style={styles.photoCardBadge}>{isHindi ? 'आधार संलग्न ✓' : 'AADHAAR ATTACHED ✓'}</Text>
-                <Text style={styles.retakeText}>{isHindi ? 'दोबारा लेने के लिए टैप करें' : 'Tap to Retake'}</Text>
-              </>
-            ) : (
-              <>
-                <AppIcon name="document" size={24} color={brandColor} />
-                <Text style={styles.photoCardText}>{isHindi ? 'आधार कार्ड' : 'Aadhaar Card'}</Text>
-                <Text style={{ fontSize: 10, color: '#64748B' }}>
-                  {isHindi ? 'कार्ड की फोटो लें' : 'Tap to Snap Card'}
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
-
-        {/* Row 2: Police Token & Bank Passbook */}
-        <View style={styles.photoRow}>
-          <TouchableOpacity
-            onPress={() => handlePressDocCard('police', isHindi ? 'पुलिस सत्यापन' : 'Police Verification')}
-            style={[styles.photoCard, capturedDocs.police && styles.photoCardAttached]}
-            activeOpacity={0.8}
-          >
-            {capturedDocs.police ? (
-              <>
-                <Image source={{ uri: capturedDocs.police.uri }} style={styles.docThumbnail} resizeMode="cover" />
-                <Text style={styles.photoCardBadge}>{isHindi ? 'टोकन संलग्न ✓' : 'TOKEN ATTACHED ✓'}</Text>
-                <Text style={styles.retakeText}>{isHindi ? 'दोबारा लेने के लिए टैप करें' : 'Tap to Retake'}</Text>
-              </>
-            ) : (
-              <>
-                <AppIcon name="shield" size={24} color={brandColor} />
-                <Text style={styles.photoCardText}>{isHindi ? 'पुलिस टोकन' : 'Police Token'}</Text>
-                <Text style={{ fontSize: 10, color: '#64748B' }}>
-                  {isHindi ? 'दस्तावेज़ की फोटो लें' : 'Tap to Snap Doc'}
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => handlePressDocCard('passbook', isHindi ? 'बैंक पासबुक' : 'Bank Passbook')}
-            style={[styles.photoCard, capturedDocs.passbook && styles.photoCardAttached]}
-            activeOpacity={0.8}
-          >
-            {capturedDocs.passbook ? (
-              <>
-                <Image source={{ uri: capturedDocs.passbook.uri }} style={styles.docThumbnail} resizeMode="cover" />
-                <Text style={styles.photoCardBadge}>{isHindi ? 'पासबुक संलग्न ✓' : 'PASSBOOK ATTACHED ✓'}</Text>
-                <Text style={styles.retakeText}>{isHindi ? 'दोबारा लेने के लिए टैप करें' : 'Tap to Retake'}</Text>
-              </>
-            ) : (
-              <>
-                <AppIcon name="bank" size={24} color={brandColor} />
-                <Text style={styles.photoCardText}>{isHindi ? 'बैंक पासबुक' : 'Bank Passbook'}</Text>
-                <Text style={{ fontSize: 10, color: '#64748B' }}>
-                  {isHindi ? 'पेज की फोटो लें' : 'Tap to Snap Page'}
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
+      {/* On-site document photos are hidden: the recruitment API does not accept files yet, so
+          photos taken here were never sent. Re-enable once the backend stores them. */}
 
       {/* ── Clean Submit Section ── */}
       <View style={styles.submitCard}>

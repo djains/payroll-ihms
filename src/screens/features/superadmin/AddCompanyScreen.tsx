@@ -43,7 +43,7 @@ export const AddCompanyScreen: React.FC = () => {
 
   // Step 3: Root Admin Credentials (accounts_user)
   const [adminUserId, setAdminUserId] = useState('');
-  const [adminPassword, setAdminPassword] = useState('Admin@123');
+  const [adminPassword, setAdminPassword] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});

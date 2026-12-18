@@ -1,3 +1,4 @@
+import FirebaseCore
 import UIKit
 
 @main
@@ -6,6 +7,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
-    true
+    // Push notifications (Firebase Cloud Messaging) need Firebase configured before React Native starts.
+    if FirebaseApp.app() == nil {
+      FirebaseApp.configure()
+    }
+    return true
   }
 }

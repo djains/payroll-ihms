@@ -57,7 +57,7 @@ export const CreateRoleScreen: React.FC = () => {
     try {
       const res = await superadminApi.createRole({
         name: roleName.trim(),
-        approval_level: '1',
+        approval_level: String(selectedLevel),
       });
 
       if (res.success) {

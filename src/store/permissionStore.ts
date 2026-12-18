@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { create } from './createStore';
 import * as Keychain from 'react-native-keychain';
 import {
@@ -65,8 +66,10 @@ export const usePermissionStore = create<PermissionStoreState>((set, get) => ({
       const status = await checkAppPermissions();
       const bgGranted = await checkBackgroundLocationPermission();
 
-      // Compulsory permissions: Location & Camera (strictly mandatory for geofenced attendance & live selfie verification)
-      const hasCompulsory = status.location && status.camera;
+      // Compulsory permissions: Location & Camera (strictly mandatory for geofenced attendance & live selfie verification).
+      // iOS: Apple requires asking at the moment a feature needs it (punch -> location, selfie -> camera),
+      // so the app is never blocked behind a permission screen there.
+      const hasCompulsory = Platform.OS === 'ios' || (status.location && status.camera);
 
       if (hasCompulsory) {
         // All compulsory permissions are granted
@@ -93,7 +96,7 @@ export const usePermissionStore = create<PermissionStoreState>((set, get) => ({
     try {
       const updatedStatus = await requestAppPermissions();
       const bgGranted = await checkBackgroundLocationPermission();
-      const hasCompulsory = updatedStatus.location && updatedStatus.camera;
+      const hasCompulsory = Platform.OS === 'ios' || (updatedStatus.location && updatedStatus.camera);
 
       if (hasCompulsory) {
         await get().markAsSeen();
@@ -144,8 +147,8 @@ export const usePermissionStore = create<PermissionStoreState>((set, get) => ({
 
   hideModal: () => {
     const { status } = get();
-    // Modal can only be dismissed if compulsory permissions are granted
-    if (status?.location && status?.camera) {
+    // Modal can only be dismissed if compulsory permissions are granted (iOS: always dismissible)
+    if (Platform.OS === 'ios' || (status?.location && status?.camera)) {
       set({ isModalVisible: false });
     }
   },

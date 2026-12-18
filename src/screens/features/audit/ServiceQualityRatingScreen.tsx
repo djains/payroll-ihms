@@ -125,10 +125,10 @@ export const ServiceQualityRatingScreen: React.FC = () => {
     if (!hasSignature) {
       showToast({
         type: 'warning',
-        title: isHindi ? 'हस्ताक्षर आवश्यक' : 'Signature Required',
+        title: isHindi ? 'पुष्टि आवश्यक' : 'Confirmation Required',
         message: isHindi
-          ? 'कृपया सबमिट करने से पहले क्लाइंट प्राधिकारी के डिजिटल सत्यापन की पुष्टि करें।'
-          : 'Please confirm digital client authority verification before submitting.',
+          ? 'कृपया सबमिट करने से पहले पुष्टि करें कि क्लाइंट प्रतिनिधि ने रेटिंग देखी है।'
+          : 'Please confirm that the client representative reviewed this rating before submitting.',
       });
       return;
     }
@@ -333,7 +333,7 @@ export const ServiceQualityRatingScreen: React.FC = () => {
 
         {/* ── Enterprise Client Authority Sign-Off Card ── */}
         <Text style={styles.inputLabel}>
-          {isHindi ? 'क्लाइंट प्राधिकारी हस्ताक्षर' : 'Client Authority Sign-Off'}{' '}
+          {isHindi ? 'क्लाइंट पुष्टि' : 'Client Confirmation'}{' '}
           <Text style={styles.inputRequired}>*</Text>
         </Text>
 
@@ -351,16 +351,16 @@ export const ServiceQualityRatingScreen: React.FC = () => {
               <Text style={styles.signCardTitle}>
                 {hasSignature
                   ? (isHindi ? 'क्लाइंट सत्यापन पूर्ण' : 'Client Verification Confirmed')
-                  : (isHindi ? 'डिजिटल प्राधिकारी प्राधिकरण' : 'Digital Authority Authorization')}
+                  : (isHindi ? 'क्लाइंट समीक्षा की पुष्टि' : 'Confirm Client Review')}
               </Text>
               <Text style={styles.signCardSub}>
                 {hasSignature
                   ? (isHindi
-                      ? `${clientRepresentative || 'क्लाइंट मैनेजर'} द्वारा डिवाइस पर प्रमाणित`
-                      : `Authenticated on-device by ${clientRepresentative || 'Client Manager'}`)
+                      ? `${clientRepresentative || 'क्लाइंट मैनेजर'} के साथ पुष्टि की गई`
+                      : `Confirmed with ${clientRepresentative || 'Client Manager'}`)
                   : (isHindi
-                      ? 'डेटाबेस सबमिशन से पहले प्रतिनिधि हस्ताक्षर आवश्यक है'
-                      : 'Requires representative sign-off before database submission')}
+                      ? 'पुष्टि करें कि क्लाइंट प्रतिनिधि ने ये रेटिंग देखी हैं'
+                      : 'Confirm that the client representative reviewed these ratings')}
               </Text>
             </View>
           </View>
@@ -375,18 +375,18 @@ export const ServiceQualityRatingScreen: React.FC = () => {
               <View style={styles.signedContentWrap}>
                 <View style={styles.signatureScriptBox}>
                   <Text style={styles.signatureScriptText}>
-                    {clientRepresentative || (isHindi ? 'क्लाइंट हस्ताक्षर' : 'Client Sign-Off')}
+                    {clientRepresentative || (isHindi ? 'क्लाइंट पुष्टि' : 'Client Confirmed')}
                   </Text>
                   <View style={styles.signatureUnderline} />
                 </View>
                 <View style={styles.signedBadgePill}>
                   <AppIcon name="shield" size={13} color="#15803D" />
                   <Text style={styles.signedBadgeText}>
-                    {isHindi ? 'प्रमाणित हस्ताक्षर' : 'AUTHENTICATED SIGNATURE'}
+                    {isHindi ? 'पुष्टि की गई' : 'CONFIRMED'}
                   </Text>
                 </View>
                 <Text style={styles.signatureClearHint}>
-                  {isHindi ? 'हटाने या दोबारा हस्ताक्षर के लिए टैप करें' : 'Tap to clear or re-sign'}
+                  {isHindi ? 'हटाने के लिए टैप करें' : 'Tap to undo'}
                 </Text>
               </View>
             ) : (
@@ -395,12 +395,12 @@ export const ServiceQualityRatingScreen: React.FC = () => {
                   <AppIcon name="edit" size={20} color="#C62828" />
                 </View>
                 <Text style={styles.signaturePlaceholder}>
-                  {isHindi ? 'अधिकृत करने और हस्ताक्षर कैप्चर करने के लिए टैप करें' : 'Tap to Authorize & Capture Signature'}
+                  {isHindi ? 'क्लाइंट समीक्षा की पुष्टि के लिए टैप करें' : 'Tap to confirm the client reviewed this'}
                 </Text>
                 <Text style={styles.signatureSubText}>
                   {isHindi
-                    ? `${unitName || 'क्लाइंट साइट'} की ओर से डिजिटल हस्ताक्षर`
-                    : `Digital sign-off on behalf of ${unitName || 'Client Site'}`}
+                    ? `${unitName || 'क्लाइंट साइट'} के प्रतिनिधि द्वारा`
+                    : `By the representative of ${unitName || 'Client Site'}`}
                 </Text>
               </View>
             )}

@@ -297,7 +297,7 @@ export const MusterRollScreen: React.FC = () => {
         <AppButton
           title={
             isSubmitting
-              ? (isHindi ? 'सबमिट हो रहा है...' : 'Submitting to MySQL...')
+              ? (isHindi ? 'सबमिट हो रहा है...' : 'Submitting...')
               : (isHindi ? 'शिफ्ट मस्टर रोल सबमिट करें' : 'Submit Shift Muster Roll')
           }
           onPress={handleSubmitMuster}
