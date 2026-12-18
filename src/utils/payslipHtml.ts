@@ -1,10 +1,17 @@
-import { IHMS_LOGO_BASE64, IHMS_STAMP_BASE64 } from './logoBase64';
-
 /**
  * payslipHtml.ts
  * 1:1 Authentic Crystal Reports Replica (Salary_Slip.rpt / Salary_Slip.json - Image 1 Layout)
  * Used across both Employee Salary Slip view and Company Admin Salary Slip view.
  */
+
+function escapeHtml(val: unknown): string {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 // Helper to convert number to Indian Currency Words
 export function numberToIndianWords(num: number): string {
@@ -48,7 +55,12 @@ export function numberToIndianWords(num: number): string {
   };
 
   const integerPart = Math.floor(num);
-  return inWords(integerPart).trim() + ' ONLY';
+  const paisePart = Math.round((num - integerPart) * 100);
+  const rupeesText = inWords(integerPart).trim();
+  if (paisePart > 0) {
+    return `${rupeesText} AND ${inWords(paisePart).trim()} PAISE ONLY`;
+  }
+  return `${rupeesText} ONLY`;
 }
 
 export interface PayslipDataInput {
@@ -133,38 +145,41 @@ export function generateCrystalPayslipHtml(
     companyName?: string;
     companyAddress1?: string;
     companyAddress2?: string;
+    companyLogo?: string;
   }
 ): string {
-  const compName = options?.companyName || 'NG GLOBAL INTEGRATED SOLUTIONS INDIA PRIVATE LIMITED';
-  const compAddr1 = options?.companyAddress1 || '304, 3RD FLOOR, NYATI MILLENNIUM, DATTA MANDIR CHOWK';
-  const compAddr2 = options?.companyAddress2 || 'VIMAN NAGAR, PUNE -411014,PUNE,MAHARASHTRA';
+  const compName = escapeHtml(options?.companyName || 'Company');
+  const compAddr1 = escapeHtml(options?.companyAddress1 || '');
+  const compAddr2 = escapeHtml(options?.companyAddress2 || '');
+  const compLogo = escapeHtml(options?.companyLogo || data.company_logo || '');
 
-  const mLabel =
+  const mLabel = escapeHtml(
     data.month_label ||
-    (data.month && data.year ? `Month ${data.month} ${data.year}` : 'January 2025');
+      (data.month && data.year ? `Month ${data.month} ${data.year}` : '')
+  );
 
   // Employee Metadata: strictly use real data passed by admin/user/SQL; clean dash '—' if empty
-  const recEmpCode = data.emp_code || data.Emp_Code || '—';
-  const recEmpName = data.emp_name || data.Emp_Name || '—';
-  const recDesignation = (data.job_type || data.designation || data.grade || 'Staff').toUpperCase();
-  const recFatherName = (data.emp_father || data.Emp_Father || data.emp_father_name || data.Emp_Father_Name || '—').toUpperCase();
-  const recJoiningDate = data.joining_date || data.Joining_Date || data.joining_date_str || '—';
+  const recEmpCode = escapeHtml(data.emp_code || data.Emp_Code || '—');
+  const recEmpName = escapeHtml(data.emp_name || data.Emp_Name || '—');
+  const recDesignation = escapeHtml((data.job_type || data.designation || data.grade || 'Staff').toUpperCase());
+  const recFatherName = escapeHtml((data.emp_father || data.Emp_Father || data.emp_father_name || data.Emp_Father_Name || '—').toUpperCase());
+  const recJoiningDate = escapeHtml(data.joining_date || data.Joining_Date || data.joining_date_str || '—');
 
   // Bank Info: real data or clean dash
   const rawAc = String(data.bank_account || data.BANK_EMP_AC_CODE || data.Bank_Ac_No || data.bank_ac_no || '');
   const maskedAc = rawAc.length > 4 ? `XXXXXXX${rawAc.slice(-4)}` : rawAc;
   const bName = data.bank_name || data.PF_BANK_NAME || data.Bank_holder_name || '';
   const bBranch = data.bank_branch || data.BANK_BRANCH || '';
-  const recBankDetails = [maskedAc, bName, bBranch].filter(Boolean).join(',') || '—';
+  const recBankDetails = escapeHtml([maskedAc, bName, bBranch].filter(Boolean).join(',') || '—');
 
-  const recClient = (data.client || data.Client || '—').toUpperCase();
-  const recState = (data.state || data.State || data.UnitState || 'Maharashtra').toUpperCase();
-  const recLocation = (data.location || data.Unit_City || data.city || '—').toUpperCase();
+  const recClient = escapeHtml((data.client || data.Client || '—').toUpperCase());
+  const recState = escapeHtml((data.state || data.State || data.UnitState || '—').toUpperCase());
+  const recLocation = escapeHtml((data.location || data.Unit_City || data.city || '—').toUpperCase());
 
-  const recPan = data.pan || data.PAN_No || data.EMP_NEW_PAN_NO || data.pan_no || '—';
-  const recPfNo = data.pf_no || data.PF_No || data.PF_NUMBER || '—';
-  const recEsicNo = data.esic_no || data.ESI_No || data.ESIC_NUMBER || '—';
-  const recUanNo = data.uan_no || data.UAN_No || '—';
+  const recPan = escapeHtml(data.pan || data.PAN_No || data.EMP_NEW_PAN_NO || data.pan_no || '—');
+  const recPfNo = escapeHtml(data.pf_no || data.PF_No || data.PF_NUMBER || '—');
+  const recEsicNo = escapeHtml(data.esic_no || data.ESI_No || data.ESIC_NUMBER || '—');
+  const recUanNo = escapeHtml(data.uan_no || data.UAN_No || '—');
   const isNumProvided = (v: any) =>
     v !== undefined && v !== null && String(v).trim() !== '' && !isNaN(Number(v));
   const numOf = (v: any, fallback = 0) => (isNumProvided(v) ? Number(v) : fallback);
@@ -174,7 +189,7 @@ export function generateCrystalPayslipHtml(
     data.de_head1 !== undefined ||
     data.tot_de_head !== undefined ||
     data.dpf_employee !== undefined ||
-    data.labels !== undefined ||
+    (Boolean(data.labels) && typeof data.labels === 'object' && Object.keys(data.labels).length > 0) ||
     data.head1 !== undefined;
 
   // 1. Attendance Days strictly from SQL
@@ -245,8 +260,9 @@ export function generateCrystalPayslipHtml(
         (i <= 2 && (isNumProvided(rawRate) || isNumProvided(rawEarned)));
 
       if (includeRow) {
-        rateRows.push({ label: lbl || `HEAD ${i}`, amount: rateAmt });
-        earnRows.push({ label: lbl || `HEAD ${i}`, amount: earnedAmt });
+        const safeLbl = escapeHtml(lbl || `HEAD ${i}`);
+        rateRows.push({ label: safeLbl, amount: rateAmt });
+        earnRows.push({ label: safeLbl, amount: earnedAmt });
         rateSum += rateAmt;
         earnedSum += earnedAmt;
       }
@@ -351,17 +367,10 @@ export function generateCrystalPayslipHtml(
     : numOf(data.absent_attendance_total ?? data.fine ?? data.deduction, 0);
   const advanceVal = numOf(data.advance ?? data.EMP_ADVANCE_PAYMENT ?? data.advance_payment, 0);
 
-  const totalDeductionsVal = hasStaffProData
-    ? Math.round(
-        (pfVal +
-          (pfEmployerVal > 0 ? pfEmployerVal : 0) +
-          esicVal +
-          (esicEmployerVal > 0 ? esicEmployerVal : 0) +
-          ptVal +
-          lwfVal +
-          advanceVal) *
-          100
-      ) / 100
+  const totalDeductionsVal = isNumProvided(data.tot_dd_head ?? data.tot_deductions)
+    ? Math.max(0, numOf(data.tot_dd_head ?? data.tot_deductions, 0))
+    : hasStaffProData
+    ? Math.round((pfVal + esicVal + ptVal + lwfVal + advanceVal) * 100) / 100
     : Math.round((pfVal + esicVal + ptVal + lwfVal + otherDeductionVal + advanceVal) * 100) / 100;
 
   // 5. Net Salary strictly from backend SQL (net_salary / Payment), never overwritten
@@ -644,9 +653,7 @@ export function generateCrystalPayslipHtml(
         <!-- Official Header with Authentic NG GLOBAL Logo & Company Details -->
         <table class="header-table">
           <tr>
-            <td class="header-logo-cell">
-              <img src="${IHMS_LOGO_BASE64}" alt="NG GLOBAL" class="header-logo-img" />
-            </td>
+            ${compLogo ? `<td class="header-logo-cell"><img src="${compLogo}" alt="${compName}" class="header-logo-img" /></td>` : ''}
             <td class="header-info-cell">
               <div class="comp-title">${compName}</div>
               <div class="comp-address">${compAddr1}</div>

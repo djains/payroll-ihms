@@ -38,7 +38,7 @@ export const styles = StyleSheet.create({
     color: '#64748B',
   },
   tabTextActive: {
-    color: '#0D9488',
+    color: '#C62828',
     fontWeight: '800',
   },
   tabBadge: {
@@ -48,7 +48,7 @@ export const styles = StyleSheet.create({
     borderRadius: borderRadius.full,
   },
   tabBadgeActive: {
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#F2C6C6',
   },
   tabBadgeText: {
     fontSize: 10,
@@ -56,7 +56,7 @@ export const styles = StyleSheet.create({
     color: '#475569',
   },
   tabBadgeTextActive: {
-    color: '#0D9488',
+    color: '#C62828',
   },
 
   // Form Section Card
@@ -242,7 +242,7 @@ export const styles = StyleSheet.create({
     width: ms(24),
     height: ms(24),
     borderRadius: borderRadius.md,
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#F2C6C6',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -314,7 +314,7 @@ export const styles = StyleSheet.create({
     width: ms(16),
     height: ms(16),
     borderRadius: ms(8),
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#F2C6C6',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -367,17 +367,17 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: ms(4),
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#F2C6C6',
     paddingHorizontal: ms(7),
     paddingVertical: ms(2.5),
     borderRadius: borderRadius.xs,
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: '#F2C6C6',
     alignSelf: 'flex-start',
   },
   taskTypeTagText: {
     fontSize: 9.5,
-    color: '#0F766E',
+    color: '#C62828',
     fontWeight: '700',
   },
   historyItemRight: {

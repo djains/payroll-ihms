@@ -7,18 +7,20 @@ import {
   Image,
 } from 'react-native';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './PettyCashScreen.styles';
 import { AppScreenContainer, AppButton, AppTextInput, AppIcon, CustomAlertModal } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
 import { useAuthStore } from '../../../store/authStore';
-import { useTenantStore } from '../../../store/tenantStore';
 import { showToast } from '../../../store/toastStore';
 import { staffApi } from '../../../api/staff.api';
 import { colors } from '../../../theme/colors';
+import { ms } from '../../../theme/responsive';
+import { useTranslation } from '../../../i18n';
 
 export const PettyCashScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
   const { currentUser } = useAuthStore();
-  const { currentCompany } = useTenantStore();
   const { goBack } = useNavigation();
 
   const [activeTab, setActiveTab] = useState<'NEW_CLAIM' | 'MY_HISTORY'>('NEW_CLAIM');
@@ -42,7 +44,7 @@ export const PettyCashScreen: React.FC = () => {
   const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState(false);
 
   const empCode = currentUser?.empCode || currentUser?.username || '';
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   // Fetch real Petty Cash claims from MySQL via backend
   const fetchMyClaims = async () => {
@@ -89,8 +91,8 @@ export const PettyCashScreen: React.FC = () => {
             });
             showToast({
               type: 'success',
-              title: 'Bill Photo Attached',
-              message: 'Preview below before submitting to database.',
+              title: isHindi ? 'बिल फोटो संलग्न' : 'Bill Photo Attached',
+              message: isHindi ? 'डेटाबेस में सबमिट करने से पहले नीचे पूर्वावलोकन देखें।' : 'Preview below before submitting to database.',
             });
           }
         }
@@ -113,8 +115,8 @@ export const PettyCashScreen: React.FC = () => {
           });
           showToast({
             type: 'success',
-            title: 'Bill Photo Selected',
-            message: 'Preview below before submitting to database.',
+            title: isHindi ? 'बिल फोटो चयनित' : 'Bill Photo Selected',
+            message: isHindi ? 'डेटाबेस में सबमिट करने से पहले नीचे पूर्वावलोकन देखें।' : 'Preview below before submitting to database.',
           });
         }
       });
@@ -125,15 +127,27 @@ export const PettyCashScreen: React.FC = () => {
   const handleSubmit = async () => {
     const amountNum = parseFloat(amount);
     if (!merchant.trim()) {
-      showToast({ type: 'warning', title: 'Missing Shop', message: 'Please enter shop or vendor name.' });
+      showToast({
+        type: 'warning',
+        title: isHindi ? 'दुकान का नाम आवश्यक' : 'Missing Shop',
+        message: isHindi ? 'कृपया दुकान या विक्रेता का नाम दर्ज करें।' : 'Please enter shop or vendor name.',
+      });
       return;
     }
     if (!itemPurchased.trim()) {
-      showToast({ type: 'warning', title: 'Missing Item', message: 'Please enter items purchased.' });
+      showToast({
+        type: 'warning',
+        title: isHindi ? 'आइटम आवश्यक' : 'Missing Item',
+        message: isHindi ? 'कृपया खरीदे गए आइटम का नाम दर्ज करें।' : 'Please enter items purchased.',
+      });
       return;
     }
     if (isNaN(amountNum) || amountNum <= 0) {
-      showToast({ type: 'warning', title: 'Invalid Amount', message: 'Please enter a valid expense amount.' });
+      showToast({
+        type: 'warning',
+        title: isHindi ? 'अमान्य राशि' : 'Invalid Amount',
+        message: isHindi ? 'कृपया मान्य खर्च राशि दर्ज करें।' : 'Please enter a valid expense amount.',
+      });
       return;
     }
 
@@ -163,12 +177,6 @@ export const PettyCashScreen: React.FC = () => {
           name: receiptPhoto.name,
           type: receiptPhoto.type,
         } as any);
-      } else {
-        formData.append('qr_image', {
-          uri: 'https://via.placeholder.com/300.png',
-          name: 'receipt_placeholder.png',
-          type: 'image/png',
-        } as any);
       }
 
       const res = await staffApi.submitPettyCash(formData);
@@ -176,10 +184,10 @@ export const PettyCashScreen: React.FC = () => {
       if (res.success) {
         const backendMsg =
           (res.data && (res.data.status || res.data.message)) ||
-          'Request Send Successfully...!!!';
+          (isHindi ? 'अनुरोध सफलतापूर्वक भेजा गया!' : 'Request Send Successfully...!!!');
         showToast({
           type: 'success',
-          title: 'Success',
+          title: isHindi ? 'सफलता' : 'Success',
           message: backendMsg,
         });
         setMerchant('');
@@ -189,10 +197,10 @@ export const PettyCashScreen: React.FC = () => {
         fetchMyClaims();
         setActiveTab('MY_HISTORY');
       } else {
-        const backendErr = res.error || 'Claim could not be processed.';
+        const backendErr = res.error || (isHindi ? 'दावा संसाधित नहीं हो सका।' : 'Claim could not be processed.');
         showToast({
           type: 'warning',
-          title: 'Notice',
+          title: isHindi ? 'सूचना' : 'Notice',
           message: backendErr,
         });
         fetchMyClaims();
@@ -202,8 +210,8 @@ export const PettyCashScreen: React.FC = () => {
       console.warn('[PettyCash] Submit error:', e);
       showToast({
         type: 'error',
-        title: 'Submission Failed',
-        message: e?.message || 'Network error while submitting to database.',
+        title: isHindi ? 'सबमिट विफल' : 'Submission Failed',
+        message: e?.message || (isHindi ? 'डेटाबेस में सबमिट करते समय नेटवर्क त्रुटि।' : 'Network error while submitting to database.'),
       });
     } finally {
       setSubmitting(false);
@@ -226,7 +234,7 @@ export const PettyCashScreen: React.FC = () => {
             activeOpacity={0.7}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
-            <AppIcon name="arrowLeft" size={20} color="#0F172A" />
+            <Ionicons name="chevron-back" size={ms(20)} color="#C62828" />
           </TouchableOpacity>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text
@@ -235,7 +243,7 @@ export const PettyCashScreen: React.FC = () => {
               adjustsFontSizeToFit
               minimumFontScale={0.85}
             >
-              Petty Cash Claims
+              {isHindi ? 'खुदरा नकद दावे' : 'Petty Cash Claims'}
             </Text>
           </View>
         </View>
@@ -258,7 +266,7 @@ export const PettyCashScreen: React.FC = () => {
             color={activeTab === 'NEW_CLAIM' ? brandColor : '#64748B'}
           />
           <Text style={[styles.tabText, activeTab === 'NEW_CLAIM' && { color: brandColor, fontWeight: '800' }]}>
-            New Claim
+            {isHindi ? 'नया दावा' : 'New Claim'}
           </Text>
         </TouchableOpacity>
 
@@ -276,7 +284,7 @@ export const PettyCashScreen: React.FC = () => {
             color={activeTab === 'MY_HISTORY' ? brandColor : '#64748B'}
           />
           <Text style={[styles.tabText, activeTab === 'MY_HISTORY' && { color: brandColor, fontWeight: '800' }]}>
-            My Claims ({claimsList.length})
+            {isHindi ? `मेरे दावे (${claimsList.length})` : `My Claims (${claimsList.length})`}
           </Text>
         </TouchableOpacity>
       </View>
@@ -286,28 +294,28 @@ export const PettyCashScreen: React.FC = () => {
         <View style={styles.card}>
           <View style={styles.formSectionTitleRow}>
             <AppIcon name="document" size={16} color={brandColor} />
-            <Text style={styles.formSectionTitle}>EXPENSE DETAILS</Text>
+            <Text style={styles.formSectionTitle}>{isHindi ? 'खर्च विवरण' : 'EXPENSE DETAILS'}</Text>
           </View>
 
           <AppTextInput
-            label="Merchant / Shop Name"
-            placeholder="e.g. Metro Stationery Mart"
+            label={isHindi ? 'व्यापारी / दुकान का नाम' : 'Merchant / Shop Name'}
+            placeholder={isHindi ? 'उदा. मेट्रो स्टेशनरी मार्ट' : 'e.g. Metro Stationery Mart'}
             value={merchant}
             onChangeText={setMerchant}
             iconLeft="building"
           />
 
           <AppTextInput
-            label="Item Purchased / Description"
-            placeholder="e.g. Gate visitor register, cleaning liquid, battery"
+            label={isHindi ? 'खरीदा गया आइटम / विवरण' : 'Item Purchased / Description'}
+            placeholder={isHindi ? 'उदा. गेट विज़िटर रजिस्टर, सफाई लिक्विड, बैटरी' : 'e.g. Gate visitor register, cleaning liquid, battery'}
             value={itemPurchased}
             onChangeText={setItemPurchased}
             iconLeft="document"
           />
 
           <AppTextInput
-            label="Amount in Rupees (₹)"
-            placeholder="e.g. 350"
+            label={isHindi ? 'रुपये में राशि (₹)' : 'Amount in Rupees (₹)'}
+            placeholder={isHindi ? 'उदा. 350' : 'e.g. 350'}
             value={amount}
             onChangeText={setAmount}
             keyboardType="numeric"
@@ -329,7 +337,7 @@ export const PettyCashScreen: React.FC = () => {
                   activeOpacity={0.8}
                 >
                   <AppIcon name="rotate-cw" size={13} color="#FFFFFF" />
-                  <Text style={styles.changeFloatingText}>Change</Text>
+                  <Text style={styles.changeFloatingText}>{isHindi ? 'बदलें' : 'Change'}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -351,14 +359,18 @@ export const PettyCashScreen: React.FC = () => {
                 <View style={styles.uploadIconCircle}>
                   <AppIcon name="camera" size={20} color={brandColor} />
                 </View>
-                <Text style={styles.uploadText}>Attach Bill / Cash Receipt</Text>
-                <Text style={styles.uploadSub}>Tap to capture from Camera or select from Gallery</Text>
+                <Text style={styles.uploadText}>
+                  {isHindi ? 'बिल / नकद रसीद संलग्न करें' : 'Attach Bill / Cash Receipt'}
+                </Text>
+                <Text style={styles.uploadSub}>
+                  {isHindi ? 'कैमरे से फोटो लेने या गैलरी से चुनने के लिए टैप करें' : 'Tap to capture from Camera or select from Gallery'}
+                </Text>
               </View>
             </TouchableOpacity>
           )}
 
           <AppButton
-            title={submitting ? 'Submitting...' : 'Submit '}
+            title={submitting ? (isHindi ? 'सबमिट हो रहा है...' : 'Submitting...') : (isHindi ? 'सबमिट करें' : 'Submit ')}
             onPress={handleSubmit}
             disabled={submitting}
             iconLeft={submitting ? undefined : 'check'}
@@ -374,19 +386,25 @@ export const PettyCashScreen: React.FC = () => {
           {loadingClaims ? (
             <View style={styles.loadingBox}>
               <ActivityIndicator size="large" color={brandColor} />
-              <Text style={styles.loadingText}>Fetching claims from MySQL database...</Text>
+              <Text style={styles.loadingText}>
+                {isHindi ? 'डेटाबेस से दावे प्राप्त किए जा रहे हैं...' : 'Fetching claims database...'}
+              </Text>
             </View>
           ) : claimsList.length === 0 ? (
             <View style={styles.emptyBox}>
               <AppIcon name="file-text" size={40} color="#94A3B8" />
-              <Text style={styles.emptyTitle}>No Claims Found</Text>
-              <Text style={styles.emptySub}>You haven't submitted any petty cash claims yet.</Text>
+              <Text style={styles.emptyTitle}>{isHindi ? 'कोई दावा नहीं मिला' : 'No Claims Found'}</Text>
+              <Text style={styles.emptySub}>
+                {isHindi ? 'आपने अभी तक कोई खुदरा नकद दावा सबमिट नहीं किया है।' : "You haven't submitted any petty cash claims yet."}
+              </Text>
             </View>
           ) : (
             claimsList.map((item, index) => {
               const statusRaw = String(item.status || (item.flag === 2 ? 'Approved' : 'Pending Approval'));
               const isApproved = statusRaw.toLowerCase().includes('approved') || item.flag === 2;
-              const displayStatus = isApproved ? 'Approved' : 'Pending Approval';
+              const displayStatus = isApproved
+                ? (isHindi ? 'स्वीकृत' : 'Approved')
+                : (isHindi ? 'स्वीकृति लंबित' : 'Pending Approval');
 
               return (
                 <View key={item.id || index} style={styles.claimTile}>
@@ -401,10 +419,10 @@ export const PettyCashScreen: React.FC = () => {
                       </View>
                       <View style={{ flex: 1, paddingRight: 8 }}>
                         <Text style={styles.claimItemTitle} numberOfLines={1}>
-                          {item.item || 'Operational Expense'}
+                          {item.item || (isHindi ? 'संचालन खर्च' : 'Operational Expense')}
                         </Text>
                         <Text style={styles.claimShopText} numberOfLines={1}>
-                          {item.shop || 'Local Vendor'}
+                          {item.shop || (isHindi ? 'स्थानीय विक्रेता' : 'Local Vendor')}
                         </Text>
                       </View>
                     </View>
@@ -436,7 +454,7 @@ export const PettyCashScreen: React.FC = () => {
                     </View>
 
                     <Text style={styles.claimDateText}>
-                      {item.create_date ? String(item.create_date).substring(0, 10) : 'Recent'}
+                      {item.create_date ? String(item.create_date).substring(0, 10) : (isHindi ? 'हालिया' : 'Recent')}
                     </Text>
                   </View>
                 </View>
@@ -449,23 +467,27 @@ export const PettyCashScreen: React.FC = () => {
       {/* ── Premium Custom Modal For Selecting Photo Source ── */}
       <CustomAlertModal
         visible={isPhotoPickerOpen}
-        title="Attach Bill Receipt"
-        message="Please photograph the physical bill / invoice or choose an existing photo from gallery."
+        title={isHindi ? 'बिल रसीद संलग्न करें' : 'Attach Bill Receipt'}
+        message={
+          isHindi
+            ? 'कृपया भौतिक बिल / चालान की फोटो लें या गैलरी से मौजूदा फोटो चुनें।'
+            : 'Please photograph the physical bill / invoice or choose an existing photo from gallery.'
+        }
         type="choose"
         onClose={() => setIsPhotoPickerOpen(false)}
         buttons={[
           {
-            text: 'Camera',
+            text: isHindi ? 'कैमरा' : 'Camera',
             icon: 'camera',
             onPress: openCameraPicker,
           },
           {
-            text: 'Gallery',
+            text: isHindi ? 'गैलरी' : 'Gallery',
             icon: 'document',
             onPress: openGalleryPicker,
           },
           {
-            text: 'Cancel',
+            text: isHindi ? 'रद्द करें' : 'Cancel',
             style: 'cancel',
             onPress: () => setIsPhotoPickerOpen(false),
           },

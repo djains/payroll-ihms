@@ -27,8 +27,8 @@ export const adminLoginSchema = z.object({
   username: z
     .string()
     .trim()
-    .min(1, 'Admin ID is required')
-    .min(3, 'Admin ID must be at least 3 characters'),
+    .min(1, 'ID is required')
+    .min(3, 'ID must be at least 3 characters'),
   password: z
     .string()
     .min(1, 'Password is required')

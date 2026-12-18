@@ -1,55 +1,47 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Linking } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { styles } from './ForgotPasswordScreen.styles';
 import {
   AppScreenContainer,
   AppTextInput,
   AppButton,
   AppIcon,
-  DatePickerModal,
+  PasswordStrengthMeter,
 } from '../../components/common';
 import { showToast } from '../../store/toastStore';
 import { authApi } from '../../api';
 import { useNavigation } from '../../navigation/navigationContext';
 import { useResponsive } from '../../theme/responsive';
+import { useTranslation } from '../../i18n';
 
 export const ForgotPasswordScreen: React.FC = () => {
-  const [empCode, setEmpCode] = useState('');
-  const [dob, setDob] = useState('');
-  const [aadhaar, setAadhaar] = useState('');
+  const [step, setStep] = useState<'REQUEST' | 'SETUP'>('REQUEST');
+  const [loginId, setLoginId] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [requestSent, setRequestSent] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  // Verified record state
-  const [verifiedRecord, setVerifiedRecord] = useState<{
-    name: string;
-    empCode: string;
-  } | null>(null);
-
-  const { navigate, goBack } = useNavigation();
+  const insets = useSafeAreaInsets();
+  const { goBack } = useNavigation();
   const { maxContentWidth, isTablet } = useResponsive();
+  const { isHindi } = useTranslation();
 
-  const handleVerify = async () => {
+  const handleRequestReset = async () => {
     setFieldErrors({});
-
-    const cleanCode = empCode.trim().toUpperCase();
-    const cleanDob = dob.trim();
-    const cleanAadhaar = aadhaar.trim().replace(/\s+/g, '');
+    const cleanId = loginId.trim();
+    const cleanMobile = mobile.replace(/\D/g, '');
 
     const errors: Record<string, string> = {};
-    if (!cleanCode) {
-      errors.empCode = 'Employee Code is required';
+    if (!cleanId) {
+      errors.loginId = isHindi ? 'लॉगिन आईडी / कर्मचारी कोड आवश्यक है' : 'Login ID / Employee Code is required';
     }
-    if (!cleanDob) {
-      errors.dob = 'Date of birth is required';
-    } else if (!/^\d{2}\/\d{2}\/\d{4}$/.test(cleanDob) && !/^\d{4}-\d{2}-\d{2}$/.test(cleanDob)) {
-      errors.dob = 'Use format DD/MM/YYYY (e.g. 15/08/1995)';
-    }
-    if (!cleanAadhaar) {
-      errors.aadhaar = 'Aadhaar Number is required';
-    } else if (cleanAadhaar.length < 12) {
-      errors.aadhaar = 'Aadhaar must be at least 12 digits';
+    if (!cleanMobile || cleanMobile.length < 10) {
+      errors.mobile = isHindi ? 'मान्य 10-अंकीय मोबाइल नंबर दर्ज करें' : 'Enter a valid 10-digit mobile number';
     }
 
     if (Object.keys(errors).length > 0) {
@@ -59,238 +51,278 @@ export const ForgotPasswordScreen: React.FC = () => {
 
     setIsLoading(true);
     try {
-      const res = await authApi.verifyForgetPassword(cleanCode, cleanDob, cleanAadhaar);
-      setIsLoading(false);
-
-      if (res.success && res.data && Array.isArray(res.data) && res.data.length > 0) {
-        const item = res.data[0];
-        setVerifiedRecord({
-          name: item.emp_name || 'Staff Member',
-          empCode: cleanCode,
-        });
+      const res = await authApi.requestForgotPassword(cleanId, cleanMobile);
+      if (res.success) {
+        setRequestSent(true);
         showToast({
           type: 'success',
-          title: 'Identity Verified',
-          message: `Official record found for ${item.emp_name || cleanCode}.`,
+          title: isHindi ? 'अनुरोध भेजा गया' : 'Request Sent',
+          message:
+            res.data?.message ||
+            res.data?.detail ||
+            (isHindi
+              ? 'आपका पासवर्ड रीसेट अनुरोध एडमिन को भेज दिया गया है। एडमिन से वन-टाइम टोकन प्राप्त करें।'
+              : 'Your reset request has been sent to Admin. Once approved, enter the one-time token below.'),
         });
       } else {
         showToast({
           type: 'error',
-          title: 'Verification Failed',
-          message: 'Details could not be matched with enterprise records. Please verify Employee Code, DOB, and Aadhaar.',
-        });
-        setFieldErrors({
-          empCode: 'Details could not be matched with enterprise database records',
+          title: isHindi ? 'अनुरोध विफल' : 'Request Failed',
+          message:
+            res.error ||
+            (isHindi
+              ? 'पासवर्ड रीसेट अनुरोध नहीं भेजा जा सका।'
+              : 'Could not submit forgot password request. Please try again.'),
         });
       }
     } catch (err: any) {
-      setIsLoading(false);
       showToast({
         type: 'error',
-        title: 'Connection Error',
-        message: err?.message || 'Unable to reach backend verification service.',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message: err?.message || (isHindi ? 'सर्वर से संपर्क नहीं हो सका।' : 'Unable to reach server.'),
       });
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  const handleSendWhatsApp = () => {
-    if (!verifiedRecord) return;
-    const msg =
-      `Hello HR Administrator / Supervisor,\n\n` +
-      `My identity has been verified on the NG GLOBAL Workforce App:\n` +
-      `• Employee ID: ${verifiedRecord.empCode}\n` +
-      `• Name: ${verifiedRecord.name}\n\n` +
-      `Please reset my login password in User Management.\n\nThank you.`;
+  const handleSetupPassword = async () => {
+    setFieldErrors({});
+    const cleanToken = resetToken.trim();
+    const errors: Record<string, string> = {};
 
-    const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
-    Linking.openURL(url).catch(() => {
-      showToast({
-        type: 'warning',
-        title: 'Could Not Open WhatsApp',
-        message: 'Please contact HR directly or share your Employee ID.',
-      });
-    });
-  };
+    if (!cleanToken) {
+      errors.resetToken = isHindi ? 'एडमिन से मिला टोकन दर्ज करें' : 'One-time token from Admin is required';
+    }
+    if (!newPassword || newPassword.length < 9) {
+      errors.newPassword = isHindi
+        ? 'नया पासवर्ड कम से कम 9 अक्षरों का होना चाहिए'
+        : 'New password must be at least 9 characters';
+    }
+    if (newPassword !== confirmPassword) {
+      errors.confirmPassword = isHindi ? 'पासवर्ड मेल नहीं खाते' : 'Passwords do not match';
+    }
 
-  const handleCallHelpdesk = () => {
-    // Official Helpdesk / Enterprise Support
-    Linking.openURL('tel:1800120000').catch(() => {
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const res = await authApi.setupPasswordWithToken(cleanToken, newPassword);
+      if (res.success) {
+        showToast({
+          type: 'success',
+          title: isHindi ? 'पासवर्ड अपडेट हो गया' : 'Password Updated',
+          message:
+            res.data?.detail ||
+            (isHindi
+              ? 'आपका नया पासवर्ड सेट हो गया है। अब आप लॉगिन कर सकते हैं।'
+              : 'Your new password has been set. You can now sign in.'),
+        });
+        goBack();
+      } else {
+        showToast({
+          type: 'error',
+          title: isHindi ? 'रीसेट विफल' : 'Reset Failed',
+          message:
+            res.error ||
+            (isHindi
+              ? 'अमान्य या समाप्त टोकन। कृपया एडमिन से नया टोकन लें।'
+              : 'Invalid or expired token. Please request a new token from Admin.'),
+        });
+      }
+    } catch (err: any) {
       showToast({
-        type: 'info',
-        title: 'Helpdesk Phone',
-        message: 'Please contact your supervisor or company branch office.',
+        type: 'error',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message: err?.message || (isHindi ? 'सर्वर से संपर्क नहीं हो सका।' : 'Unable to reach server.'),
       });
-    });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
-    <AppScreenContainer scrollable={true} contentContainerStyle={styles.container} backgroundColor="#FAF8F2">
+    <AppScreenContainer
+      scrollable={true}
+      contentContainerStyle={[
+        styles.container,
+        {
+          paddingTop: Math.max(insets.top, 16),
+          paddingBottom: Math.max(insets.bottom, 16) + 16,
+        },
+      ]}
+      backgroundColor="#F7F8FA"
+    >
+      <View style={styles.stripe1} pointerEvents="none" />
+      <View style={styles.stripe2} pointerEvents="none" />
+
       <View style={[styles.responsiveWrapper, isTablet && { maxWidth: maxContentWidth }]}>
-        
-        {/* Compact Branding Header */}
         <View style={styles.headerWrap}>
           <View style={styles.logoBadge}>
-            <AppIcon name="lock" size={20} color="#111827" />
+            <AppIcon name="lock" size={22} color="#C62828" />
           </View>
-          <Text style={styles.heroTitle}>Forgot Password</Text>
+          <Text style={styles.heroTitle}>{isHindi ? 'पासवर्ड भूल गए' : 'Forgot Password'}</Text>
           <Text style={styles.heroSubtitle}>
-            {verifiedRecord ? 'IDENTITY VERIFIED • HR HELPDESK' : '3-POINT IDENTITY VERIFICATION'}
+            {step === 'REQUEST'
+              ? isHindi
+                ? 'एडमिन को रीसेट अनुरोध भेजें'
+                : 'REQUEST PASSWORD RESET'
+              : isHindi
+                ? 'वन-टाइम टोकन से नया पासवर्ड सेट करें'
+                : 'SET NEW PASSWORD WITH TOKEN'}
           </Text>
         </View>
 
-        {/* Card Centered In Identical Style */}
         <View style={styles.card}>
-          {verifiedRecord ? (
-            /* VERIFIED SUCCESS & HR RESET REQUEST VIEW */
-            <View style={{ alignItems: 'center', width: '100%' }}>
-              <View style={styles.verifiedBadge}>
-                <AppIcon name="checkmark" size={26} color="#16A34A" />
-              </View>
-
-              <Text style={styles.verifiedTitle}>Identity Confirmed!</Text>
-              <Text style={styles.verifiedSub}>
-                Your employee details matched official records in MySQL database.
+          {step === 'REQUEST' ? (
+            <>
+              <Text style={{ fontSize: 17, fontWeight: '800', color: '#0F172A', marginBottom: 4 }}>
+                {isHindi ? 'पहचान विवरण दर्ज करें' : 'Enter Account Details'}
+              </Text>
+              <Text style={{ fontSize: 12.5, color: '#64748B', lineHeight: 18, marginBottom: 14 }}>
+                {isHindi
+                  ? 'अपनी लॉगिन आईडी और पंजीकृत मोबाइल नंबर दर्ज करें। एडमिन की स्वीकृति के बाद आपको वन-टाइम टोकन मिलेगा।'
+                  : 'Enter your Login ID and registered mobile number. After Admin approval, you will receive a one-time token.'}
               </Text>
 
-              {/* Employee Summary Box */}
-              <View style={styles.verifiedDetailsBox}>
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Employee ID</Text>
-                  <Text style={styles.detailValue}>{verifiedRecord.empCode}</Text>
-                </View>
-                <View style={[styles.detailRow, { borderTopWidth: 1, borderTopColor: '#F1F5F9', marginTop: 4, paddingTop: 4 }]}>
-                  <Text style={styles.detailLabel}>Employee Name</Text>
-                  <Text style={styles.detailValue}>{verifiedRecord.name}</Text>
-                </View>
-                <View style={[styles.detailRow, { borderTopWidth: 1, borderTopColor: '#F1F5F9', marginTop: 4, paddingTop: 4 }]}>
-                  <Text style={styles.detailLabel}>Verification Status</Text>
-                  <Text style={[styles.detailValue, { color: '#16A34A' }]}>● Verified</Text>
-                </View>
-              </View>
-
-              <View style={styles.instructionsBox}>
-                <Text style={styles.instructionsText}>
-                  As per enterprise data security, password updates are performed via HR Administrator / Supervisor. Tap below to send your pre-verified reset request.
-                </Text>
-              </View>
-
-              {/* Action 1: WhatsApp Direct Request */}
-              <TouchableOpacity
-                style={styles.whatsappButton}
-                onPress={handleSendWhatsApp}
-                activeOpacity={0.8}
-              >
-                <AppIcon name="chatbubble" size={18} color="#FFFFFF" />
-                <Text style={styles.whatsappButtonText}>Send Reset Request via WhatsApp</Text>
-              </TouchableOpacity>
-
-              {/* Action 2: Call Helpdesk */}
-              <TouchableOpacity
-                style={styles.callButton}
-                onPress={handleCallHelpdesk}
-                activeOpacity={0.8}
-              >
-                <AppIcon name="call" size={16} color="#334155" />
-                <Text style={styles.callButtonText}>Call Company Helpdesk</Text>
-              </TouchableOpacity>
-
-              {/* Action 3: Back to Login */}
-              <AppButton
-                title="Back to Sign In"
-                onPress={() => navigate('Login')}
-                style={styles.submitButton}
-              />
-            </View>
-          ) : (
-            /* INITIAL FORM: 3-POINT IDENTITY VERIFICATION */
-            <>
-              <View style={styles.instructionsBox}>
-                <Text style={styles.instructionsText}>
-                  Enter your Employee ID, Date of Birth, and 12-digit Aadhaar Number to verify your identity with backend records.
-                </Text>
-              </View>
-
               <AppTextInput
-                label="Employee Code"
-                placeholder="e.g. Y00002, 77777006"
-                value={empCode}
-                onChangeText={(val) => {
-                  setEmpCode(val);
-                  if (fieldErrors.empCode) {
-                    setFieldErrors((prev) => ({ ...prev, empCode: '' }));
-                  }
+                label={isHindi ? 'लॉगिन आईडी / कर्मचारी कोड *' : 'Login ID / Employee Code *'}
+                placeholder={isHindi ? 'उदा. Y00001' : 'e.g. Y00001'}
+                value={loginId}
+                onChangeText={(txt) => {
+                  setLoginId(txt);
+                  if (fieldErrors.loginId) setFieldErrors((p) => ({ ...p, loginId: '' }));
                 }}
-                iconLeft="person"
                 autoCapitalize="characters"
-                error={fieldErrors.empCode}
-                containerStyle={styles.inputItem}
+                iconLeft="person"
+                error={fieldErrors.loginId}
               />
-
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => setShowDatePicker(true)}
-              >
-                <View pointerEvents="none">
-                  <AppTextInput
-                    label="Date of Birth"
-                    placeholder="Select Date of Birth (DD/MM/YYYY)"
-                    value={dob}
-                    editable={false}
-                    iconLeft="calendar"
-                    error={fieldErrors.dob}
-                    containerStyle={styles.inputItem}
-                  />
-                </View>
-              </TouchableOpacity>
 
               <AppTextInput
-                label="Aadhaar Card Number"
-                placeholder="12-digit Aadhaar number"
-                value={aadhaar}
-                onChangeText={(val) => {
-                  setAadhaar(val);
-                  if (fieldErrors.aadhaar) {
-                    setFieldErrors((prev) => ({ ...prev, aadhaar: '' }));
-                  }
+                label={isHindi ? 'पंजीकृत मोबाइल नंबर *' : 'Registered Mobile Number *'}
+                placeholder={isHindi ? '10 अंकों का मोबाइल नंबर' : '10-digit mobile number'}
+                value={mobile}
+                onChangeText={(txt) => {
+                  setMobile(txt.replace(/\D/g, '').slice(0, 10));
+                  if (fieldErrors.mobile) setFieldErrors((p) => ({ ...p, mobile: '' }));
                 }}
-                iconLeft="shield"
-                keyboardType="number-pad"
-                maxLength={14}
-                error={fieldErrors.aadhaar}
-                containerStyle={styles.inputItem}
+                keyboardType="phone-pad"
+                iconLeft="call"
+                error={fieldErrors.mobile}
               />
 
+              {requestSent ? (
+                <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#BBF7D0', borderRadius: 10, padding: 12, marginTop: 10 }}>
+                  <Text style={{ fontSize: 12, color: '#166534', lineHeight: 17 }}>
+                    {isHindi
+                      ? 'अनुरोध सबमिट हो गया है। एडमिन से वन-टाइम टोकन मिलने के बाद नीचे "टोकन से पासवर्ड सेट करें" पर टैप करें।'
+                      : 'Request submitted. Once your Admin shares the one-time token, tap "I have a Reset Token" below.'}
+                  </Text>
+                </View>
+              ) : null}
+
               <AppButton
-                title="Verify Identity & Request Reset"
-                onPress={handleVerify}
+                title={isHindi ? 'रीसेट अनुरोध भेजें' : 'Send Reset Request'}
+                onPress={handleRequestReset}
                 loading={isLoading}
-                style={styles.submitButton}
+                disabled={isLoading}
+                style={{ marginTop: 8 }}
               />
 
               <TouchableOpacity
-                onPress={goBack}
-                style={styles.cancelButton}
+                style={{ marginTop: 14, alignItems: 'center', paddingVertical: 6 }}
+                onPress={() => setStep('SETUP')}
                 activeOpacity={0.7}
               >
-                <Text style={styles.cancelButtonText}>Back to Sign In</Text>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#C62828' }}>
+                  {isHindi ? 'मेरे पास टोकन है → नया पासवर्ड सेट करें' : 'I have a Reset Token → Set New Password'}
+                </Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <Text style={{ fontSize: 17, fontWeight: '800', color: '#0F172A', marginBottom: 4 }}>
+                {isHindi ? 'नया पासवर्ड सेट करें' : 'Set New Password'}
+              </Text>
+              <Text style={{ fontSize: 12.5, color: '#64748B', lineHeight: 18, marginBottom: 14 }}>
+                {isHindi
+                  ? 'एडमिन से प्राप्त 24-घंटे वैध वन-टाइम टोकन और नया पासवर्ड दर्ज करें।'
+                  : 'Enter the one-time token shared by your Admin and choose a new password.'}
+              </Text>
+
+              <AppTextInput
+                label={isHindi ? 'वन-टाइम टोकन *' : 'One-Time Token *'}
+                placeholder={isHindi ? 'एडमिन से मिला टोकन पेस्ट करें' : 'Paste token from Admin'}
+                value={resetToken}
+                onChangeText={(txt) => {
+                  setResetToken(txt);
+                  if (fieldErrors.resetToken) setFieldErrors((p) => ({ ...p, resetToken: '' }));
+                }}
+                autoCapitalize="none"
+                iconLeft="key"
+                error={fieldErrors.resetToken}
+              />
+
+              <AppTextInput
+                label={isHindi ? 'नया पासवर्ड *' : 'New Password *'}
+                placeholder={isHindi ? 'कम से कम 9 अक्षर' : 'Min 9 characters'}
+                value={newPassword}
+                onChangeText={(txt) => {
+                  setNewPassword(txt);
+                  if (fieldErrors.newPassword) setFieldErrors((p) => ({ ...p, newPassword: '' }));
+                }}
+                isPassword
+                iconLeft="lock"
+                error={fieldErrors.newPassword}
+              />
+              <PasswordStrengthMeter password={newPassword} minChars={9} />
+
+              <AppTextInput
+                label={isHindi ? 'पासवर्ड की पुष्टि करें *' : 'Confirm Password *'}
+                placeholder={isHindi ? 'नया पासवर्ड दोबारा दर्ज करें' : 'Re-enter new password'}
+                value={confirmPassword}
+                onChangeText={(txt) => {
+                  setConfirmPassword(txt);
+                  if (fieldErrors.confirmPassword) setFieldErrors((p) => ({ ...p, confirmPassword: '' }));
+                }}
+                isPassword
+                iconLeft="lock"
+                error={fieldErrors.confirmPassword}
+              />
+
+              <AppButton
+                title={isHindi ? 'पासवर्ड अपडेट करें' : 'Update Password'}
+                onPress={handleSetupPassword}
+                loading={isLoading}
+                disabled={isLoading}
+                style={{ marginTop: 8 }}
+              />
+
+              <TouchableOpacity
+                style={{ marginTop: 14, alignItems: 'center', paddingVertical: 6 }}
+                onPress={() => setStep('REQUEST')}
+                activeOpacity={0.7}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#475569' }}>
+                  {isHindi ? '← रीसेट अनुरोध पर वापस जाएं' : '← Back to Reset Request'}
+                </Text>
               </TouchableOpacity>
             </>
           )}
-        </View>
 
-        {/* Date Picker Modal for Date of Birth Selection */}
-        <DatePickerModal
-          visible={showDatePicker}
-          title="Select Date of Birth"
-          initialDate={dob}
-          onClose={() => setShowDatePicker(false)}
-          onSelect={(formatted) => {
-            setDob(formatted);
-            if (fieldErrors.dob) {
-              setFieldErrors((prev) => ({ ...prev, dob: '' }));
-            }
-          }}
-        />
+          <TouchableOpacity
+            style={{ marginTop: 12, alignItems: 'center', paddingVertical: 6 }}
+            onPress={goBack}
+            activeOpacity={0.7}
+          >
+            <Text style={{ fontSize: 13, fontWeight: '600', color: '#475569' }}>
+              {isHindi ? '← लॉगिन पर लौटें' : '← Back to Login'}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </AppScreenContainer>
   );

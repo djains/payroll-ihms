@@ -2,13 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, Image, RefreshControl, TouchableOpacity, LayoutAnimation, Platform, UIManager, Modal, TouchableWithoutFeedback, ScrollView, Keyboard, useWindowDimensions } from 'react-native';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './ProfileScreen.styles';
-import { AppScreenContainer, AppIcon, AppTextInput, AppButton, PasswordStrengthMeter } from '../../components/common';
+import { AppScreenContainer, AppIcon, AppTextInput, AppButton, PasswordStrengthMeter, LanguageToggle, CustomAlertModal } from '../../components/common';
+import { useTranslation } from '../../i18n';
 import { useAuthStore } from '../../store/authStore';
-import { useTenantStore } from '../../store/tenantStore';
 import { useNavigation } from '../../navigation/navigationContext';
 import { staffApi, apiClient, authApi } from '../../api';
-import { ANDROID_API_KEY } from '../../api/config';
 import { showToast } from '../../store/toastStore';
 import { colors } from '../../theme/colors';
 import { ms } from '../../theme/responsive';
@@ -26,12 +26,16 @@ let cachedProfileData: {
   avatarSource?: any;
 } | null = null;
 
+export function clearProfileCache() {
+  cachedProfileData = null;
+}
+
 export const ProfileScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
+  const { width: winWidth, height: windowHeight } = useWindowDimensions();
   const { currentUser, logout, updateCurrentUser } = useAuthStore();
-  const { currentCompany } = useTenantStore();
   const { goBack } = useNavigation();
+  const { t } = useTranslation();
 
   const isCompanyAdmin =
     String(currentUser?.role || '').toUpperCase() === 'COMPANY_ADMIN' ||
@@ -39,7 +43,7 @@ export const ProfileScreen: React.FC = () => {
     String(currentUser?.backendRole || '').toLowerCase().includes('company');
 
   const empCode = currentUser?.empCode || currentUser?.username || '';
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   // Strictly match cache to current empCode so previous user's data NEVER leaks
   const validCache = cachedProfileData && cachedProfileData.empCode === empCode ? cachedProfileData : null;
@@ -56,6 +60,7 @@ export const ProfileScreen: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [isPhotoModalVisible, setIsPhotoModalVisible] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [activeProfileTab, setActiveProfileTab] = useState<'overview' | 'work' | 'settings'>('overview');
 
   // ─── Photo Picker Handlers ──────────────────────────────────────────
   const handleTakePhoto = () => {
@@ -164,6 +169,45 @@ export const ProfileScreen: React.FC = () => {
         }
 
         await Promise.allSettled(uploadPromises);
+
+        // Re-fetch the saved server photo URL and bust image cache so Profile & Dashboard show the updated photo
+        try {
+          const freshDocs = await staffApi.getEmployeeDocuments(empCode);
+          let serverPath = '';
+          if (freshDocs.success && freshDocs.data) {
+            const raw = freshDocs.data as any;
+            const list: any[] = Array.isArray(raw) ? raw : raw.results || [];
+            const sorted = [...list].sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+            const latestPhoto = sorted.find((d: any) => {
+              const key = String(d.document_type || d.image_name || '').toLowerCase();
+              return (key.includes('photo') || key.includes('passport')) && (d.file || d.file_url || d.image_path || d.image_url);
+            });
+            if (latestPhoto) {
+              serverPath = latestPhoto.file || latestPhoto.file_url || latestPhoto.image_path || latestPhoto.image_url;
+            }
+          }
+          if (!serverPath) {
+            const compCode = (currentUser as any)?.scope?.comp_code || (currentUser as any)?.companyId || '';
+            if (compCode) {
+              serverPath = `/media/employee_documents/${compCode}/${empCode}/photo.jpg`;
+            }
+          }
+          if (serverPath) {
+            const sep = serverPath.includes('?') ? '&' : '?';
+            const bustedPath = `${serverPath}${sep}v=${Date.now()}`;
+            const freshSrc = apiClient.getImageSource(bustedPath);
+            if (freshSrc?.uri) {
+              setAvatarSource(freshSrc);
+              setAvatarError(false);
+              updateCurrentUser({ avatarUrl: freshSrc.uri });
+              if (cachedProfileData) {
+                cachedProfileData.avatarSource = freshSrc;
+              }
+            }
+          }
+        } catch {
+          // keep optimistic local uri if re-fetch fails
+        }
       }
     } catch (e) {
       console.warn('Background avatar upload note:', e);
@@ -176,10 +220,10 @@ export const ProfileScreen: React.FC = () => {
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     identity: true,
     site: true,
-    personal: false,
-    kyc: false,
-    salary: false,
-    security: false,
+    personal: true,
+    kyc: true,
+    salary: true,
+    security: true,
   });
 
   // Change Password States
@@ -189,6 +233,13 @@ export const ProfileScreen: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
+
+  // Account Deletion State (Apple Guideline 5.1.1(v))
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteReason, setDeleteReason] = useState('');
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
@@ -311,9 +362,7 @@ export const ProfileScreen: React.FC = () => {
         const [salRes, meRes, userDetailsRes, hrEmployeesRes, kycRes, docsRes, modernDocsRes] = await Promise.allSettled([
           staffApi.getSalaryDetails(empCode),
           apiClient.request('/api/auth/me/'),
-          apiClient.get<any>(`/api/mobile/GetUserDetails/?userName=${encodeURIComponent(empCode)}`, {
-            'X-API-Key': ANDROID_API_KEY,
-          }),
+          apiClient.get<any>(`/api/mobile/GetUserDetails/?userName=${encodeURIComponent(empCode)}`),
           apiClient.get<any>(`/api/hr/employees/?search=${encodeURIComponent(empCode)}`),
           staffApi.getEmployeeKyc(empCode),
           staffApi.getDocumentsStatus(empCode),
@@ -324,6 +373,7 @@ export const ProfileScreen: React.FC = () => {
         let newSal: any = null;
         let newScope: any = (currentUser as any)?.scope || null;
         let newProf: any = null;
+        let empWorkingHours = 8;
         let newAvatar: any = currentUser?.avatarUrl ? { uri: currentUser.avatarUrl } : null;
         let resolvedPhotoPath: string | null = null;
 
@@ -335,7 +385,12 @@ export const ProfileScreen: React.FC = () => {
           const match = list.find((e: any) => String(e.emp_code || '').trim().toLowerCase() === cleanEmp);
           console.log(`[API RESPONSE] 📥 GET /api/hr/employees/?search=${empCode} -> Match: ${match ? match.emp_code : 'None'}`);
           if (match) {
+            if (match.working_hours && !isNaN(parseFloat(match.working_hours))) {
+              empWorkingHours = parseFloat(match.working_hours) || 8;
+            }
             resolvedPhotoPath = match.photo || match.emp_photo || match.image || match.profile_image || null;
+            const empMasterPhoto = resolvedPhotoPath;
+            resolvedPhotoPath = null;
             newProf = {
               ...newProf,
               emp_name: match.emp_name || newProf?.emp_name,
@@ -357,15 +412,23 @@ export const ProfileScreen: React.FC = () => {
               confirmation_date: match.confirmation_date || newProf?.confirmation_date,
               gender: match.gender || newProf?.gender,
               bank_branch: match.bank_branch || newProf?.bank_branch,
-              shift_time: match.in_time || newProf?.shift_time,
+              shift_time:
+                match.in_time && match.out_time
+                  ? `${match.in_time} - ${match.out_time}`
+                  : match.in_time || newProf?.shift_time,
             };
           }
         }
 
-        // 2. Process Mobile GetUserDetails from SQL
+        // 2. Process Mobile GetUserDetails from SQL (match exact empCode, never blind list[0])
         if (userDetailsRes.status === 'fulfilled' && userDetailsRes.value.success && userDetailsRes.value.data) {
-          const uList = userDetailsRes.value.data;
-          const uData = Array.isArray(uList) ? uList[0] : uList;
+          const uRaw = userDetailsRes.value.data;
+          const uCandidates = Array.isArray(uRaw) ? uRaw : [uRaw?.first || uRaw?.data || uRaw].filter(Boolean);
+          const cleanEmp = empCode.trim().toLowerCase();
+          const uData = uCandidates.find((u: any) => {
+            const rowCode = String(u?.EMP_CODE || u?.emp_code || '').trim().toLowerCase();
+            return !rowCode || rowCode === cleanEmp;
+          });
           if (uData && uData.EMP_NAME && uData.EMP_NAME.trim()) {
             const resolvedName = uData.EMP_NAME.trim();
             newProf = {
@@ -403,7 +466,8 @@ export const ProfileScreen: React.FC = () => {
               ...newProf,
               bank_account_no: kMatch.bank_account_masked || newProf?.bank_account_no,
               ifsc_code: kMatch.ifsc || newProf?.ifsc_code,
-              bank_branch: kMatch.bank_name || newProf?.bank_branch,
+              bank_name: kMatch.bank_name || (newProf as any)?.bank_name,
+              bank_branch: kMatch.bank_branch || newProf?.bank_branch,
               pan_number: kMatch.pan_masked || newProf?.pan_number,
               aadhaar_number: kMatch.aadhaar_masked || (newProf as any)?.aadhaar_number,
               bank_status: kMatch.bank_status || (newProf as any)?.bank_status,
@@ -412,11 +476,12 @@ export const ProfileScreen: React.FC = () => {
           }
         }
 
-        // 4. Resolve Employee Photo from modern employee documents (hr_employee_document / employee_documents)
-        if (!resolvedPhotoPath && modernDocsRes.status === 'fulfilled' && modernDocsRes.value.success && modernDocsRes.value.data) {
+        // 4. Resolve Employee Photo from modern employee documents FIRST (newest by id descending)
+        if (modernDocsRes.status === 'fulfilled' && modernDocsRes.value.success && modernDocsRes.value.data) {
           const mRaw = modernDocsRes.value.data;
           const mList: any[] = Array.isArray(mRaw) ? mRaw : (mRaw as any).results || [];
-          const mPhoto = mList.find((d: any) => {
+          const sortedM = [...mList].sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+          const mPhoto = sortedM.find((d: any) => {
             const key = String(d.document_type || d.image_name || '').toLowerCase();
             return (key.includes('photo') || key.includes('passport')) && (d.file || d.file_url || d.image_path || d.image_url);
           });
@@ -429,7 +494,8 @@ export const ProfileScreen: React.FC = () => {
         if (!resolvedPhotoPath && docsRes.status === 'fulfilled' && docsRes.value.success && docsRes.value.data) {
           const dRaw = docsRes.value.data;
           const dList: any[] = Array.isArray(dRaw) ? dRaw : (dRaw as any).results || [];
-          const photoDoc = dList.find((d: any) => {
+          const sortedD = [...dList].sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+          const photoDoc = sortedD.find((d: any) => {
             const key = String(d.image_name || d.document_type || d.image_raw || '').toLowerCase();
             return (
               key.includes('photo') ||
@@ -468,24 +534,29 @@ export const ProfileScreen: React.FC = () => {
           }
         }
 
-        // 6. Direct deterministic fallback for verified web portal uploads:
+        // 6. Direct deterministic fallback for verified web portal uploads when compCode is known:
         // /media/employee_documents/<comp_code>/<emp_code>/photo.jpg
         if (!resolvedPhotoPath && empCode) {
-          const compCode = (currentUser as any)?.scope?.comp_code || (currentUser as any)?.companyId || 'C15';
-          resolvedPhotoPath = `/media/employee_documents/${compCode}/${empCode}/photo.jpg`;
+          const compCode = (currentUser as any)?.scope?.comp_code || (currentUser as any)?.companyId || '';
+          if (compCode) {
+            resolvedPhotoPath = `/media/employee_documents/${compCode}/${empCode}/photo.jpg`;
+          }
         }
 
         if (resolvedPhotoPath) {
-          const imgSource = apiClient.getImageSource(resolvedPhotoPath);
+          const sep = resolvedPhotoPath.includes('?') ? '&' : '?';
+          const bustedUrl = `${resolvedPhotoPath}${sep}v=${Date.now()}`;
+          const imgSource = apiClient.getImageSource(bustedUrl);
+          console.log('[ProfileScreen][Avatar] resolvedPhotoPath ->', imgSource?.uri);
           if (imgSource) {
             newAvatar = imgSource;
             const curAvatar = currentUser?.avatarUrl || '';
-            if (!curAvatar.startsWith('file://')) {
-              if (!avatarSource) {
-                setAvatarSource(imgSource);
-                setAvatarError(false);
-              }
-              if (curAvatar !== imgSource.uri) {
+            const curBase = curAvatar.split('?')[0];
+            const nextBase = imgSource.uri.split('?')[0];
+            if (!curAvatar.startsWith('file://') || curBase !== nextBase) {
+              setAvatarSource(imgSource);
+              setAvatarError(false);
+              if (curBase !== nextBase) {
                 updateCurrentUser({ avatarUrl: imgSource.uri });
               }
             }
@@ -517,8 +588,53 @@ export const ProfileScreen: React.FC = () => {
           } catch {}
         }
 
-        if (!newProf?.shift_time || newProf.shift_time.toLowerCase().includes('flexible')) {
+        const formatTime12 = (val: any): string => {
+          const s = String(val || '').trim();
+          const m = s.match(/^(\d{1,2})(?::(\d{2}))?/);
+          if (!m) return s;
+          const h = parseInt(m[1], 10);
+          const min = m[2] ? parseInt(m[2], 10) : 0;
+          if (isNaN(h) || h > 23 || min > 59) return s;
+          const period = h >= 12 ? 'PM' : 'AM';
+          const h12 = h % 12 === 0 ? 12 : h % 12;
+          return `${String(h12).padStart(2, '0')}:${String(min).padStart(2, '0')} ${period}`;
+        };
+
+        // 1. Check /api/mobile/GetEmployeeShift/ for exact assigned shift_from & shift_to
+        if (
+          !newProf?.shift_time ||
+          newProf.shift_time.toLowerCase().includes('flexible') ||
+          !newProf.shift_time.includes('-')
+        ) {
           try {
+            const empShiftRes = await staffApi.getEmployeeShift(empCode);
+            if (empShiftRes.success && empShiftRes.data) {
+              const sd = empShiftRes.data;
+              const todayStr = new Date().toISOString().split('T')[0];
+              const dayMatch = sd.today?.shift_from && sd.today?.shift_to
+                ? sd.today
+                : sd.days?.find((d) => d.date === todayStr && d.shift_from && d.shift_to) ||
+                  sd.days?.find((d) => d.shift_from && d.shift_to);
+              const shiftObj = dayMatch || sd.shifts?.find((s) => s.shift_from && s.shift_to);
+              if (shiftObj?.shift_from && shiftObj?.shift_to) {
+                const label = `${formatTime12(shiftObj.shift_from)} - ${formatTime12(shiftObj.shift_to)}`;
+                newProf = {
+                  ...newProf,
+                  shift_time: shiftObj.shift_name ? `${label} (${shiftObj.shift_name})` : label,
+                };
+              }
+            }
+          } catch {}
+        }
+
+        // 2. Check /api/attendance/assignments/ & /api/attendance/policies/
+        if (
+          !newProf?.shift_time ||
+          newProf.shift_time.toLowerCase().includes('flexible') ||
+          !newProf.shift_time.includes('-')
+        ) {
+          try {
+            let pol: any = null;
             const assignRes = await apiClient.get<any>(
               `/api/attendance/assignments/?emp_code=${encodeURIComponent(empCode)}`
             );
@@ -531,37 +647,118 @@ export const ProfileScreen: React.FC = () => {
                 );
                 if (polRes.success && polRes.data) {
                   const pList = Array.isArray(polRes.data) ? polRes.data : (polRes.data as any).results || [];
-                  const pol = pList.find((p: any) => String(p.policy_id).trim() === String(myAssign.policy_id).trim()) || pList[0];
-                  if (pol?.shifts?.length > 0) {
-                    const s0 = pol.shifts[0];
-                    const formatH = (hVal: any) => {
-                      const h = parseInt(String(hVal || '0'), 10);
-                      if (isNaN(h)) return String(hVal);
-                      const period = h >= 12 ? 'PM' : 'AM';
-                      const h12 = h % 12 === 0 ? 12 : h % 12;
-                      return `${String(h12).padStart(2, '0')}:00 ${period}`;
-                    };
-                    if (s0.in_time && s0.out_time) {
-                      newProf = {
-                        ...newProf,
-                        shift_time: pol.policy_name
-                          ? `${formatH(s0.in_time)} - ${formatH(s0.out_time)} (${pol.policy_name})`
-                          : `${formatH(s0.in_time)} - ${formatH(s0.out_time)}`,
-                      };
-                    } else if (s0.in_time) {
-                      newProf = {
-                        ...newProf,
-                        shift_time: pol.policy_name
-                          ? `${formatH(s0.in_time)} (${pol.policy_name})`
-                          : formatH(s0.in_time),
-                      };
-                    }
-                  }
+                  pol = pList.find((p: any) => String(p.policy_id).trim() === String(myAssign.policy_id).trim()) || pList[0];
                 }
+              }
+            }
+
+            // Fallback: check unit-level or company attendance policies if no direct assignment
+            if (!pol) {
+              const polUrl = newProf?.unit_code
+                ? `/api/attendance/policies/?unit_code=${encodeURIComponent(newProf.unit_code)}`
+                : '/api/attendance/policies/';
+              const polRes = await apiClient.get<any>(polUrl);
+              if (polRes.success && polRes.data) {
+                const pList = Array.isArray(polRes.data) ? polRes.data : (polRes.data as any).results || [];
+                pol = pList.find((p: any) => Array.isArray(p.shifts) && p.shifts.length > 0) || null;
+              }
+            }
+
+            if (pol?.shifts?.length > 0) {
+              const s0 = pol.shifts[0];
+              if (s0.in_time && s0.out_time) {
+                newProf = {
+                  ...newProf,
+                  shift_time: pol.policy_name
+                    ? `${formatTime12(s0.in_time)} - ${formatTime12(s0.out_time)} (${pol.policy_name})`
+                    : `${formatTime12(s0.in_time)} - ${formatTime12(s0.out_time)}`,
+                };
+              } else if (s0.in_time) {
+                const wh = pol.working_hours && !isNaN(parseFloat(pol.working_hours)) ? parseFloat(pol.working_hours) : empWorkingHours;
+                const m = String(s0.in_time).match(/^(\d{1,2})(?::(\d{2}))?/);
+                let computedOut: string | null = null;
+                if (m) {
+                  const totalMins = parseInt(m[1], 10) * 60 + (m[2] ? parseInt(m[2], 10) : 0) + Math.round(wh * 60);
+                  computedOut = `${Math.floor(totalMins / 60) % 24}:${String(totalMins % 60).padStart(2, '0')}`;
+                }
+                newProf = {
+                  ...newProf,
+                  shift_time: computedOut
+                    ? pol.policy_name
+                      ? `${formatTime12(s0.in_time)} - ${formatTime12(computedOut)} (${pol.policy_name})`
+                      : `${formatTime12(s0.in_time)} - ${formatTime12(computedOut)}`
+                    : pol.policy_name
+                      ? `${formatTime12(s0.in_time)} (${pol.policy_name})`
+                      : formatTime12(s0.in_time),
+                };
               }
             }
           } catch {}
         }
+
+        // 3. Check /api/masters/shifts/ if unit_code is known and shift_time still lacks out_time
+        if (
+          newProf?.unit_code &&
+          (!newProf?.shift_time ||
+            newProf.shift_time.toLowerCase().includes('flexible') ||
+            !newProf.shift_time.includes('-'))
+        ) {
+          try {
+            const shiftsRes = await apiClient.get<any>(
+              `/api/masters/shifts/?unit_code=${encodeURIComponent(newProf.unit_code)}`
+            );
+            if (shiftsRes.success && shiftsRes.data) {
+              const sList: any[] = Array.isArray(shiftsRes.data)
+                ? shiftsRes.data
+                : (shiftsRes.data as any).results || [];
+              const rawIn = String(newProf?.shift_time || '').trim().slice(0, 5);
+              const matchedShift =
+                (rawIn &&
+                  sList.find(
+                    (s) =>
+                      String(s.shift_from || s.in_time || '').trim().startsWith(rawIn) &&
+                      (s.shift_to || s.out_time)
+                  )) ||
+                sList.find((s) => (s.shift_from || s.in_time) && (s.shift_to || s.out_time));
+              if (matchedShift) {
+                const sIn = matchedShift.shift_from || matchedShift.in_time;
+                const sOut = matchedShift.shift_to || matchedShift.out_time;
+                const label = `${formatTime12(sIn)} - ${formatTime12(sOut)}`;
+                newProf = {
+                  ...newProf,
+                  shift_time: matchedShift.shift_name ? `${label} (${matchedShift.shift_name})` : label,
+                };
+              }
+            }
+          } catch {}
+        }
+
+        // If shift_time still only has single in_time (e.g. "13:00" from employee master), compute out_time using working_hours
+        if (
+          newProf?.shift_time &&
+          !newProf.shift_time.toLowerCase().includes('flexible') &&
+          !newProf.shift_time.includes('-')
+        ) {
+          const m = String(newProf.shift_time).trim().match(/^(\d{1,2})(?::(\d{2}))?/);
+          if (m) {
+            const inH = parseInt(m[1], 10);
+            const inMin = m[2] ? parseInt(m[2], 10) : 0;
+            const totalMins = inH * 60 + inMin + Math.round(empWorkingHours * 60);
+            const outH = Math.floor(totalMins / 60) % 24;
+            const outMin = totalMins % 60;
+            newProf = {
+              ...newProf,
+              shift_time: `${formatTime12(`${inH}:${String(inMin).padStart(2, '0')}`)} - ${formatTime12(`${outH}:${String(outMin).padStart(2, '0')}`)}`,
+            };
+          }
+        }
+
+        console.log('[ProfileScreen] Shift Timing Debug:', {
+          empCode,
+          profShiftTime: newProf?.shift_time,
+          scopeInTime: newScope?.in_time,
+          scopeOutTime: newScope?.out_time,
+        });
 
         setProfileData(newProf);
 
@@ -589,7 +786,14 @@ export const ProfileScreen: React.FC = () => {
               ...meData.profile,
               emp_name: newProf?.emp_name || meData.profile?.emp_name,
             };
-            setProfileData(newProf);
+            console.log('[ProfileScreen] Shift Timing Debug:', {
+          empCode,
+          profShiftTime: newProf?.shift_time,
+          scopeInTime: newScope?.in_time,
+          scopeOutTime: newScope?.out_time,
+        });
+
+        setProfileData(newProf);
           }
         } else if (meRes.status === 'rejected' || (meRes.status === 'fulfilled' && !meRes.value.success)) {
           console.warn('[ProfileScreen] /api/auth/me/ sync skipped or pending');
@@ -614,23 +818,6 @@ export const ProfileScreen: React.FC = () => {
           console.warn('[ProfileScreen] Error fetching unit master:', uErr);
         }
 
-        // If units API is restricted (403 for staff), resolve authentic DB unit from KNOWN_UNITS_MAP
-        const KNOWN_UNITS_MAP: Record<string, any> = {
-          u001: { unit_code: 'U001', unit_name: 'RTX5060', client_code: 'H01', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune' },
-          rtx5060: { unit_code: 'U001', unit_name: 'RTX5060', client_code: 'H01', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune' },
-          u002: { unit_code: 'U002', unit_name: 'RX590', client_code: 'H02', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune' },
-          rx590: { unit_code: 'U002', unit_name: 'RX590', client_code: 'H02', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune' },
-          u003: { unit_code: 'U003', unit_name: 'RTX5070', client_code: 'H01', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune' },
-          rtx5070: { unit_code: 'U003', unit_name: 'RTX5070', client_code: 'H01', unit_city: 'PUNE', state_name: 'MAHARASHTRA', region: 'MAHARASHTRA', unit_add1: 'pune' },
-          u007: { unit_code: 'U007', unit_name: 'HDFC', client_code: '7', unit_city: 'Pune', state_name: 'Assam', region: 'Assam', unit_add1: 'Viman Nagar' },
-          u008: { unit_code: 'U008', unit_name: 'It Secter', client_code: '7', unit_city: 'GUNTUR', state_name: 'ANDHRA PRADESH', region: 'ANDHRA PRADESH', unit_add1: 'pune' },
-          'ng it': { unit_code: 'NG IT', unit_name: 'It sector', client_code: 'C01', unit_city: 'Pune', state_name: 'Maharashtra', region: 'Maharashtra', unit_add1: 'Phenx mall' },
-        };
-
-        if (!matched && KNOWN_UNITS_MAP[tLower]) {
-          matched = KNOWN_UNITS_MAP[tLower];
-        }
-
         if (matched) {
           newScope = {
             ...newScope,
@@ -653,7 +840,14 @@ export const ProfileScreen: React.FC = () => {
             address: matched.unit_add1 || matched.unit_add2 || newProf?.address,
           };
           setProfileScope(newScope);
-          setProfileData(newProf);
+          console.log('[ProfileScreen] Shift Timing Debug:', {
+          empCode,
+          profShiftTime: newProf?.shift_time,
+          scopeInTime: newScope?.in_time,
+          scopeOutTime: newScope?.out_time,
+        });
+
+        setProfileData(newProf);
         }
 
         cachedProfileData = {
@@ -733,129 +927,295 @@ export const ProfileScreen: React.FC = () => {
     : 'Not Configured';
 
   return (
+    <View style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
     <AppScreenContainer
       scrollable
       contentContainerStyle={styles.container}
+      backgroundColor="transparent"
+      style={{ backgroundColor: 'transparent' }}
       edges={['top', 'bottom']}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#C62828']} tintColor="#C62828" />}
     >
-      {/* ── Flush Edge-to-Edge Custom Header Exactly Matching Attendance Punch Header ── */}
-      <View style={styles.customHeader}>
-        <View style={styles.headerLeft}>
-          <TouchableOpacity
-            onPress={goBack}
-            style={styles.headerBackButton}
-            activeOpacity={0.7}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          >
-            <AppIcon name="arrowLeft" size={20} color="#0F172A" />
-          </TouchableOpacity>
-          <View style={styles.headerTitleWrap}>
-            <Text style={styles.headerTitleText}>My Profile</Text>
+      {/* ── Unified Evening-Blush Profile Hero Header (Identity Card Merged Into Header + Concave Curve) ── */}
+      <View
+        style={{
+          position: 'relative',
+          backgroundColor: '#FCEAEA',
+          borderTopWidth: 1.5,
+          borderTopColor: 'rgba(198, 40, 40, 0.18)',
+          paddingHorizontal: ms(18),
+          paddingTop: ms(12),
+          paddingBottom: ms(38),
+          marginBottom: ms(10),
+          overflow: 'hidden',
+        }}
+      >
+        {/* Decorative bubbles (behind content, non-interactive) */}
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1 }}>
+          {[
+            // filled soft bubbles
+            { size: 150, top: -60, right: -45, bg: 'rgba(198,40,40,0.10)' },
+            { size: 110, top: 70, left: -55, bg: 'rgba(198,40,40,0.08)' },
+            { size: 64, top: 118, right: 26, bg: 'rgba(255,255,255,0.65)' },
+            { size: 38, top: 22, left: '30%', bg: 'rgba(198,40,40,0.09)' },
+            { size: 22, top: 96, left: '24%', bg: 'rgba(255,255,255,0.85)' },
+            { size: 14, top: 58, right: '30%', bg: 'rgba(198,40,40,0.18)' },
+            { size: 10, top: 150, left: 30, bg: 'rgba(198,40,40,0.20)' },
+            { size: 8, top: 40, right: 70, bg: 'rgba(255,255,255,0.95)' },
+            // outlined rings
+            { size: 86, top: -26, left: -26, ring: 'rgba(198,40,40,0.16)' },
+            { size: 54, top: 160, right: -14, ring: 'rgba(198,40,40,0.18)' },
+            { size: 26, top: 128, left: '62%', ring: 'rgba(198,40,40,0.22)' },
+          ].map((b, i) => (
+            <View
+              key={`bubble-${i}`}
+              style={{
+                position: 'absolute',
+                width: ms(b.size),
+                height: ms(b.size),
+                borderRadius: ms(b.size / 2),
+                top: ms(b.top),
+                ...(b.left !== undefined ? { left: typeof b.left === 'number' ? ms(b.left) : (b.left as any) } : {}),
+                ...(b.right !== undefined ? { right: typeof b.right === 'number' ? ms(b.right) : (b.right as any) } : {}),
+                backgroundColor: b.bg || 'transparent',
+                borderWidth: b.ring ? 1.5 : 0,
+                borderColor: b.ring || 'transparent',
+              }}
+            />
+          ))}
+        </View>
+
+        <View style={{ position: 'relative', zIndex: 3 }}>
+          {/* Top Bar: Back + Title + Logout */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: ms(14) }}>
+            <TouchableOpacity
+              onPress={goBack}
+              style={{
+                width: ms(36),
+                height: ms(36),
+                borderRadius: ms(18),
+                borderWidth: 1,
+                borderColor: '#F2C6C6',
+                backgroundColor: '#FFFFFF',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              activeOpacity={0.75}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            >
+              <AppIcon name="arrowLeft" size={18} color="#C62828" />
+            </TouchableOpacity>
+
+            <Text
+              style={{
+                fontSize: ms(13.5),
+                fontWeight: '800',
+                letterSpacing: 0.7,
+                color: '#C62828',
+                textTransform: 'uppercase',
+              }}
+            >
+              {t('my_profile_title')}
+            </Text>
+
+            <TouchableOpacity
+              onPress={logout}
+              style={{
+                width: ms(36),
+                height: ms(36),
+                borderRadius: ms(18),
+                borderWidth: 1,
+                borderColor: '#F2C6C6',
+                backgroundColor: '#FFFFFF',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              activeOpacity={0.75}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            >
+              <AppIcon name="logout" size={17} color="#EF4444" />
+            </TouchableOpacity>
           </View>
-        </View>
 
-        <TouchableOpacity
-          onPress={logout}
-          style={styles.headerLogoutBtn}
-          activeOpacity={0.7}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-        >
-          <AppIcon name="logout" size={17} color="#DC2626" />
-        </TouchableOpacity>
-      </View>
+          {/* Centered Profile Identity Block (Avatar Centered, No Active Badge) */}
+          <View style={{ alignItems: 'center', marginBottom: ms(14) }}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setIsPhotoModalVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel={t('edit_profile_photo')}
+              style={{ marginBottom: ms(8) }}
+            >
+              <View
+                style={[
+                  styles.avatarBadge,
+                  {
+                    width: ms(76),
+                    height: ms(76),
+                    borderRadius: ms(38),
+                    borderWidth: 3,
+                    borderColor: '#FFFFFF',
+                    backgroundColor: brandColor,
+                  },
+                ]}
+              >
+                {avatarSource && !avatarError ? (
+                  <Image
+                    source={avatarSource}
+                    style={styles.avatarImage}
+                    resizeMode="cover"
+                    onError={() => {
+                      if (currentUser?.avatarUrl && avatarSource?.uri !== currentUser.avatarUrl) {
+                        setAvatarSource({ uri: currentUser.avatarUrl });
+                      } else {
+                        setAvatarError(true);
+                      }
+                    }}
+                  />
+                ) : (
+                  <Text style={[styles.avatarText, { fontSize: ms(24) }]}>
+                    {initials || currentUser.username?.substring(0, 2).toUpperCase() || 'U'}
+                  </Text>
+                )}
+              </View>
+            </TouchableOpacity>
 
-      {/* 1. HERO PROFILE CARD */}
-      <View style={styles.heroCard}>
-        <View style={styles.avatarContainer}>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={() => setIsPhotoModalVisible(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Edit profile photo"
-          >
-            <View style={[styles.avatarBadge, { backgroundColor: brandColor }]}>
-              {avatarSource && !avatarError ? (
-                <Image
-                  source={avatarSource}
-                  style={styles.avatarImage}
-                  resizeMode="cover"
-                  onError={() => {
-                    if (currentUser?.avatarUrl && avatarSource?.uri !== currentUser.avatarUrl) {
-                      setAvatarSource({ uri: currentUser.avatarUrl });
-                    } else {
-                      setAvatarError(true);
-                    }
-                  }}
-                />
-              ) : (
-                <Text style={styles.avatarText}>{initials || currentUser.username?.substring(0, 2).toUpperCase() || 'U'}</Text>
-              )}
-            </View>
-            <View style={styles.cameraBadgeOverlay}>
-              <AppIcon name="camera" size={13} color="#FFFFFF" />
-            </View>
-          </TouchableOpacity>
-          <View style={styles.activeStatusPill} />
-        </View>
-
-        <Text style={styles.profileName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-          {employeeName}
-        </Text>
-        <Text style={styles.profileDesignation}>
-          {profileData?.designation || currentUser.designation || 'Staff'}
-        </Text>
-
-        <View style={styles.badgeRow}>
-          <View style={styles.companyTag}>
-            <Text style={styles.companyTagText}>
-              Branch: {unitCode} • Client: {clientCode}
+            <Text
+              style={[styles.profileName, { textAlign: 'center', marginTop: 0, fontSize: ms(18) }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+            >
+              {employeeName}
             </Text>
           </View>
-        </View>
 
-        {/* Quick Action Buttons */}
-        <View style={styles.heroActionRow}>
-          <TouchableOpacity
-            style={styles.heroActionBtn}
-            onPress={() => setIsPhotoModalVisible(true)}
-            activeOpacity={0.75}
-          >
-            <AppIcon name="camera" size={14} color="#334155" />
-            <Text style={styles.heroActionText}>Update Photo</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.heroActionBtn, styles.heroActionBtnPrimary]}
-            onPress={() => {
-              setPasswordError(null);
-              setOldPassword('');
-              setNewPassword('');
-              setConfirmPassword('');
-              setIsPasswordModalVisible(true);
+          {/* Compact KPI Strip inside Header (Emp ID | Unit | Client) */}
+          <View
+            style={{
+              flexDirection: 'row',
+              backgroundColor: 'rgba(255, 255, 255, 0.92)',
+              borderWidth: 1,
+              borderColor: 'rgba(229, 231, 235, 0.95)',
+              borderRadius: ms(14),
+              paddingVertical: ms(10),
             }}
-            activeOpacity={0.75}
           >
-            <AppIcon name="lock" size={14} color="#4F46E5" />
-            <Text style={[styles.heroActionText, styles.heroActionTextPrimary]}>Change Password</Text>
-          </TouchableOpacity>
+            <View style={{ flex: 1, alignItems: 'center', borderRightWidth: 1, borderRightColor: '#E5E7EB' }}>
+              <Text style={{ fontSize: ms(13), fontWeight: '800', color: '#111827' }} numberOfLines={1}>
+                {empCode || '—'}
+              </Text>
+              <Text style={{ fontSize: ms(10), fontWeight: '600', color: '#6B7280', marginTop: ms(2) }}>
+                Emp ID
+              </Text>
+            </View>
+            <View style={{ flex: 1, alignItems: 'center', borderRightWidth: 1, borderRightColor: '#E5E7EB' }}>
+              <Text style={{ fontSize: ms(13), fontWeight: '800', color: '#111827' }} numberOfLines={1}>
+                {unitCode || '—'}
+              </Text>
+              <Text style={{ fontSize: ms(10), fontWeight: '600', color: '#6B7280', marginTop: ms(2) }}>
+                Unit
+              </Text>
+            </View>
+            <View style={{ flex: 1, alignItems: 'center' }}>
+              <Text style={{ fontSize: ms(13), fontWeight: '800', color: '#C62828' }} numberOfLines={1}>
+                {clientCode || '—'}
+              </Text>
+              <Text style={{ fontSize: ms(10), fontWeight: '600', color: '#6B7280', marginTop: ms(2) }}>
+                Client
+              </Text>
+            </View>
+          </View>
         </View>
+
+        {/* Soft Concave Bottom Curve (Exact Dashboard Hero Arch) */}
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: -winWidth * 1.7,
+            bottom: -(winWidth * 4.4 - ms(24)),
+            width: winWidth * 4.4,
+            height: winWidth * 4.4,
+            borderRadius: winWidth * 2.2,
+            backgroundColor: '#F8FAFC',
+            borderWidth: 1.5,
+            borderColor: 'rgba(198, 40, 40, 0.22)',
+            zIndex: 2,
+          }}
+        />
       </View>
 
+      {/* SEGMENTED TABS */}
+      <View
+        style={{
+          flexDirection: 'row',
+          backgroundColor: '#EBEDF2',
+          padding: ms(4),
+          borderRadius: ms(999),
+          marginHorizontal: ms(18),
+          marginBottom: ms(14),
+        }}
+      >
+        {[
+          { key: 'overview', label: 'Overview' },
+          { key: 'work', label: 'Work & Shift' },
+          { key: 'settings', label: 'Settings' },
+        ].map((tab) => {
+          const isActive = activeProfileTab === tab.key;
+          return (
+            <TouchableOpacity
+              key={tab.key}
+              onPress={() => setActiveProfileTab(tab.key as any)}
+              activeOpacity={0.85}
+              style={{
+                flex: 1,
+                paddingVertical: ms(8),
+                borderRadius: ms(999),
+                backgroundColor: isActive ? '#C62828' : 'transparent',
+                alignItems: 'center',
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: ms(11.5),
+                  fontWeight: '700',
+                  color: isActive ? '#FFFFFF' : '#4B5563',
+                }}
+              >
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      {/* LANGUAGE SWITCHER CARD */}
+      {activeProfileTab === 'settings' && (
+      <View style={[styles.accordionCard, { paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
+        <View style={{ flex: 1, paddingRight: 12 }}>
+          <Text style={styles.accordionTitle}>{t('app_language')}</Text>
+          <Text style={styles.accordionSummary}>{t('choose_preferred_language')}</Text>
+        </View>
+        <View style={{ flexShrink: 0 }}><LanguageToggle /></View>
+      </View>
+
+      )}
+
       {/* 2. ACCORDION: EMPLOYMENT & JOB PROFILE */}
+      {activeProfileTab === 'overview' && (
       <View style={styles.accordionCard}>
         <TouchableOpacity
           style={styles.accordionHeader}
-          onPress={() => toggleSection('identity')}
+          disabled={true}
           activeOpacity={0.7}
         >
           <View style={styles.accordionTitleLeft}>
-            <View style={[styles.iconBox, { backgroundColor: '#EFF6FF' }]}>
-              <AppIcon name="briefcase" size={16} color="#2563EB" />
+            <View style={[styles.iconBox, { backgroundColor: '#FCE8E8' }]}>
+              <Ionicons name="briefcase-outline" size={18} color="#C62828" />
             </View>
             <View style={styles.accordionTitleCol}>
-              <Text style={styles.accordionTitle}>Employee Identity & Job Profile</Text>
-              <Text style={styles.accordionSummary}>Code: {empCode} • {profileData?.status || 'Active'}</Text>
+              <Text style={styles.accordionTitle}>{t('employment_details')}</Text>
             </View>
           </View>
           <View style={styles.chevronBox}>
@@ -870,70 +1230,62 @@ export const ProfileScreen: React.FC = () => {
         {expandedSections.identity && (
           <View style={styles.accordionBody}>
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Employee Code</Text>
+              <Text style={styles.infoLabel}>{t('employee_code_label')}</Text>
               <Text style={styles.infoValueHighlight}>{empCode}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Alternate NG GLOBAL Code</Text>
-              <Text style={styles.infoValue}>{profileData?.ihmscode || profileData?.ihms_code || '-'}</Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Full Name</Text>
+              <Text style={styles.infoLabel}>{t('full_name')}</Text>
               <Text style={styles.infoValue}>{employeeName}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Designation</Text>
+              <Text style={styles.infoLabel}>{t('designation_label')}</Text>
               <Text style={styles.infoValue}>{profileData?.designation || currentUser.designation || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Security / Staff Grade</Text>
-              <Text style={styles.infoValue}>{profileData?.grade_code || '-'}</Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Employment Type</Text>
+              <Text style={styles.infoLabel}>{t('employment_type')}</Text>
               <Text style={styles.infoValue}>{salaryInfo?.job_type || profileData?.employee_type || 'Regular'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Current Status</Text>
+              <Text style={styles.infoLabel}>{t('current_status')}</Text>
               <View style={styles.statusChipActive}>
                 <View style={styles.statusDotActive} />
-                <Text style={styles.statusChipActiveText}>{profileData?.status || 'Active'}</Text>
+                <Text style={styles.statusChipActiveText}>{profileData?.status || t('status_active')}</Text>
               </View>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Joining Date</Text>
-              <Text style={styles.infoValue}>{profileData?.joining_date || '-'}</Text>
+              <Text style={styles.infoLabel}>{t('joining_date_label')}</Text>
+              <Text style={styles.infoValue}>{profileData?.joining_date || currentUser?.joiningDate || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Reporting Officer</Text>
+              <Text style={styles.infoLabel}>{t('reporting_officer')}</Text>
               <Text style={styles.infoValue}>{profileData?.reporting_to || '-'}</Text>
             </View>
           </View>
         )}
       </View>
 
+      )}
+
       {/* 3. ACCORDION: SITE, UNIT & SHIFT DEPLOYMENT */}
+      {activeProfileTab === 'work' && (
       <View style={styles.accordionCard}>
         <TouchableOpacity
           style={styles.accordionHeader}
-          onPress={() => toggleSection('site')}
+          disabled={true}
           activeOpacity={0.7}
         >
           <View style={styles.accordionTitleLeft}>
-            <View style={[styles.iconBox, { backgroundColor: '#F0FDFA' }]}>
-              <AppIcon name="location" size={16} color="#0D9488" />
+            <View style={[styles.iconBox, { backgroundColor: '#FCE8E8' }]}>
+              <Ionicons name="location-outline" size={18} color="#C62828" />
             </View>
             <View style={styles.accordionTitleCol}>
-              <Text style={styles.accordionTitle}>Site, Branch & Shift Allocation</Text>
-              <Text style={styles.accordionSummary}>{unitName} • {unitCode}</Text>
+              <Text style={styles.accordionTitle}>{t('site_branch_shift')}</Text>
             </View>
           </View>
           <View style={styles.chevronBox}>
@@ -948,48 +1300,48 @@ export const ProfileScreen: React.FC = () => {
         {expandedSections.site && (
           <View style={styles.accordionBody}>
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Assigned Branch / Unit Code</Text>
+              <Text style={styles.infoLabel}>{t('assigned_branch_unit')}</Text>
               <Text style={styles.infoValueHighlight}>{unitCode}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Site / Branch Name</Text>
+              <Text style={styles.infoLabel}>{t('site_branch_name')}</Text>
               <Text style={styles.infoValue}>{unitName}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Client Reference Code</Text>
+              <Text style={styles.infoLabel}>{t('client_ref_code')}</Text>
               <Text style={styles.infoValue}>{clientCode}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Site Location Area</Text>
+              <Text style={styles.infoLabel}>{t('site_location_area')}</Text>
               <Text style={[styles.infoValue, { flex: 1, textAlign: 'right' }]} numberOfLines={2}>
                 {profileScope?.location || '-'}
               </Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>City</Text>
+              <Text style={styles.infoLabel}>{t('city')}</Text>
               <Text style={styles.infoValue}>
                 {profileScope?.city || profileData?.emp_current_city || '—'}
               </Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Region / State</Text>
+              <Text style={styles.infoLabel}>{t('region_state')}</Text>
               <Text style={styles.infoValue}>
                 {profileScope?.region || profileScope?.state || profileData?.emp_current_state || '—'}
               </Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Department</Text>
+              <Text style={styles.infoLabel}>{t('department_label')}</Text>
               <Text style={styles.infoValue}>{profileScope?.department || '—'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Shift Schedule Type</Text>
+              <Text style={styles.infoLabel}>{t('shift_schedule_type')}</Text>
               <Text style={styles.infoValue}>
                 {profileData?.shift_time?.includes('(')
                   ? profileData.shift_time.split('(')[1].replace(')', '').trim()
@@ -998,36 +1350,42 @@ export const ProfileScreen: React.FC = () => {
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Shift Timings (IN - OUT)</Text>
+              <Text style={styles.infoLabel}>{t('shift_timings_in_out')}</Text>
               <Text style={styles.infoValue}>
                 {profileData?.shift_time
                   ? profileData.shift_time.split('(')[0].trim()
-                  : (profileScope?.in_time && !profileScope.in_time.toLowerCase().includes('flexible') ? profileScope.in_time : '—')}
+                  : profileScope?.in_time && !profileScope.in_time.toLowerCase().includes('flexible')
+                    ? profileScope?.out_time
+                      ? `${profileScope.in_time} - ${profileScope.out_time}`
+                      : profileScope.in_time
+                    : '—'}
               </Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Standard Duty Hours</Text>
+              <Text style={styles.infoLabel}>{t('standard_duty_hours')}</Text>
               <Text style={styles.infoValue}>{profileScope?.working_hours || '—'}</Text>
             </View>
           </View>
         )}
       </View>
 
+      )}
+
       {/* 4. ACCORDION: PERSONAL & CONTACT DETAILS */}
+      {activeProfileTab === 'overview' && (
       <View style={styles.accordionCard}>
         <TouchableOpacity
           style={styles.accordionHeader}
-          onPress={() => toggleSection('personal')}
+          disabled={true}
           activeOpacity={0.7}
         >
           <View style={styles.accordionTitleLeft}>
-            <View style={[styles.iconBox, { backgroundColor: '#EFF6FF' }]}>
-              <AppIcon name="person" size={16} color="#3B82F6" />
+            <View style={[styles.iconBox, { backgroundColor: '#FCE8E8' }]}>
+              <Ionicons name="person-outline" size={18} color="#C62828" />
             </View>
             <View style={styles.accordionTitleCol}>
-              <Text style={styles.accordionTitle}>Personal & Contact Details</Text>
-              <Text style={styles.accordionSummary}>Mobile: {profileData?.emp_mobile_no ? `+91 ${profileData.emp_mobile_no}` : '-'}</Text>
+              <Text style={styles.accordionTitle}>{t('personal_details')}</Text>
             </View>
           </View>
           <View style={styles.chevronBox}>
@@ -1042,19 +1400,19 @@ export const ProfileScreen: React.FC = () => {
         {expandedSections.personal && (
           <View style={styles.accordionBody}>
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Primary Mobile</Text>
-              <Text style={styles.infoValueHighlight}>{profileData?.emp_mobile_no ? `+91 ${profileData.emp_mobile_no}` : 'Not Provided'}</Text>
+              <Text style={styles.infoLabel}>{t('primary_mobile')}</Text>
+              <Text style={styles.infoValueHighlight}>{(profileData?.emp_mobile_no || (currentUser as any)?.phone) ? `+91 ${profileData?.emp_mobile_no || (currentUser as any)?.phone}` : 'Not Provided'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Alternate Mobile</Text>
+              <Text style={styles.infoLabel}>{t('alternate_mobile')}</Text>
               <Text style={styles.infoValue}>
                 {profileData?.emp_mobile_no2 ? `+91 ${profileData.emp_mobile_no2}` : 'Not Provided'}
               </Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Father / Spouse Name</Text>
+              <Text style={styles.infoLabel}>{t('father_spouse_name')}</Text>
               <Text style={styles.infoValue}>
                 {profileData?.father_name || profileData?.emp_father_name || '-'}
                 {profileData?.father_relation ? ` (${profileData.father_relation})` : ''}
@@ -1062,29 +1420,22 @@ export const ProfileScreen: React.FC = () => {
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Date of Birth (DOB)</Text>
+              <Text style={styles.infoLabel}>{t('dob')}</Text>
               <Text style={styles.infoValue}>{profileData?.birth_date || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Gender</Text>
+              <Text style={styles.infoLabel}>{t('gender')}</Text>
               <Text style={styles.infoValue}>{profileData?.gender || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Blood Group</Text>
-              <View style={styles.bloodGroupBadge}>
-                <Text style={styles.bloodGroupText}>{profileData?.emp_blood_group || '-'}</Text>
-              </View>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Educational Qualification</Text>
+              <Text style={styles.infoLabel}>{t('educational_qualification')}</Text>
               <Text style={styles.infoValue}>{profileData?.emp_qualification || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Residential Address</Text>
+              <Text style={styles.infoLabel}>{t('residential_address')}</Text>
               <Text style={[styles.infoValue, { flex: 1, textAlign: 'right' }]} numberOfLines={2}>
                 {profileData?.address || profileData?.emp_current_address || '-'}
               </Text>
@@ -1092,21 +1443,22 @@ export const ProfileScreen: React.FC = () => {
           </View>
         )}
       </View>
+      )}
 
       {/* 5. ACCORDION: BANK & STATUTORY KYC DETAILS */}
+      {activeProfileTab === 'overview' && (
       <View style={styles.accordionCard}>
         <TouchableOpacity
           style={styles.accordionHeader}
-          onPress={() => toggleSection('kyc')}
+          disabled={true}
           activeOpacity={0.7}
         >
           <View style={styles.accordionTitleLeft}>
-            <View style={[styles.iconBox, { backgroundColor: '#FEF3C7' }]}>
-              <AppIcon name="shield" size={16} color="#D97706" />
+            <View style={[styles.iconBox, { backgroundColor: '#FCE8E8' }]}>
+              <Ionicons name="shield-checkmark-outline" size={18} color="#C62828" />
             </View>
             <View style={styles.accordionTitleCol}>
-              <Text style={styles.accordionTitle}>Bank Account & KYC Details</Text>
-              <Text style={styles.accordionSummary}>PAN: {profileData?.pan_number || '-'}</Text>
+              <Text style={styles.accordionTitle}>{t('bank_kyc_details')}</Text>
             </View>
           </View>
           <View style={styles.chevronBox}>
@@ -1121,150 +1473,61 @@ export const ProfileScreen: React.FC = () => {
         {expandedSections.kyc && (
           <View style={styles.accordionBody}>
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Bank & Branch</Text>
-              <Text style={styles.infoValue}>{profileData?.bank_branch || '-'}</Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Bank Account No.</Text>
-              <Text style={styles.infoValueHighlight}>{profileData?.bank_account_no || '-'}</Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>IFSC Code</Text>
-              <Text style={styles.infoValue}>{profileData?.ifsc_code || '-'}</Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Aadhaar Number</Text>
-              <Text style={styles.infoValue}>{(profileData as any)?.aadhaar_number || '-'}</Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>PAN Card Number</Text>
-              <Text style={styles.infoValue}>{profileData?.pan_number || '-'}</Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>KYC Approval Status</Text>
-              <Text style={[styles.infoValueHighlight, { color: (profileData as any)?.bank_approve === 1 || (profileData as any)?.bank_approve === 3 ? '#16A34A' : '#D97706' }]}>
-                {(profileData as any)?.bank_status || 'Pending'}
+              <Text style={styles.infoLabel}>{t('bank_and_branch')}</Text>
+              <Text style={styles.infoValue}>
+                {[(profileData as any)?.bank_name, profileData?.bank_branch].filter(Boolean).join(' • ') || '-'}
               </Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>PF / UAN Number</Text>
+              <Text style={styles.infoLabel}>{t('bank_account_no')}</Text>
+              <Text style={styles.infoValueHighlight}>{profileData?.bank_account_no || '-'}</Text>
+            </View>
+
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>{t('ifsc_code_label')}</Text>
+              <Text style={styles.infoValue}>{profileData?.ifsc_code || '-'}</Text>
+            </View>
+
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>{t('aadhaar_number')}</Text>
+              <Text style={styles.infoValue}>{(profileData as any)?.aadhaar_number || '-'}</Text>
+            </View>
+
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>{t('pan_card_number')}</Text>
+              <Text style={styles.infoValue}>{profileData?.pan_number || '-'}</Text>
+            </View>
+
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>{t('pf_uan_number')}</Text>
               <Text style={styles.infoValue}>{profileData?.pf_number || '-'}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>ESIC IP Number</Text>
+              <Text style={styles.infoLabel}>{t('esic_ip_number')}</Text>
               <Text style={styles.infoValue}>{profileData?.esic_number || '-'}</Text>
             </View>
           </View>
         )}
       </View>
 
-      {/* 6. ACCORDION: SALARY & EARNINGS OVERVIEW */}
-      <View style={styles.accordionCard}>
-        <TouchableOpacity
-          style={styles.accordionHeader}
-          onPress={() => toggleSection('salary')}
-          activeOpacity={0.7}
-        >
-          <View style={styles.accordionTitleLeft}>
-            <View style={[styles.iconBox, { backgroundColor: '#DCFCE7' }]}>
-              <AppIcon name="document" size={16} color="#15803D" />
-            </View>
-            <View style={styles.accordionTitleCol}>
-              <Text style={styles.accordionTitle}>Salary & Compensation</Text>
-              <Text style={styles.accordionSummary}>Net Pay: {netTakeHome} • Gross: {grossSalary}</Text>
-            </View>
-          </View>
-          <View style={styles.chevronBox}>
-            <AppIcon
-              name={expandedSections.salary ? 'chevronUp' : 'chevronDown'}
-              size={18}
-              color="#64748B"
-            />
-          </View>
-        </TouchableOpacity>
-
-        {expandedSections.salary && (
-          <View style={styles.accordionBody}>
-            <View style={styles.payrollGrid}>
-              <View style={styles.payrollBox}>
-                <Text style={styles.payrollLabel}>GROSS MONTHLY</Text>
-                <Text style={styles.payrollAmount}>{grossSalary}</Text>
-              </View>
-              <View style={styles.payrollBox}>
-                <Text style={styles.payrollLabel}>NET TAKE HOME</Text>
-                <Text style={[styles.payrollAmount, { color: '#15803D' }]}>{netTakeHome}</Text>
-              </View>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Annual CTC</Text>
-              <Text style={styles.infoValue}>{ctcSalary}</Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Basic Pay</Text>
-              <Text style={styles.infoValue}>
-                {salaryInfo?.head1 && !isNaN(parseFloat(salaryInfo.head1)) && parseFloat(salaryInfo.head1) > 0
-                  ? `₹${parseFloat(salaryInfo.head1).toLocaleString('en-IN')}`
-                  : 'Not Configured'}
-              </Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>HRA Allowance</Text>
-              <Text style={styles.infoValue}>
-                {salaryInfo?.head2 && !isNaN(parseFloat(salaryInfo.head2)) && parseFloat(salaryInfo.head2) > 0
-                  ? `₹${parseFloat(salaryInfo.head2).toLocaleString('en-IN')}`
-                  : 'Not Configured'}
-              </Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Conveyance & Special</Text>
-              <Text style={styles.infoValue}>
-                {salaryInfo && (salaryInfo.head3 || salaryInfo.head4) ? (
-                  `₹${(parseFloat(salaryInfo.head3 || '0') + parseFloat(salaryInfo.head4 || '0')).toLocaleString('en-IN')}`
-                ) : 'Not Configured'}
-              </Text>
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Statutory Deductions (PF/ESIC/PT)</Text>
-              <Text style={[styles.infoValue, { color: '#B91C1C' }]}>
-                {salaryInfo && (salaryInfo.dhead1 || salaryInfo.dhead2 || salaryInfo.dhead3) ? (
-                  `- ₹${(
-                    parseFloat(salaryInfo.dhead1 || '0') +
-                    parseFloat(salaryInfo.dhead2 || '0') +
-                    parseFloat(salaryInfo.dhead3 || '0')
-                  ).toLocaleString('en-IN')}`
-                ) : 'Not Applicable'}
-              </Text>
-            </View>
-          </View>
-        )}
-      </View>
+      )}
 
       {/* 7. ACCORDION: ACCOUNT SECURITY & PASSWORD */}
+      {activeProfileTab === 'settings' && (
       <View style={styles.accordionCard}>
         <TouchableOpacity
           style={styles.accordionHeader}
-          onPress={() => toggleSection('security')}
+          disabled={true}
           activeOpacity={0.7}
         >
           <View style={styles.accordionTitleLeft}>
-            <View style={[styles.iconBox, { backgroundColor: '#EEF2FF' }]}>
-              <AppIcon name="lock" size={16} color="#4F46E5" />
+            <View style={[styles.iconBox, { backgroundColor: '#FCE8E8' }]}>
+              <Ionicons name="lock-closed-outline" size={18} color="#C62828" />
             </View>
             <View style={styles.accordionTitleCol}>
-              <Text style={styles.accordionTitle}>Account Security & Password</Text>
-              <Text style={styles.accordionSummary}>Manage your login password</Text>
+              <Text style={styles.accordionTitle}>{t('account_security')}</Text>
             </View>
           </View>
           <View style={styles.chevronBox}>
@@ -1279,122 +1542,275 @@ export const ProfileScreen: React.FC = () => {
         {expandedSections.security && (
           <View style={styles.accordionBody}>
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Username / Emp ID</Text>
+              <Text style={styles.infoLabel}>{t('username_emp_id')}</Text>
               <Text style={styles.infoValueHighlight}>{empCode}</Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Account Status</Text>
+              <Text style={styles.infoLabel}>{t('account_status')}</Text>
               <View style={styles.statusChipActive}>
                 <View style={styles.statusDotActive} />
-                <Text style={styles.statusChipActiveText}>Password Protected</Text>
+                <Text style={styles.statusChipActiveText}>{t('password_protected')}</Text>
               </View>
             </View>
 
             <Text style={styles.securityNote}>
-              Keep your account secure by choosing a strong password of at least 9 characters. Do not share your login credentials with anyone.
+              {t('security_tip')}
             </Text>
 
-            <TouchableOpacity
-              style={styles.changePasswordBtn}
-              onPress={() => {
-                setPasswordError(null);
-                setOldPassword('');
-                setNewPassword('');
-                setConfirmPassword('');
-                setIsPasswordModalVisible(true);
-              }}
-              activeOpacity={0.8}
-            >
-              <View style={styles.changePasswordBtnContent}>
-                <View style={styles.changePasswordIconCircle}>
-                  <AppIcon name="lock" size={16} color="#4F46E5" />
+            {/* Direct Inline Change Password Form inside Account Security Card */}
+            <View style={{ marginTop: ms(12), gap: ms(10) }}>
+              {passwordError && (
+                <View style={styles.passwordErrorBox}>
+                  <AppIcon name="warning" size={16} color="#DC2626" />
+                  <Text style={styles.passwordErrorText}>{passwordError}</Text>
                 </View>
-                <View>
-                  <Text style={styles.changePasswordBtnTitle}>Change Login Password</Text>
-                  <Text style={styles.changePasswordBtnSubtitle}>Directly update your account password</Text>
-                </View>
+              )}
+
+              <AppTextInput
+                label={t('current_password_label')}
+                placeholder={t('current_password_placeholder')}
+                value={oldPassword}
+                onChangeText={(txt) => {
+                  setOldPassword(txt);
+                  if (passwordError) setPasswordError(null);
+                }}
+                isPassword
+                iconLeft="lock"
+              />
+
+              <View>
+                <AppTextInput
+                  label={t('new_password_label')}
+                  placeholder={t('new_password_placeholder')}
+                  value={newPassword}
+                  onChangeText={(txt) => {
+                    setNewPassword(txt);
+                    if (passwordError) setPasswordError(null);
+                  }}
+                  isPassword
+                  iconLeft="lock"
+                  helperText={t('new_password_helper')}
+                />
+                <PasswordStrengthMeter password={newPassword} minChars={9} />
               </View>
-              <AppIcon name="chevronRight" size={16} color="#6366F1" />
-            </TouchableOpacity>
+
+              <View>
+                <AppTextInput
+                  label={t('confirm_password_label')}
+                  placeholder={t('confirm_password_placeholder')}
+                  value={confirmPassword}
+                  onChangeText={(txt) => {
+                    setConfirmPassword(txt);
+                    if (passwordError) setPasswordError(null);
+                  }}
+                  isPassword
+                  iconLeft="lock"
+                />
+                {confirmPassword.length > 0 && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -4 }}>
+                    <AppIcon
+                      name={newPassword === confirmPassword ? 'checkmark' : 'warning'}
+                      size={12}
+                      color={newPassword === confirmPassword ? '#15803D' : '#DC2626'}
+                    />
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: newPassword === confirmPassword ? '#15803D' : '#DC2626' }}>
+                      {newPassword === confirmPassword ? 'Passwords match' : 'Passwords do not match'}
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              <AppButton
+                title={t('change_password_title')}
+                onPress={handleChangePassword}
+                loading={isChangingPassword}
+                disabled={isChangingPassword}
+              />
+
+              <View style={{ borderTopWidth: 1, borderTopColor: '#E2E8F0', paddingTop: 14, marginTop: 8 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626', marginBottom: 4 }}>
+                  Delete Account
+                </Text>
+                <Text style={{ fontSize: 11, color: '#64748B', marginBottom: 10, lineHeight: 16 }}>
+                  Your login will be deactivated immediately. Statutory attendance and payroll records are retained by your employer as required by law.
+                </Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    setDeletePassword('');
+                    setDeleteReason('');
+                    setDeleteError(null);
+                    setDeleteModalVisible(true);
+                  }}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    paddingVertical: 11,
+                    borderRadius: 10,
+                    backgroundColor: '#FEF2F2',
+                    borderWidth: 1,
+                    borderColor: '#FECACA',
+                  }}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="trash-outline" size={16} color="#DC2626" />
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#DC2626' }}>
+                    Delete Account
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
           </View>
         )}
       </View>
+      )}
 
-      {/* PHOTO ACTION SHEET MODAL */}
+      {/* DELETE ACCOUNT CONFIRMATION MODAL */}
       <Modal
-        visible={isPhotoModalVisible}
+        visible={deleteModalVisible}
         transparent
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={() => setIsPhotoModalVisible(false)}
-      >
-        <TouchableWithoutFeedback onPress={() => setIsPhotoModalVisible(false)}>
-          <View style={styles.photoModalBackdrop}>
-            <TouchableWithoutFeedback>
-              <View
-                style={[
-                  styles.photoModalCard,
-                  { paddingBottom: Math.max(insets.bottom + ms(16), ms(24)) },
-                ]}
-              >
-                <View style={styles.photoModalHandle} />
-                <Text style={styles.photoModalTitle}>Profile Photo</Text>
-                <Text style={styles.photoModalSubtitle}>
-                  Choose a clear front-facing photo for your employee profile
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isDeletingAccount) {
+            setDeleteModalVisible(false);
+          }
+        }}>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.55)',
+            justifyContent: 'center',
+            padding: 20,
+          }}>
+          <View
+            style={{
+              backgroundColor: '#FFFFFF',
+              borderRadius: 16,
+              padding: 20,
+              borderWidth: 1,
+              borderColor: '#FEE2E2',
+            }}>
+            <Text style={{ fontSize: 18, fontWeight: '700', color: '#DC2626', marginBottom: 6 }}>
+              Delete Account
+            </Text>
+            <Text style={{ fontSize: 13, color: '#4B5563', marginBottom: 14, lineHeight: 19 }}>
+              This action is permanent and will deactivate your account. Enter your password to confirm.
+            </Text>
+
+            {deleteError ? (
+              <Text style={{ color: '#DC2626', fontSize: 12, marginBottom: 10 }}>
+                {deleteError}
+              </Text>
+            ) : null}
+
+            <AppTextInput
+              label="Password *"
+              placeholder="Enter your password"
+              value={deletePassword}
+              onChangeText={(text: string) => {
+                setDeletePassword(text);
+                if (deleteError) setDeleteError('');
+              }}
+              secureTextEntry
+              editable={!isDeletingAccount}
+            />
+
+            <View style={{ height: 10 }} />
+
+            <AppTextInput
+              label="Reason (Optional)"
+              placeholder="Reason for deleting account"
+              value={deleteReason}
+              onChangeText={setDeleteReason}
+              editable={!isDeletingAccount}
+            />
+
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  setDeleteModalVisible(false);
+                  setDeletePassword('');
+                  setDeleteReason('');
+                  setDeleteError('');
+                }}
+                disabled={isDeletingAccount}
+                style={{
+                  paddingVertical: 10,
+                  paddingHorizontal: 16,
+                  borderRadius: 10,
+                  backgroundColor: '#F3F4F6',
+                }}>
+                <Text style={{ color: '#374151', fontWeight: '600', fontSize: 14 }}>
+                  Cancel
                 </Text>
+              </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={styles.photoOptionItem}
-                  onPress={handleTakePhoto}
-                  activeOpacity={0.7}
-                >
-                  <View style={[styles.photoOptionIconBox, { backgroundColor: '#F3E8FF' }]}>
-                    <AppIcon name="camera" size={20} color="#9333EA" />
-                  </View>
-                  <Text style={styles.photoOptionText}>Take New Photo (Camera)</Text>
-                  <AppIcon name="chevronRight" size={16} color="#94A3B8" />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.photoOptionItem}
-                  onPress={handleChooseFromGallery}
-                  activeOpacity={0.7}
-                >
-                  <View style={[styles.photoOptionIconBox, { backgroundColor: '#E0F2FE' }]}>
-                    <AppIcon name="image" size={20} color="#0284C7" />
-                  </View>
-                  <Text style={styles.photoOptionText}>Choose from Gallery</Text>
-                  <AppIcon name="chevronRight" size={16} color="#94A3B8" />
-                </TouchableOpacity>
-
-                {avatarSource && !avatarError && (
-                  <TouchableOpacity
-                    style={styles.photoOptionItem}
-                    onPress={handleRemovePhoto}
-                    activeOpacity={0.7}
-                  >
-                    <View style={[styles.photoOptionIconBox, { backgroundColor: '#FEE2E2' }]}>
-                      <AppIcon name="trash" size={18} color="#EF4444" />
-                    </View>
-                    <Text style={[styles.photoOptionText, { color: '#EF4444' }]}>
-                      Remove Current Photo
-                    </Text>
-                  </TouchableOpacity>
-                )}
-
-                <TouchableOpacity
-                  style={styles.photoCancelButton}
-                  onPress={() => setIsPhotoModalVisible(false)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.photoCancelButtonText}>Cancel</Text>
-                </TouchableOpacity>
-              </View>
-            </TouchableWithoutFeedback>
+              <TouchableOpacity
+                disabled={isDeletingAccount}
+                onPress={async () => {
+                  if (!deletePassword.trim()) {
+                    setDeleteError('Please enter your password.');
+                    return;
+                  }
+                  setIsDeletingAccount(true);
+                  setDeleteError('');
+                  try {
+                    const res = await authApi.deleteAccount({
+                      login_id: currentUser?.username || empCode,
+                      password: deletePassword.trim(),
+                      reason: deleteReason.trim() || undefined,
+                    });
+                    if (res.success) {
+                      setDeleteModalVisible(false);
+                      showToast({
+                        type: 'success',
+                        title: 'Account Deleted',
+                        message: res.data?.message || 'Account deleted successfully.',
+                      });
+                      await logout();
+                    } else {
+                      setDeleteError(res.error || 'Failed to delete account.');
+                    }
+                  } catch (err: any) {
+                    setDeleteError(err?.message || 'Something went wrong.');
+                  } finally {
+                    setIsDeletingAccount(false);
+                  }
+                }}
+                style={{
+                  paddingVertical: 10,
+                  paddingHorizontal: 16,
+                  borderRadius: 10,
+                  backgroundColor: isDeletingAccount ? '#FCA5A5' : '#DC2626',
+                }}>
+                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>
+                  {isDeletingAccount ? 'Deleting...' : 'Delete Permanently'}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </TouchableWithoutFeedback>
+        </View>
       </Modal>
+
+      {/* PHOTO ACTION MODAL (same popup style as Start / End Break) */}
+      <CustomAlertModal
+        visible={isPhotoModalVisible}
+        type="choose"
+        icon="person-circle-outline"
+        title={t('profile_photo')}
+        message={t('photo_modal_subtitle')}
+        onClose={() => setIsPhotoModalVisible(false)}
+        buttons={[
+          { text: t('take_new_photo'), icon: 'camera', onPress: handleTakePhoto },
+          { text: t('choose_from_gallery'), icon: 'image', onPress: handleChooseFromGallery },
+          ...(avatarSource && !avatarError
+            ? [{ text: t('remove_photo'), icon: 'trash', style: 'destructive' as const, onPress: handleRemovePhoto }]
+            : []),
+          { text: t('cancel'), style: 'cancel' as const, onPress: () => setIsPhotoModalVisible(false) },
+        ]}
+      />
 
       {/* CHANGE PASSWORD MODAL */}
       <Modal
@@ -1449,7 +1865,7 @@ export const ProfileScreen: React.FC = () => {
                     <AppIcon name="lock" size={20} color="#4F46E5" />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.photoModalTitle}>Change Password</Text>
+                    <Text style={styles.photoModalTitle}>{t('change_password_title')}</Text>
                     <Text style={styles.photoModalSubtitle}>
                       Enter current password and choose a new password
                     </Text>
@@ -1481,11 +1897,11 @@ export const ProfileScreen: React.FC = () => {
                   contentContainerStyle={{ gap: ms(12), paddingTop: ms(4), paddingBottom: ms(12) }}
                 >
                   <AppTextInput
-                    label="Current Password"
-                    placeholder="Enter existing password"
+                    label={t('current_password_label')}
+                    placeholder={t('current_password_placeholder')}
                     value={oldPassword}
-                    onChangeText={(t) => {
-                      setOldPassword(t);
+                    onChangeText={(txt) => {
+                      setOldPassword(txt);
                       if (passwordError) setPasswordError(null);
                     }}
                     isPassword
@@ -1494,27 +1910,27 @@ export const ProfileScreen: React.FC = () => {
 
                   <View>
                     <AppTextInput
-                      label="New Password"
-                      placeholder="Min 9 chars (e.g. Staff@1234)"
+                      label={t('new_password_label')}
+                      placeholder={t('new_password_placeholder')}
                       value={newPassword}
-                      onChangeText={(t) => {
-                        setNewPassword(t);
+                      onChangeText={(txt) => {
+                        setNewPassword(txt);
                         if (passwordError) setPasswordError(null);
                       }}
                       isPassword
                       iconLeft="lock"
-                      helperText="Must be >= 9 characters"
+                      helperText={t('new_password_helper')}
                     />
                     <PasswordStrengthMeter password={newPassword} minChars={9} />
                   </View>
 
                   <View>
                     <AppTextInput
-                      label="Confirm New Password"
-                      placeholder="Re-enter new password"
+                      label={t('confirm_password_label')}
+                      placeholder={t('confirm_password_placeholder')}
                       value={confirmPassword}
-                      onChangeText={(t) => {
-                        setConfirmPassword(t);
+                      onChangeText={(txt) => {
+                        setConfirmPassword(txt);
                         if (passwordError) setPasswordError(null);
                       }}
                       isPassword
@@ -1536,7 +1952,7 @@ export const ProfileScreen: React.FC = () => {
 
                   <View style={styles.passwordModalActions}>
                     <AppButton
-                      title="Cancel"
+                      title={t('cancel')}
                       variant="secondary"
                       onPress={() => {
                         Keyboard.dismiss();
@@ -1546,7 +1962,7 @@ export const ProfileScreen: React.FC = () => {
                       style={{ flex: 1 }}
                     />
                     <AppButton
-                      title={isChangingPassword ? 'Updating...' : 'Update Password'}
+                      title={isChangingPassword ? t('loading') : 'Update Password'}
                       variant="primary"
                       onPress={handleChangePassword}
                       loading={isChangingPassword}
@@ -1562,5 +1978,6 @@ export const ProfileScreen: React.FC = () => {
         </TouchableWithoutFeedback>
       </Modal>
     </AppScreenContainer>
+    </View>
   );
 };

@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { API_ENDPOINTS, apiConfig, ANDROID_API_KEY } from './config';
+import { API_ENDPOINTS, apiConfig } from './config';
 
 export interface AndroidPunchPayload {
   emp_code: string;
@@ -128,6 +128,39 @@ export const staffApi = {
     return apiClient.get('/api/leave/applications/my-balances/');
   },
 
+  // ── Attendance Query ──────────────────────────────────────────────────────
+  async submitAttendanceQuery(payload: {
+    emp_code: string;
+    date: string;
+    in_time: string;
+    out_time: string;
+    reason: string;
+    unit_code?: string;
+    comp_code?: string;
+  }) {
+    return apiClient.post('/api/attendance/queries/', payload);
+  },
+
+  async getAttendanceQueries(params?: {
+    emp_code?: string;
+    status?: string;
+    unit_code?: string;
+    comp_code?: string;
+  }) {
+    const qs = params
+      ? '?' + Object.entries(params).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join('&')
+      : '';
+    return apiClient.get(`/api/attendance/queries/${qs}`);
+  },
+
+  async actionAttendanceQuery(id: number, body: {
+    action: 'accept' | 'reject';
+    attendance_status?: string;
+    admin_remark?: string;
+  }) {
+    return apiClient.post(`/api/attendance/queries/${id}/action/`, body);
+  },
+
   /**
    * Submit Petty Cash Claim (Multipart) -> POST /api/transactions/petty-cash-android/submit/
    */
@@ -191,10 +224,12 @@ export const staffApi = {
       const mergedList: any[] = [];
 
       // 1. Prioritize live review queue from android-documents (hr_document_verification)
-      // Contains the real-time status: reject=0 (Pending), reject=1 (Rejected with reason), reject=2 (Approved)
+      // Sort newest first by id so a resubmitted document overrides an older Rejected row.
       if (legacyRes.status === 'fulfilled' && legacyRes.value.success && legacyRes.value.data) {
         const lRaw = legacyRes.value.data;
-        const lDocs = Array.isArray(lRaw) ? lRaw : (lRaw as any).results || [];
+        const lDocs = [...(Array.isArray(lRaw) ? lRaw : (lRaw as any).results || [])].sort(
+          (a: any, b: any) => Number(b.id || 0) - Number(a.id || 0)
+        );
         lDocs.forEach((ld: any) => {
           if (!mergedList.some((m) => m.image_name === ld.image_name)) {
             mergedList.push({
@@ -206,10 +241,17 @@ export const staffApi = {
       }
 
       // 2. Map modern hr_employee_document rows (Website uploads from Employee Master)
-      // If a document was uploaded from the website and has not been overridden by a mobile upload:
+      // Sort newest first by uploaded_at / id before merging.
       if (modernDocsRes.status === 'fulfilled' && modernDocsRes.value.success && modernDocsRes.value.data) {
         const raw = modernDocsRes.value.data;
-        const docs = Array.isArray(raw) ? raw : (raw as any).results || [];
+        const docs = [...(Array.isArray(raw) ? raw : (raw as any).results || [])].sort(
+          (a: any, b: any) => {
+            const tA = a.uploaded_at ? new Date(a.uploaded_at).getTime() : 0;
+            const tB = b.uploaded_at ? new Date(b.uploaded_at).getTime() : 0;
+            if (tB !== tA) return tB - tA;
+            return Number(b.id || 0) - Number(a.id || 0);
+          }
+        );
         docs.forEach((doc: any) => {
           const typeName = String(doc.document_type || '').trim();
           const lower = typeName.toLowerCase();
@@ -377,8 +419,10 @@ export const staffApi = {
   /**
    * Get Live MySQL Punch Logs -> GET /api/attendance/android-logs/?emp_code=...
    */
-  async getLivePunchLogs(empCode: string) {
-    const url = `${API_ENDPOINTS.ATTENDANCE_LOGS}?emp_code=${encodeURIComponent(empCode)}`;
+  async getLivePunchLogs(empCode: string, month?: number, year?: number) {
+    let url = `${API_ENDPOINTS.ATTENDANCE_LOGS}?emp_code=${encodeURIComponent(empCode)}`;
+    if (month) url += `&month=${month}`;
+    if (year) url += `&year=${year}`;
     return apiClient.get(url);
   },
 
@@ -389,7 +433,7 @@ export const staffApi = {
     const m = month || String(new Date().getMonth() + 1);
     const y = year || String(new Date().getFullYear());
     const url = `${API_ENDPOINTS.MOBILE_MONTH_ATTENDANCE}?emp_code=${encodeURIComponent(empCode)}&month=${m}&year=${y}`;
-    const res = await apiClient.get(url, { 'X-API-Key': ANDROID_API_KEY });
+    const res = await apiClient.get(url);
     if (!res.success) {
       // Fallback to legacy endpoint if mobile endpoint fails
       const fallbackUrl = `${API_ENDPOINTS.ATTENDANCE_LOGS}?emp_code=${encodeURIComponent(empCode)}&month=${m}&year=${y}`;
@@ -406,7 +450,7 @@ export const staffApi = {
     const m = month || today.getMonth() + 1;
     const y = year || today.getFullYear();
     const url = `${API_ENDPOINTS.MOBILE_EMPLOYEE_SHIFT}?emp_code=${encodeURIComponent(empCode)}&month=${m}&year=${y}`;
-    return apiClient.get<EmployeeShiftResponse>(url, { 'X-API-Key': ANDROID_API_KEY });
+    return apiClient.get<EmployeeShiftResponse>(url);
   },
 
   /**
@@ -414,10 +458,7 @@ export const staffApi = {
    */
   async getUnitCoords(empCode: string) {
     const url = `${API_ENDPOINTS.MOBILE_UNIT_COORDS}?EMP_CODE=${encodeURIComponent(empCode)}`;
-    console.log(`[API CALL] 🌐 GET ${url}`);
-    const res = await apiClient.get(url, { 'X-API-Key': ANDROID_API_KEY });
-    const count = Array.isArray(res.data) ? res.data.length : (res.data ? 1 : 0);
-    console.log(`[API RESPONSE] 📥 GET ${url} -> Success: ${res.success}, Records: ${count}`);
+    const res = await apiClient.get(url);
     return res;
   },
 
@@ -426,7 +467,7 @@ export const staffApi = {
    */
   async getTodayInOut(empCode: string) {
     const url = `${API_ENDPOINTS.MOBILE_INOUT_TIME}?EMP_CODE=${encodeURIComponent(empCode)}`;
-    return apiClient.get(url, { 'X-API-Key': ANDROID_API_KEY });
+    return apiClient.get(url);
   },
 
   /**
@@ -450,13 +491,20 @@ export const staffApi = {
    * Record Attendance Punch (Official Android Attendance Punch API)
    */
   async recordPunch(payload: AndroidPunchPayload) {
-    const actionLabel = String(payload.attendances_click).toLowerCase().includes('in') ? 'SHIFT_IN' : 'SHIFT_OUT';
-    console.log(`[API CALL] 🚀 POST ${API_ENDPOINTS.ATTENDANCE_PUNCH} | Emp: ${payload.emp_code} | Action: ${actionLabel}`);
-    const res = await apiClient.post(API_ENDPOINTS.ATTENDANCE_PUNCH, payload, {
-      'X-API-Key': ANDROID_API_KEY,
-      'Content-Type': 'application/json',
-    });
-    console.log(`[API RESPONSE] 📥 POST ${API_ENDPOINTS.ATTENDANCE_PUNCH} -> Success: ${res.success}`);
+    let deviceId = '';
+    try {
+      const { getDeviceId } = require('../utils/deviceId');
+      deviceId = await getDeviceId();
+    } catch {
+      deviceId = '';
+    }
+    const res = await apiClient.post(
+      API_ENDPOINTS.ATTENDANCE_PUNCH,
+      deviceId ? { ...payload, device_id: deviceId } : payload,
+      {
+        'Content-Type': 'application/json',
+      }
+    );
     return res;
   },
 
@@ -467,7 +515,6 @@ export const staffApi = {
     const payload: any = { emp_code: empCode, action: 'STATUS' };
     if (compCode) payload.comp_code = compCode;
     return apiClient.post<BreakPunchResponse>(API_ENDPOINTS.ATTENDANCE_BREAK, payload, {
-      'X-API-Key': ANDROID_API_KEY,
       'Content-Type': 'application/json',
     });
   },
@@ -479,7 +526,6 @@ export const staffApi = {
     const payload: any = { emp_code: empCode, action };
     if (compCode) payload.comp_code = compCode;
     return apiClient.post<BreakPunchResponse>(API_ENDPOINTS.ATTENDANCE_BREAK, payload, {
-      'X-API-Key': ANDROID_API_KEY,
       'Content-Type': 'application/json',
     });
   },
@@ -537,9 +583,6 @@ export const staffApi = {
       {
         EMP_CODE: empCode,
         Upload_Image_base64: cleanB64,
-      },
-      {
-        'X-API-Key': ANDROID_API_KEY,
       }
     );
   },

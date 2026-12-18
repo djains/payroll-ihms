@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Animated, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import { ms } from '../../theme/responsive';
+import { useTranslation } from '../../i18n';
 
 /**
  * Global Real-time Network Connectivity & Offline Mode Banner
@@ -13,9 +14,11 @@ import { ms } from '../../theme/responsive';
  * - Smoothly transitions to green 'Back Online' banner on recovery and auto-dismisses
  */
 export const OfflineBanner: React.FC = () => {
+  const { isHindi } = useTranslation();
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [showRestored, setShowRestored] = useState<boolean>(false);
   const wasOfflineRef = useRef<boolean>(false);
+  const restoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const translateY = useRef(new Animated.Value(-120)).current;
   const insets = useSafeAreaInsets();
   const topInset = Math.max(insets.top, Platform.OS === 'android' ? 24 : 12);
@@ -48,19 +51,24 @@ export const OfflineBanner: React.FC = () => {
           slideDown();
 
           // Auto-hide restored notification after 3 seconds
-          const timer = setTimeout(() => {
+          if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
+          restoreTimerRef.current = setTimeout(() => {
             slideUp(() => {
               setShowRestored(false);
               wasOfflineRef.current = false;
             });
           }, 3000);
-          return () => clearTimeout(timer);
         } else {
           setIsOnline(true);
           slideUp();
         }
       }
     });
+
+    return () => {
+      if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
+      unsubscribe();
+    };
 
     return () => {
       unsubscribe();
@@ -109,8 +117,8 @@ export const OfflineBanner: React.FC = () => {
         <Text style={styles.iconText}>{isRestored ? '✓' : '⚡'}</Text>
         <Text style={styles.bannerText}>
           {isRestored
-            ? 'Back Online • Internet Connected'
-            : 'No Internet Connection • Working in Offline Mode'}
+            ? (isHindi ? 'ऑनलाइन • इंटरनेट कनेक्ट हो गया है' : 'Back Online • Internet Connected')
+            : (isHindi ? 'इंटरनेट कनेक्शन नहीं है • ऑफ़लाइन मोड में काम कर रहा है' : 'No Internet Connection • Working in Offline Mode')}
         </Text>
       </View>
     </Animated.View>

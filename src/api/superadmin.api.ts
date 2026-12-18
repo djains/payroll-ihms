@@ -109,6 +109,8 @@ export interface BackendShift {
   id: number;
   shift_code: string;
   shift_name: string;
+  shift_from?: string;
+  shift_to?: string;
   in_time?: string;
   out_time?: string;
   working_hours?: string;
@@ -310,6 +312,21 @@ export const superadminApi = {
     unit_code: string;
   }) {
     return apiClient.post<any>(API_ENDPOINTS.SHIFTS, payload);
+  },
+
+  /**
+   * Update an existing shift in MySQL -> PATCH /api/masters/shifts/{id}/
+   */
+  async updateShift(
+    id: number | string,
+    payload: {
+      shift_name?: string;
+      shift_from?: string;
+      shift_to?: string;
+      unit_code?: string;
+    }
+  ) {
+    return apiClient.patch<any>(`${API_ENDPOINTS.SHIFTS}${id}/`, payload);
   },
 
   /**

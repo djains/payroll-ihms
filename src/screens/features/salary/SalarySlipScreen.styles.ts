@@ -4,7 +4,7 @@ import { colors, spacing, borderRadius, shadows, fontSizes, ms } from '../../../
 export const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F6F9',
   },
   scrollContent: {
     paddingBottom: ms(60),

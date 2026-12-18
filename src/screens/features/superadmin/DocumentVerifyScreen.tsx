@@ -13,21 +13,21 @@ import {
   StyleSheet,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import {
   AppScreenContainer,
   AppHeader,
-  AppIcon,
   CustomAlertModal,
 } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
 import { useAuthStore } from '../../../store/authStore';
-import { useTenantStore } from '../../../store/tenantStore';
 import { showToast } from '../../../store/toastStore';
 import { apiClient } from '../../../api/client';
 import { apiConfig, API_ENDPOINTS } from '../../../api/config';
 import { superadminApi, BackendUnit } from '../../../api';
 import { colors } from '../../../theme/colors';
 import { spacing, borderRadius, ms } from '../../../theme';
+import { useTranslation } from '../../../i18n';
 
 // ─── helpers ────────────────────────────────────────────────────
 // In-memory instant cache for documents
@@ -60,13 +60,13 @@ const DOC_LABEL: Record<string, string> = {
 };
 
 const DOC_ICON: Record<string, string> = {
-  police_verification_form: 'police-shield',
-  adhar_card_upload:        'id-card',
-  Pan_card_upload:          'pan-card',
-  joining_form:             'joining-form',
-  bank_passbook:            'bank-passbook',
-  passprt_size_photo:       'passport-photo',
-  Employee_photo_upload:    'camera',
+  police_verification_form: 'shield-checkmark-outline',
+  adhar_card_upload:        'id-card-outline',
+  Pan_card_upload:          'card-outline',
+  joining_form:             'document-text-outline',
+  bank_passbook:            'wallet-outline',
+  passprt_size_photo:       'person-circle-outline',
+  Employee_photo_upload:    'camera-outline',
 };
 
 interface DocRecord {
@@ -91,10 +91,10 @@ type FilterStatus = 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED';
 // ─── Screen ─────────────────────────────────────────────────────
 export const DocumentVerifyScreen: React.FC = () => {
   const { goBack } = useNavigation();
+  const { isHindi } = useTranslation();
   const { currentUser } = useAuthStore();
-  const { currentCompany } = useTenantStore();
   const insets = useSafeAreaInsets();
-  const brandColor = currentCompany?.brandColor || colors.primary;
+  const brandColor = colors.primary; // app theme (crimson)
 
   const hasCached = documentVerifyCache.records.length > 0;
   const [docs, setDocs] = useState<DocRecord[]>(
@@ -105,6 +105,8 @@ export const DocumentVerifyScreen: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedUnit, setSelectedUnit] = useState('ALL');
+  const [unitDropdownOpen, setUnitDropdownOpen] = useState(false);
+  const [unitDropdownSearch, setUnitDropdownSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('ALL');
   const [actionLoading, setActionLoading] = useState(false);
 
@@ -120,6 +122,38 @@ export const DocumentVerifyScreen: React.FC = () => {
   // Approve confirm
   const [approveModalVisible, setApproveModalVisible] = useState(false);
   const [approveTarget, setApproveTarget] = useState<DocRecord | null>(null);
+
+  const DOC_LABEL_HI: Record<string, string> = {
+    police_verification_form: 'पुलिस सत्यापन',
+    adhar_card_upload: 'आधार कार्ड',
+    Pan_card_upload: 'पैन कार्ड',
+    joining_form: 'जॉइनिंग फॉर्म',
+    form_11: 'फॉर्म 11',
+    form_2: 'फॉर्म 2',
+    bank_passbook: 'बैंक पासबुक',
+    passprt_size_photo: 'पासपोर्ट फोटो',
+    Employee_photo_upload: 'कर्मचारी आईडी फोटो',
+  };
+
+  const getDocLabel = (rawKey?: string, fallback?: string) => {
+    if (isHindi && rawKey && DOC_LABEL_HI[rawKey]) {
+      return DOC_LABEL_HI[rawKey];
+    }
+    return (rawKey && DOC_LABEL[rawKey]) || fallback || (isHindi ? 'दस्तावेज़' : 'Document');
+  };
+
+  const getStatusLabel = (rv: number) => {
+    if (rv === 1) return isHindi ? 'अस्वीकृत' : 'Rejected';
+    if (rv === 2) return isHindi ? 'स्वीकृत' : 'Approved';
+    return isHindi ? 'लंबित' : 'Pending';
+  };
+
+  const getFilterStatusLabel = (fs: FilterStatus) => {
+    if (fs === 'PENDING') return isHindi ? 'लंबित' : 'PENDING';
+    if (fs === 'APPROVED') return isHindi ? 'स्वीकृत' : 'APPROVED';
+    if (fs === 'REJECTED') return isHindi ? 'अस्वीकृत' : 'REJECTED';
+    return isHindi ? 'सभी' : 'ALL';
+  };
 
   // ─── fetch ────────────────────────────────────────────────────
   // Uses /api/hr/android-documents/ + /api/masters/units/ + /api/hr/employees/ in parallel
@@ -211,15 +245,23 @@ export const DocumentVerifyScreen: React.FC = () => {
         documentVerifyCache.records = list;
         documentVerifyCache.timestamp = Date.now();
       } else if (docRes.status === 'fulfilled' && !docRes.value.success) {
-        showToast({ type: 'error', title: 'Load Failed', message: docRes.value.error || 'Could not fetch documents.' });
+        showToast({
+          type: 'error',
+          title: isHindi ? 'लोड विफल' : 'Load Failed',
+          message: docRes.value.error || (isHindi ? 'दस्तावेज़ प्राप्त नहीं हो सके।' : 'Could not fetch documents.'),
+        });
       }
     } catch (e: any) {
-      showToast({ type: 'error', title: 'Network Error', message: e?.message || 'Connection failed.' });
+      showToast({
+        type: 'error',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message: e?.message || (isHindi ? 'कनेक्शन विफल रहा।' : 'Connection failed.'),
+      });
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [isHindi]);
 
   useEffect(() => { fetchDocs(); }, [fetchDocs]);
   const onRefresh = () => { setRefreshing(true); fetchDocs(); };
@@ -241,17 +283,28 @@ export const DocumentVerifyScreen: React.FC = () => {
       );
       if (res.success) {
         showToast({
-          type: 'success', title: 'Approved',
-          message: `${DOC_LABEL[approveTarget.image_raw] || approveTarget.image_name} approved successfully.`,
+          type: 'success',
+          title: isHindi ? 'स्वीकृत' : 'Approved',
+          message: isHindi
+            ? `${getDocLabel(approveTarget.image_raw, approveTarget.image_name)} सफलतापूर्वक स्वीकृत हुआ।`
+            : `${DOC_LABEL[approveTarget.image_raw] || approveTarget.image_name} approved successfully.`,
         });
         setDocs(prev => prev.map(d =>
           d.id === approveTarget.id ? { ...d, reject: 2, status: 'Approved', comments: 'Approved Document' } : d
         ));
       } else {
-        showToast({ type: 'error', title: 'Approve Failed', message: res.error || 'Could not approve.' });
+        showToast({
+          type: 'error',
+          title: isHindi ? 'स्वीकृति विफल' : 'Approve Failed',
+          message: res.error || (isHindi ? 'स्वीकृत नहीं किया जा सका।' : 'Could not approve.'),
+        });
       }
     } catch (e: any) {
-      showToast({ type: 'error', title: 'Error', message: e?.message || 'Network error.' });
+      showToast({
+        type: 'error',
+        title: isHindi ? 'त्रुटि' : 'Error',
+        message: e?.message || (isHindi ? 'नेटवर्क त्रुटि।' : 'Network error.'),
+      });
     } finally {
       setActionLoading(false);
       setApproveTarget(null);
@@ -268,7 +321,11 @@ export const DocumentVerifyScreen: React.FC = () => {
   const confirmReject = async () => {
     if (!rejectTarget) return;
     if (!rejectReason.trim()) {
-      showToast({ type: 'warning', title: 'Reason Required', message: 'Please enter a rejection reason.' });
+      showToast({
+        type: 'warning',
+        title: isHindi ? 'कारण आवश्यक' : 'Reason Required',
+        message: isHindi ? 'कृपया अस्वीकृति का कारण दर्ज करें।' : 'Please enter a rejection reason.',
+      });
       return;
     }
     setRejectModalVisible(false);
@@ -279,15 +336,27 @@ export const DocumentVerifyScreen: React.FC = () => {
         { reject: 1, comments: rejectReason.trim(), android_flag: 1 }
       );
       if (res.success) {
-        showToast({ type: 'success', title: 'Rejected', message: 'Document rejected.' });
+        showToast({
+          type: 'success',
+          title: isHindi ? 'अस्वीकृत' : 'Rejected',
+          message: isHindi ? 'दस्तावेज़ अस्वीकृत किया गया।' : 'Document rejected.',
+        });
         setDocs(prev => prev.map(d =>
           d.id === rejectTarget.id ? { ...d, reject: 1, status: 'Rejected', comments: rejectReason.trim() } : d
         ));
       } else {
-        showToast({ type: 'error', title: 'Reject Failed', message: res.error || 'Could not reject.' });
+        showToast({
+          type: 'error',
+          title: isHindi ? 'अस्वीकृति विफल' : 'Reject Failed',
+          message: res.error || (isHindi ? 'अस्वीकृत नहीं किया जा सका।' : 'Could not reject.'),
+        });
       }
     } catch (e: any) {
-      showToast({ type: 'error', title: 'Error', message: e?.message || 'Network error.' });
+      showToast({
+        type: 'error',
+        title: isHindi ? 'त्रुटि' : 'Error',
+        message: e?.message || (isHindi ? 'नेटवर्क त्रुटि।' : 'Network error.'),
+      });
     } finally {
       setActionLoading(false);
       setRejectTarget(null);
@@ -298,7 +367,7 @@ export const DocumentVerifyScreen: React.FC = () => {
   // Distinct units for horizontal filtering tabs (pre-fetched from units API + document units)
   const unitOptions = useMemo(() => {
     const list: Array<{ code: string; label: string; count: number }> = [
-      { code: 'ALL', label: 'All Units', count: docs.length },
+      { code: 'ALL', label: isHindi ? 'सभी यूनिट' : 'All Units', count: docs.length },
     ];
 
     const seenUnits = new Set<string>();
@@ -344,7 +413,7 @@ export const DocumentVerifyScreen: React.FC = () => {
     });
 
     return list;
-  }, [docs, masterUnits]);
+  }, [docs, masterUnits, isHindi]);
 
   // ─── filtered list ────────────────────────────────────────────
   const filtered = docs.filter(doc => {
@@ -385,11 +454,16 @@ export const DocumentVerifyScreen: React.FC = () => {
   const renderItem = ({ item }: { item: DocRecord }) => {
     const rv = item.reject ?? 0;
     const st = STATUS_CFG[rv] ?? STATUS_CFG[0];
-    const docLabel = DOC_LABEL[item.image_raw] || item.image_name || 'Document';
-    const docIcon  = DOC_ICON[item.image_raw] || 'document';
+    const statusLabel = getStatusLabel(rv);
+    const docLabel = getDocLabel(item.image_raw, item.image_name);
+    const docIcon  = DOC_ICON[item.image_raw] || 'document-text-outline';
     const imgUrl   = item.image_url ? apiConfig.getEndpoint(item.image_url) : null;
     const isPending = rv === 0;
     const initials = (item.emp_name || item.emp_code || '?').substring(0, 2).toUpperCase();
+    const displayUnit =
+      item.unit_name === 'General Unit'
+        ? (isHindi ? 'सामान्य यूनिट' : 'General Unit')
+        : (item.unit_name || item.unit_code || (isHindi ? 'सामान्य यूनिट' : 'General Unit'));
 
     return (
       <View style={styles.card}>
@@ -400,10 +474,10 @@ export const DocumentVerifyScreen: React.FC = () => {
           </View>
           <View style={styles.empMeta}>
             <View style={styles.empNameRow}>
-              <Text style={styles.empName} numberOfLines={1}>{item.emp_name || 'Staff Member'}</Text>
+              <Text style={styles.empName} numberOfLines={1}>{item.emp_name || (isHindi ? 'स्टाफ सदस्य' : 'Staff Member')}</Text>
               <View style={[styles.statusPill, { backgroundColor: st.bg, borderColor: st.border }]}>
                 <View style={[styles.statusDot, { backgroundColor: st.color }]} />
-                <Text style={[styles.statusPillText, { color: st.color }]}>{st.label}</Text>
+                <Text style={[styles.statusPillText, { color: st.color }]}>{statusLabel}</Text>
               </View>
             </View>
             <View style={styles.metaSubRow}>
@@ -411,12 +485,12 @@ export const DocumentVerifyScreen: React.FC = () => {
                 <Text style={styles.codeBadgeText}>{item.emp_code}</Text>
               </View>
               <View style={styles.unitPill}>
-                <AppIcon name="unit" size={10} color="#0F766E" />
-                <Text style={styles.unitPillText}>{item.unit_name || item.unit_code || 'General Unit'}</Text>
+                <Ionicons name="business-outline" size={11} color="#C62828" />
+                <Text style={styles.unitPillText}>{displayUnit}</Text>
               </View>
               {item.working_city ? (
                 <View style={styles.cityBadge}>
-                  <AppIcon name="map-pin" size={10} color="#64748B" />
+                  <Ionicons name="location-outline" size={11} color="#64748B" />
                   <Text style={styles.cityBadgeText}>{item.working_city}</Text>
                 </View>
               ) : null}
@@ -427,11 +501,11 @@ export const DocumentVerifyScreen: React.FC = () => {
         {/* ── 2. Document Banner Row ── */}
         <View style={styles.docTypeBanner}>
           <View style={styles.docIconWrap}>
-            <AppIcon name={docIcon} size={15} color="#0F766E" />
+            <Ionicons name={docIcon} size={15} color="#C62828" />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.docTypeText}>{docLabel}</Text>
-            <Text style={styles.docSubText}>KYC Identity Verification</Text>
+            <Text style={styles.docSubText}>{isHindi ? 'केवाईसी पहचान सत्यापन' : 'KYC Identity Verification'}</Text>
           </View>
           {imgUrl ? (
             <TouchableOpacity
@@ -439,8 +513,8 @@ export const DocumentVerifyScreen: React.FC = () => {
               onPress={() => { setPreviewDoc(item); setPreviewVisible(true); }}
               activeOpacity={0.8}
             >
-              <AppIcon name="search" size={11} color="#0F766E" />
-              <Text style={styles.viewDocText}>Full View</Text>
+              <Ionicons name="expand-outline" size={12} color="#C62828" />
+              <Text style={styles.viewDocText}>{isHindi ? 'पूरा देखें' : 'Full View'}</Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -448,9 +522,9 @@ export const DocumentVerifyScreen: React.FC = () => {
         {/* ── 3. Rejection Reason Banner (if rejected) ── */}
         {rv === 1 && !!item.comments && (
           <View style={styles.rejectComment}>
-            <AppIcon name="alert" size={13} color="#DC2626" />
+            <Ionicons name="alert-circle-outline" size={14} color="#DC2626" />
             <View style={{ flex: 1 }}>
-              <Text style={styles.rejectCommentTitle}>Rejection Reason:</Text>
+              <Text style={styles.rejectCommentTitle}>{isHindi ? 'अस्वीकृति का कारण:' : 'Rejection Reason:'}</Text>
               <Text style={styles.rejectCommentText}>{item.comments}</Text>
             </View>
           </View>
@@ -464,18 +538,18 @@ export const DocumentVerifyScreen: React.FC = () => {
         >
           {imgUrl ? (
             <>
-              <Image source={{ uri: imgUrl }} style={styles.previewCardImage} resizeMode="cover" />
+              <Image source={apiClient.getImageSource(imgUrl) || { uri: imgUrl }} style={styles.previewCardImage} resizeMode="cover" />
               <View style={styles.previewCardOverlay}>
                 <View style={styles.previewCardPill}>
-                  <AppIcon name="eye" size={13} color="#FFFFFF" />
-                  <Text style={styles.previewCardPillText}>Tap to inspect document</Text>
+                  <Ionicons name="eye-outline" size={13} color="#FFFFFF" />
+                  <Text style={styles.previewCardPillText}>{isHindi ? 'दस्तावेज़ देखने के लिए टैप करें' : 'Tap to inspect document'}</Text>
                 </View>
               </View>
             </>
           ) : (
             <View style={styles.emptyPreviewBox}>
-              <AppIcon name="document" size={26} color="#94A3B8" />
-              <Text style={styles.emptyPreviewText}>Document image not loaded</Text>
+              <Ionicons name="document-outline" size={26} color="#94A3B8" />
+              <Text style={styles.emptyPreviewText}>{isHindi ? 'दस्तावेज़ छवि लोड नहीं हुई' : 'Document image not loaded'}</Text>
             </View>
           )}
         </TouchableOpacity>
@@ -489,8 +563,8 @@ export const DocumentVerifyScreen: React.FC = () => {
               disabled={actionLoading}
               activeOpacity={0.8}
             >
-              <AppIcon name="check" size={14} color="#FFFFFF" />
-              <Text style={styles.actionBtnText} numberOfLines={1}>Approve</Text>
+              <Ionicons name="checkmark-outline" size={15} color="#FFFFFF" />
+              <Text style={styles.actionBtnText} numberOfLines={1}>{isHindi ? 'स्वीकृत करें' : 'Approve'}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.actionBtn, styles.rejectBtn]}
@@ -498,15 +572,17 @@ export const DocumentVerifyScreen: React.FC = () => {
               disabled={actionLoading}
               activeOpacity={0.8}
             >
-              <AppIcon name="close" size={14} color="#DC2626" />
-              <Text style={[styles.actionBtnText, { color: '#DC2626' }]} numberOfLines={1}>Reject</Text>
+              <Ionicons name="close-outline" size={15} color="#DC2626" />
+              <Text style={[styles.actionBtnText, { color: '#DC2626' }]} numberOfLines={1}>{isHindi ? 'अस्वीकार करें' : 'Reject'}</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <View style={[styles.verifiedStatusBanner, { backgroundColor: st.bg, borderColor: st.border }]}>
-            <AppIcon name={rv === 2 ? 'check-circle' : 'close'} size={14} color={st.color} />
+            <Ionicons name={rv === 2 ? 'checkmark-circle-outline' : 'close-circle-outline'} size={15} color={st.color} />
             <Text style={[styles.verifiedStatusText, { color: st.color }]} numberOfLines={1}>
-              {rv === 2 ? 'Document Verified & Approved' : 'Document Rejected'}
+              {rv === 2
+                ? (isHindi ? 'दस्तावेज़ सत्यापित और स्वीकृत' : 'Document Verified & Approved')
+                : (isHindi ? 'दस्तावेज़ अस्वीकृत' : 'Document Rejected')}
             </Text>
           </View>
         )}
@@ -517,12 +593,12 @@ export const DocumentVerifyScreen: React.FC = () => {
   // ─── JSX ──────────────────────────────────────────────────────
   return (
     <AppScreenContainer
-      backgroundColor="#F8FAFC"
+      backgroundColor="#F4F6F9"
       barStyle="dark-content"
       header={
         <AppHeader
-          title="Document Verify"
-          subtitle="Review & approve employee KYC documents"
+          title={isHindi ? 'दस्तावेज़ सत्यापन' : 'Document Verify'}
+          subtitle={isHindi ? 'कर्मचारी केवाईसी दस्तावेज़ों की समीक्षा करें और स्वीकृत करें' : 'Review & approve employee KYC documents'}
           onBack={goBack}
         />
       }
@@ -530,10 +606,10 @@ export const DocumentVerifyScreen: React.FC = () => {
       {/* ── Summary KPI Tiles (All / Pending / Approved / Rejected) ── */}
       <View style={styles.summaryRow}>
         {([
-          { key: 'ALL', label: 'All Docs', count: docs.length, color: '#0F766E', bg: '#F0FDFA', border: '#99F6E4', icon: 'document' },
-          { key: 'PENDING', label: 'Pending', count: pendingCount, color: '#D97706', bg: '#FFFBEB', border: '#FDE68A', icon: 'clock' },
-          { key: 'APPROVED', label: 'Approved', count: approvedCount, color: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0', icon: 'check-circle' },
-          { key: 'REJECTED', label: 'Rejected', count: rejectedCount, color: '#DC2626', bg: '#FEF2F2', border: '#FECACA', icon: 'close' },
+          { key: 'ALL', label: isHindi ? 'सभी' : 'All Docs', count: docs.length, color: '#C62828', bg: '#FCE8E8', border: '#F2C6C6', icon: 'documents-outline' },
+          { key: 'PENDING', label: isHindi ? 'लंबित' : 'Pending', count: pendingCount, color: '#D97706', bg: '#FFFBEB', border: '#FDE68A', icon: 'time-outline' },
+          { key: 'APPROVED', label: isHindi ? 'स्वीकृत' : 'Approved', count: approvedCount, color: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0', icon: 'checkmark-circle-outline' },
+          { key: 'REJECTED', label: isHindi ? 'अस्वीकृत' : 'Rejected', count: rejectedCount, color: '#DC2626', bg: '#FEF2F2', border: '#FECACA', icon: 'close-circle-outline' },
         ] as const).map(t => {
           const isSel = filterStatus === t.key;
           return (
@@ -548,7 +624,7 @@ export const DocumentVerifyScreen: React.FC = () => {
             >
               <View style={styles.summaryTop}>
                 <Text style={[styles.summaryCount, { color: t.color }]}>{t.count}</Text>
-                <AppIcon name={t.icon} size={13} color={t.color} />
+                <Ionicons name={t.icon} size={14} color={t.color} />
               </View>
               <Text style={[styles.summaryLabel, isSel && { color: t.color, fontWeight: '800' }]}>
                 {t.label}
@@ -561,90 +637,175 @@ export const DocumentVerifyScreen: React.FC = () => {
       {/* ── Search Bar ── */}
       <View style={styles.searchSection}>
         <View style={styles.searchInputWrap}>
-          <AppIcon name="search" size={16} color="#0F766E" />
+          <Ionicons name="search-outline" size={16} color="#C62828" />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search by worker name, ID, doc or unit..."
+            placeholder={isHindi ? 'कर्मचारी नाम, आईडी, दस्तावेज़ या यूनिट से खोजें...' : 'Search by worker name, ID, doc or unit...'}
             placeholderTextColor="#94A3B8"
             value={search}
             onChangeText={setSearch}
           />
           {!!search && (
             <TouchableOpacity onPress={() => setSearch('')} style={styles.clearBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <AppIcon name="close" size={14} color="#64748B" />
+              <Ionicons name="close-circle" size={16} color="#64748B" />
             </TouchableOpacity>
           )}
         </View>
       </View>
 
-      {/* ── Unit Tabs (Pre-fetched from Units Master) ── */}
-      <View style={styles.unitTabsWrapper}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.unitFilterScroll}
-        >
-          {unitOptions.map((opt) => {
-            const isSel = selectedUnit === opt.code;
-            return (
+      {/* ── Unit Filter Dropdown (Pre-fetched from Units Master) ── */}
+      {unitOptions.length > 1 ? (() => {
+        const activeUnitOpt = unitOptions.find((o) => o.code === selectedUnit) || unitOptions[0];
+        const filteredUnitOpts = unitDropdownSearch.trim()
+          ? unitOptions.filter(
+              (o) =>
+                o.label.toLowerCase().includes(unitDropdownSearch.trim().toLowerCase()) ||
+                o.code.toLowerCase().includes(unitDropdownSearch.trim().toLowerCase())
+            )
+          : unitOptions;
+        return (
+          <>
+            <View style={styles.unitDropdownWrap}>
               <TouchableOpacity
-                key={opt.code}
-                style={[styles.unitChip, isSel && styles.unitChipActive]}
-                onPress={() => setSelectedUnit(opt.code)}
-                activeOpacity={0.75}
+                style={styles.unitDropdownTrigger}
+                onPress={() => setUnitDropdownOpen(true)}
+                activeOpacity={0.8}
               >
-                <AppIcon
-                  name={opt.code === 'ALL' ? 'users' : 'unit'}
-                  size={12}
-                  color={isSel ? '#FFFFFF' : '#0F766E'}
-                />
-                <Text style={[styles.unitChipText, isSel && styles.unitChipTextActive]}>
-                  {opt.label}
-                </Text>
-                <View style={[styles.unitCountBadge, isSel && styles.unitCountBadgeActive]}>
-                  <Text style={[styles.unitCountBadgeText, isSel && styles.unitCountBadgeTextActive]}>
-                    {opt.count}
+                <View style={styles.unitDropdownLeft}>
+                  <View style={styles.unitDropdownIconBox}>
+                    <Ionicons
+                      name={activeUnitOpt?.code === 'ALL' ? 'people-outline' : 'business-outline'}
+                      size={15}
+                      color="#C62828"
+                    />
+                  </View>
+                  <Text style={styles.unitDropdownText} numberOfLines={1}>
+                    {activeUnitOpt?.label || (isHindi ? 'सभी यूनिट्स' : 'All Units')}
                   </Text>
                 </View>
+                <View style={styles.unitDropdownRight}>
+                  <View style={styles.unitDropdownCountPill}>
+                    <Text style={styles.unitDropdownCountText}>{activeUnitOpt?.count ?? 0}</Text>
+                  </View>
+                  <Ionicons name="chevron-down" size={16} color="#64748B" />
+                </View>
               </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
+            </View>
+
+            <Modal
+              visible={unitDropdownOpen}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setUnitDropdownOpen(false)}
+            >
+              <TouchableOpacity
+                style={styles.unitModalOverlay}
+                activeOpacity={1}
+                onPress={() => setUnitDropdownOpen(false)}
+              >
+                <TouchableOpacity
+                  style={styles.unitModalCard}
+                  activeOpacity={1}
+                  onPress={() => {}}
+                >
+                  <View style={styles.unitModalHeader}>
+                    <Text style={styles.unitModalTitle}>
+                      {isHindi ? 'यूनिट चुनें' : 'Select Unit'}
+                    </Text>
+                    <TouchableOpacity onPress={() => setUnitDropdownOpen(false)}>
+                      <Ionicons name="close" size={20} color="#64748B" />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.unitModalSearchWrap}>
+                    <Ionicons name="search" size={15} color="#64748B" />
+                    <TextInput
+                      style={styles.unitModalSearchInput}
+                      placeholder={isHindi ? 'यूनिट खोजें...' : 'Search unit...'}
+                      placeholderTextColor="#94A3B8"
+                      value={unitDropdownSearch}
+                      onChangeText={setUnitDropdownSearch}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    {unitDropdownSearch ? (
+                      <TouchableOpacity onPress={() => setUnitDropdownSearch('')}>
+                        <Ionicons name="close-circle" size={16} color="#94A3B8" />
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+
+                  <ScrollView style={{ paddingHorizontal: 12, marginBottom: 12 }} keyboardShouldPersistTaps="handled">
+                    {filteredUnitOpts.map((opt) => {
+                      const isSel = selectedUnit === opt.code;
+                      return (
+                        <TouchableOpacity
+                          key={opt.code}
+                          style={[styles.unitModalOption, isSel && styles.unitModalOptionActive]}
+                          onPress={() => {
+                            setSelectedUnit(opt.code);
+                            setUnitDropdownOpen(false);
+                          }}
+                          activeOpacity={0.75}
+                        >
+                          <Text
+                            style={[styles.unitModalOptionText, isSel && styles.unitModalOptionTextActive]}
+                            numberOfLines={1}
+                          >
+                            {opt.label}
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <View style={styles.unitDropdownCountPill}>
+                              <Text style={styles.unitDropdownCountText}>{opt.count}</Text>
+                            </View>
+                            {isSel ? <Ionicons name="checkmark" size={16} color="#C62828" /> : null}
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </TouchableOpacity>
+              </TouchableOpacity>
+            </Modal>
+          </>
+        );
+      })() : null}
 
       {/* ── Count banner ── */}
       <View style={styles.countBanner}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <View style={styles.countDot} />
           <Text style={styles.countBannerText}>
-            {filtered.length} {filtered.length === 1 ? 'Document' : 'Documents'}
+            {filtered.length} {isHindi ? 'दस्तावेज़' : (filtered.length === 1 ? 'Document' : 'Documents')}
             {selectedUnit !== 'ALL' ? ` • ${selectedUnit}` : ''}
-            {filterStatus !== 'ALL' ? ` • ${filterStatus}` : ''}
+            {filterStatus !== 'ALL' ? ` • ${getFilterStatusLabel(filterStatus)}` : ''}
           </Text>
         </View>
-        {actionLoading && <ActivityIndicator size="small" color="#0F766E" />}
+        {actionLoading && <ActivityIndicator size="small" color="#C62828" />}
       </View>
 
       {/* ── List ── */}
       {loading ? (
         <View style={styles.centerBox}>
-          <ActivityIndicator size="small" color="#0F766E" />
-          <Text style={styles.loadingText}>Loading KYC documents from backend...</Text>
+          <ActivityIndicator size="small" color="#C62828" />
+          <Text style={styles.loadingText}>{isHindi ? 'बैकएंड से केवाईसी दस्तावेज़ लोड हो रहे हैं...' : 'Loading KYC documents from backend...'}</Text>
         </View>
       ) : filtered.length === 0 ? (
         <ScrollView
           contentContainerStyle={{ flex: 1 }}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#0F766E']} tintColor="#0F766E" />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#C62828']} tintColor="#C62828" />
           }
         >
           <View style={styles.centerBox}>
-            <AppIcon name="document" size={48} color="#CBD5E1" />
-            <Text style={styles.emptyTitle}>No Documents Found</Text>
+            <Ionicons name="document-text-outline" size={48} color="#CBD5E1" />
+            <Text style={styles.emptyTitle}>{isHindi ? 'कोई दस्तावेज़ नहीं मिला' : 'No Documents Found'}</Text>
             <Text style={styles.emptySubtitle}>
               {filterStatus !== 'ALL'
-                ? `No ${filterStatus.toLowerCase()} documents found for the selected filters.`
-                : 'No documents uploaded for this unit yet.'}
+                ? (isHindi
+                    ? `चयनित फ़िल्टर के लिए कोई ${getFilterStatusLabel(filterStatus)} दस्तावेज़ नहीं मिला।`
+                    : `No ${filterStatus.toLowerCase()} documents found for the selected filters.`)
+                : (isHindi ? 'इस यूनिट के लिए अभी तक कोई दस्तावेज़ अपलोड नहीं हुआ है।' : 'No documents uploaded for this unit yet.')}
             </Text>
           </View>
         </ScrollView>
@@ -654,7 +815,7 @@ export const DocumentVerifyScreen: React.FC = () => {
           keyExtractor={item => String(item.id)}
           renderItem={renderItem}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#0F766E']} tintColor="#0F766E" />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#C62828']} tintColor="#C62828" />
           }
           contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + ms(40) }]}
           showsVerticalScrollIndicator={false}
@@ -676,7 +837,7 @@ export const DocumentVerifyScreen: React.FC = () => {
           <View style={styles.previewBox}>
             {previewDoc?.image_url ? (
               <Image
-                source={{ uri: apiConfig.getEndpoint(previewDoc.image_url) }}
+                source={apiClient.getImageSource(previewDoc.image_url) || { uri: apiConfig.getEndpoint(previewDoc.image_url) }}
                 style={styles.previewImage}
                 resizeMode="contain"
               />
@@ -686,7 +847,7 @@ export const DocumentVerifyScreen: React.FC = () => {
                 {previewDoc?.emp_name} ({previewDoc?.emp_code})
               </Text>
               <Text style={styles.previewDocType}>
-                {DOC_LABEL[previewDoc?.image_raw || ''] || previewDoc?.image_name}
+                {getDocLabel(previewDoc?.image_raw, previewDoc?.image_name)}
               </Text>
             </View>
             {previewDoc && (previewDoc.reject ?? 0) === 0 && (
@@ -696,16 +857,16 @@ export const DocumentVerifyScreen: React.FC = () => {
                   onPress={() => { setPreviewVisible(false); handleApprove(previewDoc); }}
                   activeOpacity={0.8}
                 >
-                  <AppIcon name="check" size={14} color="#FFFFFF" />
-                  <Text style={styles.actionBtnText}>Approve</Text>
+                  <Ionicons name="checkmark-outline" size={15} color="#FFFFFF" />
+                  <Text style={styles.actionBtnText}>{isHindi ? 'स्वीकृत करें' : 'Approve'}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.actionBtn, styles.rejectBtn, { flex: 1 }]}
                   onPress={() => { setPreviewVisible(false); openRejectModal(previewDoc); }}
                   activeOpacity={0.8}
                 >
-                  <AppIcon name="close" size={14} color="#DC2626" />
-                  <Text style={[styles.actionBtnText, { color: '#DC2626' }]}>Reject</Text>
+                  <Ionicons name="close-outline" size={15} color="#DC2626" />
+                  <Text style={[styles.actionBtnText, { color: '#DC2626' }]}>{isHindi ? 'अस्वीकार करें' : 'Reject'}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -723,16 +884,16 @@ export const DocumentVerifyScreen: React.FC = () => {
         <View style={styles.sheetOverlay}>
           <View style={styles.sheet}>
             <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Rejection Reason</Text>
+            <Text style={styles.sheetTitle}>{isHindi ? 'अस्वीकृति का कारण' : 'Rejection Reason'}</Text>
             {rejectTarget && (
               <Text style={styles.sheetSubtitle}>
-                {DOC_LABEL[rejectTarget.image_raw] || rejectTarget.image_name}
+                {getDocLabel(rejectTarget.image_raw, rejectTarget.image_name)}
                 {' — '}{rejectTarget.emp_name}
               </Text>
             )}
             <TextInput
               style={styles.reasonInput}
-              placeholder="Enter reason for rejection..."
+              placeholder={isHindi ? 'अस्वीकृति का कारण दर्ज करें...' : 'Enter reason for rejection...'}
               placeholderTextColor="#94A3B8"
               value={rejectReason}
               onChangeText={setRejectReason}
@@ -746,7 +907,7 @@ export const DocumentVerifyScreen: React.FC = () => {
                 onPress={() => setRejectModalVisible(false)}
                 activeOpacity={0.8}
               >
-                <Text style={[styles.actionBtnText, { color: '#475569' }]}>Cancel</Text>
+                <Text style={[styles.actionBtnText, { color: '#475569' }]}>{isHindi ? 'रद्द करें' : 'Cancel'}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.actionBtn, styles.confirmRejectBtn, { flex: 1 }]}
@@ -754,8 +915,8 @@ export const DocumentVerifyScreen: React.FC = () => {
                 activeOpacity={0.8}
                 disabled={actionLoading}
               >
-                <AppIcon name="close" size={13} color="#FFFFFF" />
-                <Text style={styles.actionBtnText}>Confirm Reject</Text>
+                <Ionicons name="close-circle-outline" size={14} color="#FFFFFF" />
+                <Text style={styles.actionBtnText}>{isHindi ? 'अस्वीकृति की पुष्टि करें' : 'Confirm Reject'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -766,20 +927,22 @@ export const DocumentVerifyScreen: React.FC = () => {
       <CustomAlertModal
         visible={approveModalVisible}
         type="success"
-        title="Approve Document?"
+        title={isHindi ? 'दस्तावेज़ स्वीकृत करें?' : 'Approve Document?'}
         message={
           approveTarget
-            ? `Approve ${DOC_LABEL[approveTarget.image_raw] || approveTarget.image_name} for ${approveTarget.emp_name}?`
+            ? (isHindi
+                ? `क्या आप ${approveTarget.emp_name} के लिए ${getDocLabel(approveTarget.image_raw, approveTarget.image_name)} स्वीकृत करना चाहते हैं?`
+                : `Approve ${DOC_LABEL[approveTarget.image_raw] || approveTarget.image_name} for ${approveTarget.emp_name}?`)
             : ''
         }
         buttons={[
           {
-            text: 'Approve',
+            text: isHindi ? 'स्वीकृत करें' : 'Approve',
             style: 'default',
             onPress: confirmApprove,
           },
           {
-            text: 'Cancel',
+            text: isHindi ? 'रद्द करें' : 'Cancel',
             style: 'cancel',
             onPress: () => { setApproveModalVisible(false); setApproveTarget(null); },
           },
@@ -885,9 +1048,9 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   unitChipActive: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
-    shadowColor: '#0F766E',
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
+    shadowColor: '#C62828',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 3,
@@ -935,7 +1098,7 @@ const styles = StyleSheet.create({
     width: ms(6),
     height: ms(6),
     borderRadius: ms(3),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
   },
   countBannerText: {
     fontSize: ms(11),
@@ -974,9 +1137,9 @@ const styles = StyleSheet.create({
     width: ms(42),
     height: ms(42),
     borderRadius: ms(21),
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderWidth: 1.5,
-    borderColor: '#99F6E4',
+    borderColor: '#F2C6C6',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -984,7 +1147,7 @@ const styles = StyleSheet.create({
   empAvatarText: {
     fontSize: ms(14),
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#C62828',
   },
   empMeta: { flex: 1 },
   empNameRow: {
@@ -1043,17 +1206,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: ms(3),
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     paddingHorizontal: ms(7),
     paddingVertical: ms(2),
     borderRadius: borderRadius.full,
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: '#F2C6C6',
   },
   unitPillText: {
     fontSize: ms(10),
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#C62828',
   },
   cityBadge: {
     flexDirection: 'row',
@@ -1088,7 +1251,7 @@ const styles = StyleSheet.create({
     width: ms(30),
     height: ms(30),
     borderRadius: borderRadius.sm,
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#F2C6C6',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1109,14 +1272,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: ms(8),
     paddingVertical: ms(4),
     borderRadius: borderRadius.sm,
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: '#F2C6C6',
   },
   viewDocText: {
     fontSize: ms(10),
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#C62828',
   },
 
   // Document Preview Box
@@ -1315,7 +1478,7 @@ const styles = StyleSheet.create({
   previewDocType: {
     fontSize: ms(13),
     fontWeight: '600',
-    color: '#0F766E',
+    color: '#C62828',
     marginTop: ms(2),
   },
   previewActions: {
@@ -1371,5 +1534,128 @@ const styles = StyleSheet.create({
   sheetBtns: {
     flexDirection: 'row',
     gap: ms(10),
+  },
+  unitDropdownWrap: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: ms(6),
+  },
+  unitDropdownTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: ms(14),
+    paddingHorizontal: ms(12),
+    paddingVertical: ms(10),
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  unitDropdownLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: ms(8),
+    flex: 1,
+    marginRight: ms(8),
+  },
+  unitDropdownIconBox: {
+    width: ms(28),
+    height: ms(28),
+    borderRadius: ms(8),
+    backgroundColor: '#FCE8E8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unitDropdownText: {
+    flex: 1,
+    fontSize: ms(13),
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  unitDropdownRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: ms(6),
+  },
+  unitDropdownCountPill: {
+    backgroundColor: '#FCE8E8',
+    paddingHorizontal: ms(8),
+    paddingVertical: ms(2),
+    borderRadius: borderRadius.full,
+  },
+  unitDropdownCountText: {
+    fontSize: ms(11),
+    fontWeight: '800',
+    color: '#C62828',
+  },
+  unitModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    padding: ms(18),
+  },
+  unitModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: ms(18),
+    maxHeight: '75%',
+    overflow: 'hidden',
+  },
+  unitModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: ms(16),
+    paddingVertical: ms(13),
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  unitModalTitle: {
+    fontSize: ms(15),
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  unitModalSearchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: ms(8),
+    margin: ms(12),
+    paddingHorizontal: ms(12),
+    height: ms(40),
+    backgroundColor: '#F8FAFC',
+    borderRadius: ms(10),
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  unitModalSearchInput: {
+    flex: 1,
+    fontSize: ms(13),
+    color: '#0F172A',
+    paddingVertical: 0,
+  },
+  unitModalOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: ms(10),
+    paddingHorizontal: ms(12),
+    borderRadius: ms(10),
+    marginBottom: ms(4),
+  },
+  unitModalOptionActive: {
+    backgroundColor: '#FEF2F2',
+  },
+  unitModalOptionText: {
+    flex: 1,
+    fontSize: ms(13),
+    fontWeight: '700',
+    color: '#0F172A',
+    marginRight: ms(8),
+  },
+  unitModalOptionTextActive: {
+    color: '#C62828',
   },
 });

@@ -12,9 +12,9 @@ export const styles = StyleSheet.create({
     width: ms(34),
     height: ms(34),
     borderRadius: ms(17),
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: '#F2C6C6',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -50,18 +50,18 @@ export const styles = StyleSheet.create({
     flexShrink: 1,
   },
   scopeBadge: {
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     paddingHorizontal: ms(8),
     paddingVertical: ms(3),
     borderRadius: borderRadius.sm,
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: '#F2C6C6',
     flexShrink: 0,
   },
   scopeBadgeText: {
     fontSize: fontSizes.xxs,
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#C62828',
   },
   ruleInfoRow: {
     flexDirection: 'row',
@@ -100,8 +100,8 @@ export const styles = StyleSheet.create({
     marginRight: ms(8),
   },
   chipActive: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
   },
   chipText: {
     fontSize: fontSizes.xs,
@@ -147,7 +147,7 @@ export const styles = StyleSheet.create({
     flexShrink: 1,
   },
   tabTextActive: {
-    color: '#0F766E',
+    color: '#C62828',
     fontWeight: '800',
   },
   tabBadge: {
@@ -158,7 +158,7 @@ export const styles = StyleSheet.create({
     marginLeft: ms(2),
   },
   tabBadgeActive: {
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#F2C6C6',
   },
   tabBadgeText: {
     fontSize: fontSizes.xxs,
@@ -166,7 +166,7 @@ export const styles = StyleSheet.create({
     color: '#475569',
   },
   tabBadgeTextActive: {
-    color: '#0F766E',
+    color: '#C62828',
   },
 
   // Action Buttons Row in Process Tab
@@ -183,7 +183,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: ms(6),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     borderRadius: borderRadius.lg,
     paddingVertical: ms(10),
     paddingHorizontal: ms(12),
@@ -202,7 +202,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: ms(6),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     borderRadius: borderRadius.lg,
     paddingVertical: ms(10),
     paddingHorizontal: ms(12),
@@ -298,7 +298,7 @@ export const styles = StyleSheet.create({
     color: '#0F172A',
   },
   countBadge: {
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#F2C6C6',
     paddingHorizontal: ms(8),
     paddingVertical: ms(2),
     borderRadius: borderRadius.sm,
@@ -306,7 +306,7 @@ export const styles = StyleSheet.create({
   countBadgeText: {
     fontSize: fontSizes.xxs + 1,
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#C62828',
   },
   publishedCountBadge: {
     backgroundColor: '#DCFCE7',
@@ -326,7 +326,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: ms(5),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     paddingHorizontal: ms(10),
     paddingVertical: ms(6),
     borderRadius: borderRadius.md,
@@ -367,7 +367,7 @@ export const styles = StyleSheet.create({
     width: ms(36),
     height: ms(36),
     borderRadius: ms(18),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -454,7 +454,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: ms(6),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     borderRadius: borderRadius.md,
     paddingHorizontal: ms(14),
     paddingVertical: ms(7),
@@ -472,9 +472,9 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: ms(6),
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderWidth: 1.2,
-    borderColor: '#99F6E4',
+    borderColor: '#F2C6C6',
     borderRadius: borderRadius.md,
     paddingHorizontal: ms(14),
     paddingVertical: ms(7),
@@ -482,7 +482,7 @@ export const styles = StyleSheet.create({
   editBtnText: {
     fontSize: fontSizes.xs,
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#C62828',
     textAlign: 'center',
   },
 
@@ -514,7 +514,7 @@ export const styles = StyleSheet.create({
     width: ms(36),
     height: ms(36),
     borderRadius: ms(18),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -613,9 +613,9 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: ms(6),
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderWidth: 1.2,
-    borderColor: '#99F6E4',
+    borderColor: '#F2C6C6',
     paddingVertical: ms(7),
     paddingHorizontal: ms(10),
     borderRadius: borderRadius.md,
@@ -623,7 +623,7 @@ export const styles = StyleSheet.create({
   sendSlipActionBtnText: {
     fontSize: fontSizes.xs,
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#C62828',
     textAlign: 'center',
   },
   shareActionBtn: {
@@ -729,7 +729,7 @@ export const styles = StyleSheet.create({
   modalCurrencyPrefix: {
     fontSize: fontSizes.sm,
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#C62828',
     marginRight: ms(6),
   },
   modalTextInput: {
@@ -744,9 +744,9 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: ms(6),
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: '#F2C6C6',
     borderRadius: borderRadius.md,
     paddingVertical: ms(8),
     paddingHorizontal: ms(10),
@@ -756,7 +756,7 @@ export const styles = StyleSheet.create({
   autoCalcActionBtnText: {
     fontSize: fontSizes.xs,
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#C62828',
     textAlign: 'center',
   },
   headsPreviewBox: {
@@ -800,7 +800,7 @@ export const styles = StyleSheet.create({
   headPreviewInputPrefix: {
     fontSize: fontSizes.xs,
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#C62828',
     marginRight: ms(4),
   },
   headPreviewTextInput: {
@@ -818,7 +818,7 @@ export const styles = StyleSheet.create({
   headPreviewVal: {
     fontSize: fontSizes.xs + 1,
     fontWeight: '900',
-    color: '#0F766E',
+    color: '#C62828',
     marginTop: ms(2),
   },
 
@@ -846,8 +846,8 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkboxSquareChecked: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
   },
   checkboxText: {
     fontSize: fontSizes.xs,
@@ -884,7 +884,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: ms(6),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     borderRadius: borderRadius.md,
     paddingVertical: ms(10),
     paddingHorizontal: ms(8),

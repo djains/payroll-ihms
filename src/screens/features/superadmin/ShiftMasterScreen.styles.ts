@@ -75,9 +75,9 @@ export const styles = StyleSheet.create({
     fontWeight: '600',
   },
   hoursBadge: {
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: '#F2C6C6',
     paddingHorizontal: ms(8),
     paddingVertical: ms(3),
     borderRadius: borderRadius.full,
@@ -85,7 +85,7 @@ export const styles = StyleSheet.create({
   hoursBadgeText: {
     fontSize: fontSizes.xxs,
     fontWeight: '800',
-    color: '#0D9488',
+    color: '#C62828',
   },
   timingsGrid: {
     flexDirection: 'row',

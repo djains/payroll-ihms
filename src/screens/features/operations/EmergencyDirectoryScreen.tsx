@@ -5,10 +5,13 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
-  ScrollView,
+  Linking,
 } from 'react-native';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import { ms } from '../../../theme/responsive';
 import { styles } from './EmergencyDirectoryScreen.styles';
-import { AppScreenContainer, AppHeader, AppIcon } from '../../../components/common';
+import { AppScreenContainer } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
 import { useAuthStore } from '../../../store/authStore';
 import { useTenantStore } from '../../../store/tenantStore';
@@ -16,11 +19,31 @@ import { apiClient } from '../../../api/client';
 import { API_ENDPOINTS } from '../../../api/config';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
+import { useTranslation } from '../../../i18n';
+import { brand, HEADING_FONT } from '../../../theme/brand';
+
+const CRIMSON = brand.crimson;
+
+// Clear icon per contact type
+const CONTACT_ICONS: Record<string, string> = {
+  police: 'police-badge-outline',
+  medical: 'ambulance',
+  fire: 'fire-truck',
+  building: 'office-building-marker-outline',
+  shield: 'shield-account-outline',
+};
+const contactIcon = (c: { icon: string; id: string; category: string }) => {
+  if (c.category === 'FIELD_OFFICER') return 'account-hard-hat';
+  if (c.id === 'unit-ops-head') return 'account-tie-outline';
+  return CONTACT_ICONS[c.icon] || 'account-outline';
+};
 
 interface ContactItem {
   id: string;
   name: string;
+  nameHi?: string;
   role: string;
+  roleHi?: string;
   phone: string;
   email?: string;
   icon: string;
@@ -33,7 +56,9 @@ const STATIC_EMERGENCY_SERVICES: ContactItem[] = [
   {
     id: 'emg-1',
     name: 'National Emergency Response (Police / PCR)',
+    nameHi: 'राष्ट्रीय आपातकालीन प्रतिक्रिया (पुलिस / पीसीआर)',
     role: 'Central Emergency Control Desk',
+    roleHi: 'केंद्रीय आपातकालीन नियंत्रण डेस्क',
     phone: '112',
     icon: 'police',
     category: 'EMERGENCY_HELPLINE',
@@ -43,7 +68,9 @@ const STATIC_EMERGENCY_SERVICES: ContactItem[] = [
   {
     id: 'emg-2',
     name: 'Ambulance & Trauma Medical Care',
+    nameHi: 'एम्बुलेंस और ट्रॉमा चिकित्सा सेवा',
     role: 'Emergency Medical Services (EMS)',
+    roleHi: 'आपातकालीन चिकित्सा सेवाएं (EMS)',
     phone: '108',
     icon: 'medical',
     category: 'EMERGENCY_HELPLINE',
@@ -53,7 +80,9 @@ const STATIC_EMERGENCY_SERVICES: ContactItem[] = [
   {
     id: 'emg-3',
     name: 'Fire Control Room & Disaster Rescue',
+    nameHi: 'अग्निशमन नियंत्रण कक्ष और आपदा बचाव',
     role: 'Fire & Rescue Authority',
+    roleHi: 'अग्निशमन एवं बचाव प्राधिकरण',
     phone: '101',
     icon: 'fire',
     category: 'EMERGENCY_HELPLINE',
@@ -66,6 +95,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
   const { goBack } = useNavigation();
   const { currentUser } = useAuthStore();
   const { currentCompany } = useTenantStore();
+  const { isHindi } = useTranslation();
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -81,9 +111,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
   const unitName =
     (currentUser as any)?.scope?.unit_name ||
     currentUser?.branchOrUnit ||
-    'Assigned Site';
-
-  const brandColor = currentCompany?.brandColor || colors.primary;
+    (isHindi ? 'आवंटित साइट' : 'Assigned Site');
 
   const fetchDirectoryFromSQL = useCallback(async () => {
     try {
@@ -113,6 +141,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
                 id: 'unit-loc-head',
                 name: `${u.location_head_title || 'Mr.'} ${name}`.trim(),
                 role: 'Site Location Head (Incharge)',
+                roleHi: 'साइट लोकेशन प्रमुख (प्रभारी)',
                 phone,
                 email,
                 icon: 'building',
@@ -133,6 +162,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
                 id: 'unit-ops-head',
                 name: `${u.operation_head_title || 'Mr.'} ${name}`.trim(),
                 role: 'Operations Head (Territory Lead)',
+                roleHi: 'संचालन प्रमुख (क्षेत्रीय प्रमुख)',
                 phone,
                 email,
                 icon: 'person',
@@ -152,6 +182,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
                 id: 'unit-adm-head',
                 name,
                 role: 'Facility & Admin Head',
+                roleHi: 'सुविधा एवं प्रशासन प्रमुख',
                 phone,
                 icon: 'shield',
                 category: 'SITE_HEAD',
@@ -178,7 +209,7 @@ export const EmergencyDirectoryScreen: React.FC = () => {
 
           // Select Supervisory / Officer staff with a valid phone number
           const isOfficer =
-            desig.includes('SO') ||
+            /\bSO\b/.test(desig) ||
             desig.includes('SUPERVISOR') ||
             desig.includes('OFFICER') ||
             desig.includes('JSO') ||
@@ -193,9 +224,14 @@ export const EmergencyDirectoryScreen: React.FC = () => {
               name,
               role: desig.includes('JSO')
                 ? 'Junior Site Officer (JSO)'
-                : desig.includes('SO') || desig === '0'
+                : /\bSO\b/.test(desig) || desig === '0'
                   ? 'Site Operations Officer (SO)'
                   : 'Duty Supervisor',
+              roleHi: desig.includes('JSO')
+                ? 'जूनियर साइट ऑफिसर (JSO)'
+                : /\bSO\b/.test(desig) || desig === '0'
+                  ? 'साइट संचालन अधिकारी (SO)'
+                  : 'ड्यूटी पर्यवेक्षक',
               phone,
               icon: 'person',
               category: 'FIELD_OFFICER',
@@ -224,17 +260,78 @@ export const EmergencyDirectoryScreen: React.FC = () => {
     fetchDirectoryFromSQL();
   };
 
-  const renderContactCard = (c: ContactItem) => (
-    <View key={c.id} style={styles.contactItem}>
-      <View style={styles.contactLeft}>
-        <View style={[styles.iconBox, c.badgeBg ? { backgroundColor: c.badgeBg } : null]}>
-          <AppIcon name={c.icon as any} size={18} color={c.badgeColor || brandColor} />
+  // Tap-to-call
+  const callNumber = (phone: string) => {
+    const num = String(phone || '').replace(/[^\d+]/g, '');
+    if (!num) return;
+    Linking.openURL(`tel:${num}`).catch(() => {
+      showToast({
+        type: 'error',
+        title: isHindi ? 'कॉल नहीं हो सकी' : 'Unable to call',
+        message: isHindi ? `कृपया ${phone} पर मैन्युअल कॉल करें।` : `Please dial ${phone} manually.`,
+      });
+    });
+  };
+
+  const renderContactCard = (c: ContactItem, isLast: boolean) => {
+    const tint = c.badgeColor || CRIMSON;
+    return (
+      <View key={c.id} style={[styles.contactItem, isLast && { borderBottomWidth: 0 }]}>
+        <View style={[styles.iconBox, { backgroundColor: c.badgeBg || '#FCE8E8' }]}>
+          <MaterialCommunityIcons name={contactIcon(c)} size={ms(21)} color={tint} />
         </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.contactName} numberOfLines={1}>{c.name}</Text>
-          <Text style={styles.contactRole} numberOfLines={1}>{c.role}</Text>
-          <Text style={styles.phoneText} numberOfLines={1}>{c.phone}</Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.contactName} numberOfLines={1}>{isHindi && c.nameHi ? c.nameHi : c.name}</Text>
+          <Text style={styles.contactRole} numberOfLines={1}>{isHindi && c.roleHi ? c.roleHi : c.role}</Text>
+          <View style={styles.phoneRow}>
+            <Ionicons name="call-outline" size={ms(11)} color="#6B7280" />
+            <Text style={styles.phoneText} numberOfLines={1}>{c.phone}</Text>
+          </View>
         </View>
+        <TouchableOpacity
+          style={styles.callBtn}
+          activeOpacity={0.8}
+          onPress={() => callNumber(c.phone)}
+          accessibilityLabel={`${isHindi ? 'कॉल करें' : 'Call'} ${c.phone}`}
+        >
+          <Ionicons name="call" size={ms(16)} color="#FFFFFF" />
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
+  const SOS_COLORS: Record<string, string> = { 'emg-1': '#1D4ED8', 'emg-2': '#DC2626', 'emg-3': '#EA580C' };
+  const SOS_LABELS: Record<string, [string, string]> = {
+    'emg-1': ['Police', 'पुलिस'],
+    'emg-2': ['Ambulance', 'एम्बुलेंस'],
+    'emg-3': ['Fire', 'अग्निशमन'],
+  };
+
+  const renderSection = (
+    icon: string,
+    title: string,
+    items: ContactItem[],
+    emptyText?: string,
+  ) => (
+    <View style={styles.section}>
+      <View style={styles.sectionTitleRow}>
+        <View style={styles.sectionIcon}>
+          <MaterialCommunityIcons name={icon} size={ms(14)} color={CRIMSON} />
+        </View>
+        <Text style={styles.sectionTitle} numberOfLines={1}>{title}</Text>
+        <View style={styles.countPill}>
+          <Text style={styles.countPillText}>{items.length}</Text>
+        </View>
+      </View>
+      <View style={styles.card}>
+        {items.length > 0 ? (
+          items.map((c, i) => renderContactCard(c, i === items.length - 1))
+        ) : (
+          <View style={styles.emptyBox}>
+            <MaterialCommunityIcons name="account-search-outline" size={ms(26)} color="#C4C9D2" />
+            <Text style={styles.emptyText}>{emptyText}</Text>
+          </View>
+        )}
       </View>
     </View>
   );
@@ -242,82 +339,118 @@ export const EmergencyDirectoryScreen: React.FC = () => {
   return (
     <AppScreenContainer
       scrollable
-      header={
-        <AppHeader
-          title="Emergency & Site Directory"
-          onBack={goBack}
-        />
-      }
+      backgroundColor={colors.background}
       contentContainerStyle={styles.container}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[brandColor]} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[CRIMSON]} tintColor={CRIMSON} />}
     >
-      {/* ── Assigned Unit Scope Card (Enterprise Standard) ── */}
-      <View style={styles.scopeCard}>
-        <View style={styles.scopeIconWrap}>
-          <AppIcon name="location" size={18} color="#0D9488" />
-        </View>
+      {/* ── Clean top header (same as Attendance screens) ── */}
+      <View style={styles.headerRow}>
+        <TouchableOpacity onPress={goBack} activeOpacity={0.75} accessibilityLabel="Back" style={styles.backBtn}>
+          <Ionicons name="chevron-back" size={ms(20)} color={CRIMSON} />
+        </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.scopeTitle} numberOfLines={1}>
-            Enterprise {currentCompany?.code || 'C01'} • Emergency Directory
+          <Text style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+            {isHindi ? 'आपातकालीन एवं साइट निर्देशिका' : 'Emergency & Site Directory'}
           </Text>
-          <Text style={styles.scopeSubtitle} numberOfLines={1}>
-            Unit {unitCode} • {unitName}
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            {isHindi ? 'साइट संपर्क और 24x7 हेल्पलाइन' : 'Site contacts & 24x7 helplines'}
           </Text>
         </View>
       </View>
 
+      {/* ── Assigned site card with illustration ── */}
+      <View style={styles.heroCard}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.heroLabel}>{isHindi ? 'आवंटित साइट' : 'Assigned Site'}</Text>
+          <Text style={styles.heroTitle} numberOfLines={1}>{unitName}</Text>
+          <View style={styles.heroChipsRow}>
+            {unitCode ? (
+              <View style={styles.heroChip}>
+                <Ionicons name="business-outline" size={ms(11)} color={CRIMSON} />
+                <Text style={styles.heroChipText} numberOfLines={1}>{isHindi ? `यूनिट ${unitCode}` : `Unit ${unitCode}`}</Text>
+              </View>
+            ) : null}
+            {(currentCompany?.code || currentUser?.companyId) ? (
+              <View style={styles.heroChip}>
+                <Ionicons name="briefcase-outline" size={ms(11)} color={CRIMSON} />
+                <Text style={styles.heroChipText} numberOfLines={1}>
+                  {currentCompany?.code || currentUser?.companyId}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <Text style={styles.heroSub} numberOfLines={2}>
+            {isHindi ? 'किसी भी आपात स्थिति में नीचे दिए नंबर पर तुरंत कॉल करें।' : 'In any emergency, tap a number below to call instantly.'}
+          </Text>
+        </View>
+        <View style={styles.illoWrap} pointerEvents="none">
+          <View style={styles.illoHalo} />
+          <View style={styles.illoBubbleA} />
+          <View style={styles.illoBubbleB} />
+          <View style={styles.illoPhone}>
+            <MaterialCommunityIcons name="card-account-phone-outline" size={ms(30)} color={CRIMSON} />
+          </View>
+          <View style={styles.illoSiren}>
+            <MaterialCommunityIcons name="alarm-light-outline" size={ms(15)} color="#FFFFFF" />
+          </View>
+        </View>
+      </View>
+
+      {/* ── Quick SOS tiles (always available, no network needed) ── */}
+      <View style={styles.sosHeader}>
+        <Text style={styles.sosTitle}>{isHindi ? 'तुरंत सहायता' : 'Quick SOS'}</Text>
+        <Text style={styles.sosHint}>{isHindi ? 'टैप करके कॉल करें' : 'Tap to call'}</Text>
+      </View>
+      <View style={styles.sosRow}>
+        {STATIC_EMERGENCY_SERVICES.map((c) => {
+          const col = SOS_COLORS[c.id] || CRIMSON;
+          const lbl = SOS_LABELS[c.id];
+          return (
+            <TouchableOpacity
+              key={`sos-${c.id}`}
+              style={[styles.sosTile, { borderColor: `${col}33` }]}
+              activeOpacity={0.85}
+              onPress={() => callNumber(c.phone)}
+              accessibilityLabel={`${lbl ? lbl[0] : c.name} ${c.phone}`}
+            >
+              <View style={[styles.sosIcon, { backgroundColor: col }]}>
+                <MaterialCommunityIcons name={contactIcon(c)} size={ms(22)} color="#FFFFFF" />
+              </View>
+              <Text style={[styles.sosNumber, { color: col, fontFamily: HEADING_FONT }]}>{c.phone}</Text>
+              <Text style={styles.sosLabel} numberOfLines={1}>{lbl ? (isHindi ? lbl[1] : lbl[0]) : c.name}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
       {loading && !refreshing ? (
-        <View style={{ paddingVertical: 40, alignItems: 'center' }}>
-          <ActivityIndicator size="small" color={brandColor} />
-          <Text style={{ marginTop: 10, color: colors.textSecondary, fontSize: 13 }}>
-            Loading live contacts from MySQL...
+        <View style={{ paddingVertical: ms(36), alignItems: 'center' }}>
+          <ActivityIndicator size="small" color={CRIMSON} />
+          <Text style={{ marginTop: ms(10), color: colors.textSecondary, fontSize: ms(13) }}>
+            {isHindi ? 'लाइव संपर्क लोड हो रहे हैं...' : 'Loading live contacts...'}
           </Text>
         </View>
       ) : (
         <>
-          {/* SECTION 1: SITE & REGIONAL HEADS (LIVE FROM master_unit / pay_unit_master) */}
-          <View style={{ marginBottom: 12 }}>
-            <View style={styles.sectionTitleRow}>
-              <AppIcon name="building" size={14} color="#0D9488" />
-              <Text style={styles.sectionTitle}>
-                Assigned Site Heads (Live SQL)
-              </Text>
-            </View>
-
-            <View style={styles.card}>
-              {siteContacts.map(renderContactCard)}
-            </View>
-          </View>
-
-          {/* SECTION 2: DUTY SUPERVISORS & FIELD OFFICERS (LIVE FROM pay_employee_master) */}
-          {fieldOfficers.length > 0 && (
-            <View style={{ marginBottom: 12 }}>
-              <View style={styles.sectionTitleRow}>
-                <AppIcon name="users" size={14} color="#4F46E5" />
-                <Text style={styles.sectionTitle}>
-                  Site Duty Officers ({fieldOfficers.length})
-                </Text>
-              </View>
-
-              <View style={styles.card}>
-                {fieldOfficers.map(renderContactCard)}
-              </View>
-            </View>
+          {renderSection(
+            'office-building-marker-outline',
+            isHindi ? 'आवंटित साइट प्रमुख' : 'Assigned Site Heads',
+            siteContacts,
+            isHindi ? 'इस साइट के लिए कोई प्रमुख संपर्क नहीं मिला।' : 'No site head contacts found for this unit.',
           )}
 
-          {/* SECTION 3: 24x7 NATIONAL EMERGENCY HELPLINES */}
-          <View style={{ marginBottom: 16 }}>
-            <View style={styles.sectionTitleRow}>
-              <AppIcon name="shield" size={14} color="#DC2626" />
-              <Text style={styles.sectionTitle}>
-                24x7 Emergency First Responders
-              </Text>
-            </View>
+          {fieldOfficers.length > 0 &&
+            renderSection(
+              'account-group-outline',
+              isHindi ? 'साइट ड्यूटी अधिकारी' : 'Site Duty Officers',
+              fieldOfficers,
+            )}
 
-            <View style={styles.card}>
-              {STATIC_EMERGENCY_SERVICES.map(renderContactCard)}
-            </View>
-          </View>
+          {renderSection(
+            'alarm-light-outline',
+            isHindi ? '24x7 आपातकालीन प्रथम उत्तरदाता' : '24x7 Emergency First Responders',
+            STATIC_EMERGENCY_SERVICES,
+          )}
         </>
       )}
     </AppScreenContainer>

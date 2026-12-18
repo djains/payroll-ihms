@@ -105,8 +105,7 @@ export const authApi = {
     const cleanAadhaar = aadhaar.trim();
 
     return apiClient.get<Array<{ emp_name: string; new_password?: string }>>(
-      `/api/mobile/ForgetPassword/?emp_code=${encodeURIComponent(cleanCode)}&birth_day=${encodeURIComponent(cleanDob)}&adhar_card=${encodeURIComponent(cleanAadhaar)}`,
-      { 'X-API-Key': ANDROID_API_KEY }
+      `/api/mobile/ForgetPassword/?emp_code=${encodeURIComponent(cleanCode)}&birth_day=${encodeURIComponent(cleanDob)}&adhar_card=${encodeURIComponent(cleanAadhaar)}`
     );
   },
 
@@ -126,6 +125,45 @@ export const authApi = {
         birth_day: payload.dob.trim(),
         adhar_card: payload.aadhaar.trim(),
         new_password: payload.newPassword?.trim(),
+      }
+    );
+  },
+  /**
+   * Request Forgot Password (live payroll.coreal.in flow) -> POST /api/auth/forgot-password/
+   */
+  async requestForgotPassword(loginId: string, mobile: string) {
+    return apiClient.post<{ detail?: string; message?: string; status?: string }>(
+      '/api/auth/forgot-password/',
+      {
+        login_id: loginId.trim(),
+        mobile: mobile.trim(),
+      }
+    );
+  },
+
+  /**
+   * Complete Password Setup with one-time token from Admin -> POST /api/auth/password/setup/
+   */
+  async setupPasswordWithToken(token: string, newPassword: string) {
+    return apiClient.post<{ detail?: string; message?: string }>(
+      API_ENDPOINTS.PASSWORD_SETUP,
+      {
+        token: token.trim(),
+        new_password: newPassword,
+      }
+    );
+  },
+
+  /**
+   * Self-service Soft Delete Account from App -> POST /api/auth/delete-account/
+   */
+  async deleteAccount(payload: { login_id: string; password: string; reason?: string }) {
+    return apiClient.post<{ status?: string; message?: string; detail?: string }>(
+      '/api/auth/delete-account/',
+      {
+        login_id: payload.login_id.trim(),
+        password: payload.password,
+        ...(payload.reason?.trim() ? { reason: payload.reason.trim() } : {}),
       },
       { 'X-API-Key': ANDROID_API_KEY }
     );

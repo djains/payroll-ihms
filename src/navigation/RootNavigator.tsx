@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, BackHandler, AppState } from 'react-native';
+import * as Keychain from 'react-native-keychain';
 import { styles } from './RootNavigator.styles';
 import { useAuthStore } from '../store/authStore';
 import { usePermissionStore } from '../store/permissionStore';
@@ -8,8 +9,9 @@ import { showToast } from '../store/toastStore';
 import { useNavigationState, useNavigation, NavigationProvider } from './navigationContext';
 import { DynamicBottomTabs } from './DynamicBottomTabs';
 
-// Splash Screen
+// Splash & Get Started Screens
 import { SplashScreen } from '../screens/common/SplashScreen';
+import { GetStartedScreen } from '../screens/common/GetStartedScreen';
 import { PermissionChecklistScreen } from '../screens/common/PermissionChecklistScreen';
 
 // Auth Screens
@@ -21,8 +23,6 @@ import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 import { SuperAdminDashboardScreen } from '../screens/features/superadmin/SuperAdminDashboardScreen';
 import { CompanyListScreen } from '../screens/features/superadmin/CompanyListScreen';
 import { AddCompanyScreen } from '../screens/features/superadmin/AddCompanyScreen';
-import { FeatureSwitchboardScreen } from '../screens/features/superadmin/FeatureSwitchboardScreen';
-import { ImpersonateUserScreen } from '../screens/features/superadmin/ImpersonateUserScreen';
 import { RolePermissionsScreen } from '../screens/features/superadmin/RolePermissionsScreen';
 import { CreateRoleScreen } from '../screens/features/superadmin/CreateRoleScreen';
 import { UserManagementScreen } from '../screens/features/superadmin/UserManagementScreen';
@@ -35,6 +35,9 @@ import { AdminSalarySlipScreen } from '../screens/features/superadmin/AdminSalar
 import { DocumentVerifyScreen } from '../screens/features/superadmin/DocumentVerifyScreen';
 import { CompanyAttendanceReviewScreen } from '../screens/features/superadmin/CompanyAttendanceReviewScreen';
 import { CompanyWorkImagesReviewScreen } from '../screens/features/superadmin/CompanyWorkImagesReviewScreen';
+import { AttendanceQueryAdminScreen } from '../screens/features/superadmin/AttendanceQueryAdminScreen';
+import { AssignedTasksScreen } from '../screens/features/operations/AssignedTasksScreen';
+import { UnitPunchRecordsScreen } from '../screens/features/superadmin/UnitPunchRecordsScreen';
 
 // Common Dashboard Screens
 import { ProfileScreen } from '../screens/common/ProfileScreen';
@@ -52,6 +55,7 @@ import { SalarySlipScreen } from '../screens/features/salary/SalarySlipScreen';
 import { LeaveApplyScreen } from '../screens/features/leave/LeaveApplyScreen';
 import { HKLeaveApplyScreen } from '../screens/features/leave/HKLeaveApplyScreen';
 import { LeaveApprovalScreen } from '../screens/features/leave/LeaveApprovalScreen';
+import { AttendanceQueryScreen } from '../screens/features/attendance/AttendanceQueryScreen';
 
 // Feature: Audit & Quality
 import { SiteAuditScreen } from '../screens/features/audit/SiteAuditScreen';
@@ -63,7 +67,6 @@ import { WorkProofPhotosScreen } from '../screens/features/operations/WorkProofP
 import { MaterialCheckScreen } from '../screens/features/operations/MaterialCheckScreen';
 import { MusterRollScreen } from '../screens/features/operations/MusterRollScreen';
 import { TravelExpenseScreen } from '../screens/features/operations/TravelExpenseScreen';
-import { FireExtinguisherScreen } from '../screens/features/operations/FireExtinguisherScreen';
 import { EmergencyDirectoryScreen } from '../screens/features/operations/EmergencyDirectoryScreen';
 import { SpotRecruitmentScreen } from '../screens/features/operations/SpotRecruitmentScreen';
 
@@ -88,10 +91,8 @@ const SCREEN_COMPONENTS: Record<string, ScreenRenderer> = {
   CompanyList: CompanyListScreen,
   CompaniesTab: CompanyListScreen,
   AddCompany: AddCompanyScreen,
-  FeatureSwitchboard: FeatureSwitchboardScreen,
   RolePermissions: RolePermissionsScreen,
   CreateRole: CreateRoleScreen,
-  ImpersonateUser: ImpersonateUserScreen,
   UserManagement: UserManagementScreen,
   SiteUnits: SiteUnitsScreen,
   ShiftMaster: ShiftMasterScreen,
@@ -102,6 +103,9 @@ const SCREEN_COMPONENTS: Record<string, ScreenRenderer> = {
   DocumentVerify: DocumentVerifyScreen,
   CompanyAttendanceReview: CompanyAttendanceReviewScreen,
   CompanyWorkImagesReview: CompanyWorkImagesReviewScreen,
+  AttendanceQueryAdmin: AttendanceQueryAdminScreen,
+  AssignedTasks: AssignedTasksScreen,
+  UnitPunchRecords: UnitPunchRecordsScreen,
 
   // Common Tabs & Dashboards
   UnifiedDashboard: UnifiedDashboardScreen,
@@ -126,6 +130,7 @@ const SCREEN_COMPONENTS: Record<string, ScreenRenderer> = {
   DocumentStatus: DocumentStatusScreen,
   LeaveApply: LeaveApplyScreen,
   LeaveApproval: LeaveApprovalScreen,
+  AttendanceQuery: AttendanceQueryScreen,
   PettyCash: PettyCashScreen,
   SalarySlip: SalarySlipScreen,
 
@@ -134,7 +139,6 @@ const SCREEN_COMPONENTS: Record<string, ScreenRenderer> = {
   GroomingChecklist: GroomingChecklistScreen,
   SiteAudit: SiteAuditScreen,
   ServiceQualityRating: ServiceQualityRatingScreen,
-  FireExtinguisher: FireExtinguisherScreen,
   EmergencyDirectory: EmergencyDirectoryScreen,
   SpotRecruitment: SpotRecruitmentScreen,
   TravelExpense: TravelExpenseScreen,
@@ -161,38 +165,61 @@ const TAB_SCREEN_NAMES = [
   'CompaniesTab',
 ];
 
+const GET_STARTED_SEEN_KEY = 'ihms_get_started_seen';
+
 const NavigationRouter: React.FC = () => {
   const [showSplash, setShowSplash] = useState(true);
+  const [showGetStarted, setShowGetStarted] = useState(false);
   const [selectedCompany, setSelectedCompany] = useState<CompanyOption | null>(null);
   const { isAuthenticated, currentUser, restoreSession, isRestoring } = useAuthStore();
   const {
     status: permStatus,
     isBackgroundGranted,
+    isDeviceLocked,
     checkPermissions,
+    checkDeviceLockStatus,
   } = usePermissionStore();
+  const isEmployeeUser = Boolean(
+    currentUser &&
+      currentUser.role !== 'SUPER_ADMIN' &&
+      currentUser.role !== 'COMPANY_ADMIN'
+  );
+  const empCode = currentUser?.empCode || currentUser?.username || '';
+  const compCode = currentUser?.companyId || (currentUser?.scope as any)?.comp_code || '';
   const { currentRoute, history } = useNavigationState();
   const { reset, goBack } = useNavigation();
 
   useEffect(() => {
     restoreSession();
+    Keychain.getGenericPassword({ service: GET_STARTED_SEEN_KEY })
+      .then((creds) => {
+        if (!creds) {
+          setShowGetStarted(true);
+        }
+      })
+      .catch(() => setShowGetStarted(true));
   }, [restoreSession]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
     checkPermissions(true);
+    if (isEmployeeUser && empCode) {
+      checkDeviceLockStatus(empCode, compCode);
+    }
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'active') {
         checkPermissions(true);
       }
     });
     return () => sub.remove();
-  }, [isAuthenticated, currentRoute.name, checkPermissions]);
+  }, [isAuthenticated, currentRoute.name, checkPermissions, isEmployeeUser, empCode, compCode, checkDeviceLockStatus]);
 
   const allPermissionsGranted =
     Boolean(permStatus?.location) &&
     Boolean(permStatus?.camera) &&
     Boolean(permStatus?.notifications) &&
-    Boolean(isBackgroundGranted);
+    Boolean(isBackgroundGranted) &&
+    (!isEmployeeUser || Boolean(isDeviceLocked));
 
   useEffect(() => {
     if (isAuthenticated && allPermissionsGranted && currentUser) {
@@ -253,7 +280,7 @@ const NavigationRouter: React.FC = () => {
   if (showSplash || isRestoring) {
     return (
       <SplashScreen
-        minDuration={600}
+        minDuration={1000}
         onFinish={() => {
           setShowSplash(false);
           const auth = useAuthStore.getState();
@@ -270,8 +297,20 @@ const NavigationRouter: React.FC = () => {
     );
   }
 
-  // If not authenticated, show CompanySelect -> Login or ForgotPassword
+  // If not authenticated, show GetStarted (first launch only) -> CompanySelect -> Login or ForgotPassword
   if (!isAuthenticated) {
+    if (showGetStarted) {
+      return (
+        <GetStartedScreen
+          onGetStarted={() => {
+            setShowGetStarted(false);
+            Keychain.setGenericPassword('seen', 'true', {
+              service: GET_STARTED_SEEN_KEY,
+            }).catch(() => {});
+          }}
+        />
+      );
+    }
     if (currentRoute.name === 'ForgotPassword') {
       return <ForgotPasswordScreen />;
     }

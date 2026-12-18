@@ -7,8 +7,10 @@ import { useNotificationStore } from '../../store/notificationStore';
 import { usePermissionStore } from '../../store/permissionStore';
 import { showToast } from '../../store/toastStore';
 import { apiClient, API_ENDPOINTS, staffApi } from '../../api';
-import { ANDROID_API_KEY, apiConfig } from '../../api/config';
+import { apiConfig, ANDROID_API_KEY } from '../../api/config';
 import { reportSiteLeaveAlert } from '../../services/fcmNotificationService';
+import { mobileSettingsApi } from '../../api/mobileSettings.api';
+import { isDeviceGpsEnabled } from '../../utils/deviceId';
 
 const { LiveLocationModule } = NativeModules;
 const WebViewComponent: any = WebView;
@@ -207,7 +209,9 @@ export const LiveShiftTracker: React.FC = () => {
             if (found) {
               const uLat = parseFloat(found.unit_lattitude);
               const uLon = parseFloat(found.unit_longtitude);
-              const masterRadius = parseFloat(found.area_meters || '0');
+              const masterRadius = parseFloat(
+                found.area_meters || found.allowed_radius || found.geofence_radius || found.radius || '0'
+              );
               if (isValid(uLat, uLon) && !cancelled) {
                 setUnitCoords({ lat: uLat, lon: uLon, radius: masterRadius > 0 ? masterRadius : radius });
               }
@@ -227,6 +231,33 @@ export const LiveShiftTracker: React.FC = () => {
 
   // 3. Android Native Foreground Service & Background Location Permission
   const useNativeAndroidTracker = Platform.OS === 'android' && Boolean(LiveLocationModule);
+  const lastGpsOffAlertRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!isTrackableWorker || !isShiftActive || Platform.OS !== 'android') return;
+    let active = true;
+    const checkGps = async () => {
+      const enabled = await isDeviceGpsEnabled();
+      if (!active || enabled) return;
+      const now = Date.now();
+      if (now - lastGpsOffAlertRef.current < 5 * 60 * 1000) return;
+      lastGpsOffAlertRef.current = now;
+      mobileSettingsApi
+        .reportGpsOff(
+          empCode,
+          currentUser?.name || empCode,
+          currentUser?.companyId || (currentUser?.scope as any)?.comp_code || '',
+          currentUser?.branchOrUnit || ''
+        )
+        .catch(() => {});
+    };
+    checkGps();
+    const timer = setInterval(checkGps, 30_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [isTrackableWorker, isShiftActive, empCode, currentUser]);
 
   useEffect(() => {
     if (!useNativeAndroidTracker) {
@@ -329,8 +360,7 @@ export const LiveShiftTracker: React.FC = () => {
           longitude: Number(lon.toFixed(6)),
           accuracy: typeof accuracy === 'number' ? Number(accuracy.toFixed(1)) : undefined,
           recorded_at: new Date().toISOString(),
-        },
-        { 'X-API-Key': ANDROID_API_KEY }
+        }
       );
       if (res.success && res.data && typeof res.data === 'object') {
         const respSessionId = Number(res.data.session_id) || 0;

@@ -1,8 +1,20 @@
 import { StyleSheet } from 'react-native';
-import { colors } from '../../theme/colors';
-import { spacing, shadows } from '../../theme/spacing';
-import { fontSizes } from '../../theme/typography';
 import { ms } from '../../theme/responsive';
+import { brand, HEADING_FONT } from '../../theme/brand';
+
+const CRIMSON = brand.crimson;
+
+// Same header as the Attendance / KYC screens: sits on the screen background, round crimson buttons
+const roundBtn = {
+  width: ms(36),
+  height: ms(36),
+  borderRadius: ms(18),
+  backgroundColor: '#FFFFFF',
+  alignItems: 'center' as const,
+  justifyContent: 'center' as const,
+  borderWidth: 1,
+  borderColor: '#F2C6C6',
+};
 
 export const styles = StyleSheet.create({
   container: {
@@ -10,12 +22,11 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: ms(10),
+    paddingHorizontal: ms(16),
+    paddingTop: ms(8),
+    paddingBottom: ms(8),
     minHeight: ms(56),
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    backgroundColor: 'transparent',
   },
   leftSection: {
     flexDirection: 'row',
@@ -23,31 +34,24 @@ export const styles = StyleSheet.create({
     flex: 1,
   },
   backButton: {
-    width: ms(38),
-    height: ms(38),
-    borderRadius: ms(19),
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginRight: ms(12),
-    ...shadows.sm,
+    ...roundBtn,
+    marginRight: ms(10),
   },
   titleContainer: {
     flex: 1,
     marginRight: ms(8),
   },
   title: {
-    fontSize: fontSizes.md + 1,
-    color: '#0F172A',
+    fontSize: ms(18),
+    color: '#111827',
     fontWeight: '800',
-    letterSpacing: -0.3,
+    fontFamily: HEADING_FONT,
+    lineHeight: ms(22),
   },
   subtitle: {
-    fontSize: fontSizes.xxs + 1,
-    color: '#64748B',
-    fontWeight: '600',
+    fontSize: ms(11),
+    color: '#6B7280',
+    fontWeight: '500',
     marginTop: ms(1),
   },
   rightSection: {
@@ -56,26 +60,11 @@ export const styles = StyleSheet.create({
     flexShrink: 0,
   },
   actionButton: {
-    width: ms(38),
-    height: ms(38),
-    borderRadius: ms(19),
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    ...roundBtn,
     marginLeft: ms(8),
-    ...shadows.sm,
   },
   bellButton: {
-    width: ms(38),
-    height: ms(38),
-    borderRadius: ms(19),
-    backgroundColor: '#F8FAFC',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    ...roundBtn,
     position: 'relative',
     marginLeft: ms(8),
   },
@@ -86,7 +75,7 @@ export const styles = StyleSheet.create({
     minWidth: ms(16),
     height: ms(16),
     borderRadius: ms(8),
-    backgroundColor: '#EF4444',
+    backgroundColor: CRIMSON,
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
     alignItems: 'center',

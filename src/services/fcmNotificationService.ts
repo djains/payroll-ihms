@@ -12,7 +12,6 @@ import {
   AuthorizationStatus,
 } from '@react-native-firebase/messaging';
 import { apiClient } from '../api/client';
-import { ANDROID_API_KEY } from '../api/config';
 import { useNotificationStore } from '../store/notificationStore';
 
 const CHANNEL_ID = 'ihms_alerts_v2';
@@ -34,6 +33,10 @@ function pushFcmToNotificationStore(remoteMessage: any): void {
   if (!title && !body) return;
 
   const rawType = String(remoteMessage?.data?.type || '').toUpperCase();
+  const isTaskFcm =
+    rawType === 'TASK_ASSIGNED' ||
+    rawType.includes('TASK') ||
+    String(remoteMessage?.data?.targetScreen || '') === 'AssignedTasks';
   const category =
     rawType === 'SITE_LEAVE'
       ? 'GEOFENCE'
@@ -41,8 +44,16 @@ function pushFcmToNotificationStore(remoteMessage: any): void {
       ? 'PUNCH_IN'
       : rawType === 'PUNCH_OUT_REMINDER'
       ? 'PUNCH_OUT'
-      : 'NOTICE';
-  const type = rawType === 'SITE_LEAVE' ? 'warning' : 'info';
+      : isTaskFcm
+      ? 'TASK'
+      : 'FCM_ALERT';
+  const type =
+    rawType === 'PUNCH_IN_REMINDER' ||
+    rawType === 'PUNCH_OUT_REMINDER' ||
+    rawType === 'EMPLOYEE_LOGOUT' ||
+    isTaskFcm
+      ? 'info'
+      : 'warning';
 
   useNotificationStore.getState().addNotification({
     title,
@@ -55,6 +66,8 @@ function pushFcmToNotificationStore(remoteMessage: any): void {
     targetScreen:
       rawType === 'PUNCH_IN_REMINDER' || rawType === 'PUNCH_OUT_REMINDER'
         ? 'GeofencePunch'
+        : isTaskFcm
+        ? 'AssignedTasks'
         : 'UnifiedDashboard',
   });
 }
@@ -80,7 +93,7 @@ async function checkNotificationPermission(): Promise<boolean> {
         const granted = await PermissionsAndroid.check(
           PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
         );
-        console.log('[FCM] Android POST_NOTIFICATIONS check:', granted);
+
         return granted;
       }
       return true;
@@ -88,7 +101,7 @@ async function checkNotificationPermission(): Promise<boolean> {
 
     const messagingInstance = getMessaging();
     const authStatus = await requestPermission(messagingInstance);
-    console.log('[FCM] Firebase requestPermission status:', authStatus);
+
     return (
       authStatus === AuthorizationStatus.AUTHORIZED ||
       authStatus === AuthorizationStatus.PROVISIONAL
@@ -138,7 +151,7 @@ export async function syncFcmTokenToBackend(params: {
   fcmToken: string;
 }): Promise<void> {
   try {
-    console.log('[FCM] Syncing token to backend for:', params.empCode, 'role:', params.role || 'EMPLOYEE');
+
     const response = await apiClient.post(
       '/api/mobile/fcm-token/',
       {
@@ -147,10 +160,9 @@ export async function syncFcmTokenToBackend(params: {
         role: params.role || 'EMPLOYEE',
         fcm_token: params.fcmToken,
         platform: Platform.OS,
-      },
-      { 'X-API-Key': ANDROID_API_KEY }
+      }
     );
-    console.log('[FCM] Token sync response:', response);
+
   } catch (err) {
     // Non-blocking: backend endpoint may not be deployed yet
     console.warn('[FCM] Token sync failed:', err);
@@ -170,13 +182,13 @@ export async function initFcmNotifications(user: {
   }
 
   const hasPerm = await checkNotificationPermission();
-  console.log('[FCM] Notification permission granted:', hasPerm);
+
 
   const messagingInstance = getMessaging();
 
   try {
     const token = await getToken(messagingInstance);
-    console.log('[FCM] Device FCM Token:', token);
+
     if (token) {
       await syncFcmTokenToBackend({
         empCode,
@@ -200,7 +212,7 @@ export async function initFcmNotifications(user: {
   isInitialized = true;
 
   unsubscribeOnRefresh = onTokenRefresh(messagingInstance, async (newToken: string) => {
-    console.log('[FCM] Token refreshed:', newToken);
+
     await syncFcmTokenToBackend({
       empCode,
       compCode: user.companyId || undefined,
@@ -210,7 +222,7 @@ export async function initFcmNotifications(user: {
   });
 
   unsubscribeOnMessage = onMessage(messagingInstance, async (remoteMessage: any) => {
-    console.log('[FCM] Foreground message received:', remoteMessage);
+
     await displayLocalNotification(remoteMessage);
   });
 
@@ -227,6 +239,16 @@ export async function initFcmNotifications(user: {
       }
     })
     .catch(() => {});
+}
+
+export async function unregisterFcmToken(): Promise<void> {
+  cleanupFcmListeners();
+  try {
+    const messagingInstance = getMessaging();
+    await (messagingInstance as any).deleteToken();
+  } catch {
+    // Ignore if token already cleared
+  }
 }
 
 export function cleanupFcmListeners(): void {
@@ -275,8 +297,7 @@ export async function reportSiteLeaveAlert(params: {
         allowed_radius_meters: Math.round(params.allowedRadiusMeters),
         latitude: params.latitude.toFixed(6),
         longitude: params.longitude.toFixed(6),
-      },
-      { 'X-API-Key': ANDROID_API_KEY }
+      }
     );
   } catch {
     // Non-blocking

@@ -19,15 +19,15 @@ export const styles = StyleSheet.create({
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FAF8F2', // Soft warm field background
+    backgroundColor: '#F8FAFC',
     borderWidth: 1.5,
-    borderColor: '#EFEBE0',
-    borderRadius: ms(14),
-    paddingHorizontal: spacing.md,
-    minHeight: ms(50),
+    borderColor: '#E2E8F0',
+    borderRadius: ms(12),
+    paddingHorizontal: ms(14),
+    height: ms(50),
   },
   inputFocused: {
-    borderColor: '#111827',
+    borderColor: '#C62828',
     backgroundColor: '#FFFFFF',
   },
   inputError: {
@@ -35,15 +35,16 @@ export const styles = StyleSheet.create({
     backgroundColor: '#FEF2F2',
   },
   inputDisabled: {
-    backgroundColor: '#F3EFE6',
-    opacity: 0.7,
+    backgroundColor: '#F8FAFC',
+    opacity: 1,
   },
   input: {
     flex: 1,
-    ...typography.body1,
     color: '#111827',
-    paddingVertical: spacing.sm,
-    fontSize: fontSizes.sm,
+    fontSize: ms(14),
+    paddingVertical: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   iconLeft: {
     marginRight: spacing.sm,

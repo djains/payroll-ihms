@@ -4,7 +4,11 @@ import { styles } from './AppHeader.styles';
 import { AppIcon } from './AppIcon';
 import { useNotificationStore } from '../../store/notificationStore';
 import { useNavigation } from '../../navigation';
-import { colors } from '../../theme/colors';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import { ms } from '../../theme/responsive';
+import { brand } from '../../theme/brand';
+
+const CRIMSON = brand.crimson;
 
 export interface AppHeaderProps {
   title: string;
@@ -50,7 +54,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <AppIcon name="arrowLeft" size={20} color={colors.textPrimary} />
+            <Ionicons name="chevron-back" size={ms(20)} color={CRIMSON} />
           </TouchableOpacity>
         )}
 
@@ -75,7 +79,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             accessibilityLabel="Terms and Conditions"
           >
-            <AppIcon name="terms-conditions" size={19} color={colors.textPrimary} />
+            <AppIcon name="terms-conditions" size={19} color={CRIMSON} />
           </TouchableOpacity>
         )}
         {showNotificationBell && (
@@ -86,7 +90,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             accessibilityLabel="Notifications"
           >
-            <AppIcon name="bell" size={19} color={colors.textPrimary} />
+            <AppIcon name="bell" size={19} color={CRIMSON} />
             {unreadCount > 0 && (
               <View style={styles.bellBadge}>
                 <Text style={styles.bellBadgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
@@ -102,7 +106,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <AppIcon name={rightActionIcon} size={20} color={colors.textPrimary} />
+            <AppIcon name={rightActionIcon} size={20} color={CRIMSON} />
           </TouchableOpacity>
         )}
       </View>

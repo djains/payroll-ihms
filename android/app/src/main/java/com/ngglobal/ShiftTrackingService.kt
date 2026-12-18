@@ -10,11 +10,18 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.hardware.TriggerEvent
+import android.hardware.TriggerEventListener
 import android.location.Location
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
@@ -70,7 +77,24 @@ class ShiftTrackingService : Service() {
         private const val BOUNDARY_HYSTERESIS_METERS = 10.0
         private const val CONFIRM_CLUSTER_METERS = 25.0
         private const val MOVING_SPEED_MPS = 0.8f
-        private const val MAX_TRACKING_MS = 15L * 3600L * 1000L
+        private const val MAX_TRACKING_MS = 12L * 3600L * 1000L
+
+        // Motion detection: a new point / site exit is only accepted while the phone is really moving.
+        // Linear acceleration above this (m/s^2) counts as a movement sample (walking peaks ~2-4 m/s^2).
+        private const val MOTION_ACCEL_THRESHOLD = 1.5f
+        // At least this many movement samples within MOTION_WINDOW_MS = the user is moving
+        private const val MOTION_MIN_HITS = 5
+        private const val MOTION_WINDOW_MS = 5_000L
+        // The phone counts as "moving" for this long after the last detected movement
+        private const val MOTION_HOLD_MS = 90_000L
+        // GPS speed at/above this is trusted as vehicle movement even if the accelerometer is quiet
+        private const val VEHICLE_SPEED_MPS = 2.5f
+
+        // Spike filter: a jump faster than this while the phone reports (almost) no speed is a bad fix
+        private const val MAX_JUMP_SPEED_MPS = 8.0
+        private const val SPIKE_REPORTED_SPEED_MPS = 2.0f
+        // After this many rejected jumps in a row the new place is accepted as real (e.g. after a tunnel)
+        private const val MAX_CONSECUTIVE_SPIKES = 3
     }
 
     private var fusedLocationClient: FusedLocationProviderClient? = null
@@ -105,6 +129,95 @@ class ShiftTrackingService : Service() {
     private var sessionId: Long = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    // ---- Motion detection (no extra permission needed) ----
+    private var sensorManager: SensorManager? = null
+    private var hasMotionSensor = false
+    @Volatile private var lastMotionElapsedMs: Long = 0L
+    private val gravity = FloatArray(3)
+    private var gravityReady = false
+    private val motionHitTimes = ArrayDeque<Long>()
+    private var consecutiveSpikes = 0
+
+    private val accelListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            if (event.values.size < 3) return
+            // Low-pass = gravity, remainder = linear acceleration
+            val alpha = 0.8f
+            if (!gravityReady) {
+                for (i in 0..2) gravity[i] = event.values[i]
+                gravityReady = true
+                return
+            }
+            var sum = 0f
+            for (i in 0..2) {
+                gravity[i] = alpha * gravity[i] + (1 - alpha) * event.values[i]
+                val lin = event.values[i] - gravity[i]
+                sum += lin * lin
+            }
+            if (sqrt(sum.toDouble()) < MOTION_ACCEL_THRESHOLD) return
+            val tMs = event.timestamp / 1_000_000L // elapsed-realtime clock
+            motionHitTimes.addLast(tMs)
+            while (motionHitTimes.isNotEmpty() && tMs - motionHitTimes.first() > MOTION_WINDOW_MS) {
+                motionHitTimes.removeFirst()
+            }
+            if (motionHitTimes.size >= MOTION_MIN_HITS) {
+                lastMotionElapsedMs = tMs
+            }
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+
+    // Wake-up sensor: fires on walking / driving even while the CPU sleeps (one-shot, re-armed each time)
+    private val significantMotionListener = object : TriggerEventListener() {
+        override fun onTrigger(event: TriggerEvent?) {
+            lastMotionElapsedMs = SystemClock.elapsedRealtime()
+            armSignificantMotion()
+        }
+    }
+
+    private fun armSignificantMotion() {
+        val sm = sensorManager ?: return
+        val sig = sm.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION) ?: return
+        try { sm.requestTriggerSensor(significantMotionListener, sig) } catch (_: Exception) {}
+    }
+
+    private fun startMotionDetection() {
+        val sm = sensorManager ?: return
+        stopMotionDetection()
+        val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val sig = sm.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)
+        hasMotionSensor = accel != null || sig != null
+        gravityReady = false
+        motionHitTimes.clear()
+        // Treat the first minutes after (re)start as moving, so a worker leaving right away is not missed
+        lastMotionElapsedMs = SystemClock.elapsedRealtime()
+        if (accel != null) {
+            try {
+                sm.registerListener(accelListener, accel, SensorManager.SENSOR_DELAY_NORMAL, mainHandler)
+            } catch (_: Exception) {}
+        }
+        armSignificantMotion()
+    }
+
+    private fun stopMotionDetection() {
+        val sm = sensorManager ?: return
+        try { sm.unregisterListener(accelListener) } catch (_: Exception) {}
+        val sig = sm.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)
+        if (sig != null) {
+            try { sm.cancelTriggerSensor(significantMotionListener, sig) } catch (_: Exception) {}
+        }
+    }
+
+    /** True while the phone is really moving (walking / vehicle). Without motion sensors: always true. */
+    private fun isDeviceMoving(location: Location): Boolean {
+        if (!hasMotionSensor) return true
+        if (location.hasSpeed() && location.speed >= VEHICLE_SPEED_MPS &&
+            location.hasAccuracy() && location.accuracy <= MAX_ACCURACY_METERS
+        ) return true
+        return (SystemClock.elapsedRealtime() - lastMotionElapsedMs) <= MOTION_HOLD_MS
+    }
+
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             result.lastLocation?.let { handleLocation(it) }
@@ -114,6 +227,7 @@ class ShiftTrackingService : Service() {
     override fun onCreate() {
         super.onCreate()
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         createNotificationChannel()
     }
 
@@ -143,6 +257,11 @@ class ShiftTrackingService : Service() {
 
             if (sameShift) {
                 restoreShiftState(prefs)
+                if (trackingStartTimeMs > 0L && (System.currentTimeMillis() - trackingStartTimeMs) > MAX_TRACKING_MS) {
+                    Log.i(TAG, "12-hour tracking limit reached on start; stopping service")
+                    stopTrackingInternal()
+                    return START_NOT_STICKY
+                }
             } else {
                 trackingStartTimeMs = System.currentTimeMillis()
                 loggedAnchors.clear()
@@ -183,6 +302,11 @@ class ShiftTrackingService : Service() {
             unitLon = prefs.getString(KEY_UNIT_LON, "0.0")?.toDoubleOrNull() ?: 0.0
             unitRadius = prefs.getString(KEY_UNIT_RADIUS, "0.0")?.toDoubleOrNull() ?: 0.0
             restoreShiftState(prefs)
+            if (trackingStartTimeMs > 0L && (System.currentTimeMillis() - trackingStartTimeMs) > MAX_TRACKING_MS) {
+                Log.i(TAG, "12-hour tracking limit reached on restart; stopping service")
+                stopTrackingInternal()
+                return START_NOT_STICKY
+            }
         }
 
         if (empCode.isBlank() || baseUrl.isBlank()) {
@@ -192,6 +316,7 @@ class ShiftTrackingService : Service() {
 
         startAsForeground()
         startLocationUpdates()
+        startMotionDetection()
         return START_STICKY
     }
 
@@ -312,10 +437,10 @@ class ShiftTrackingService : Service() {
             return
         }
 
-        // 1b. Auto-stop after 15 hours (forgotten punch-out safety)
+        // 1b. Auto-stop after 12 hours (forgotten punch-out / shift reset safety)
         val nowMs = System.currentTimeMillis()
         if (trackingStartTimeMs > 0L && (nowMs - trackingStartTimeMs) > MAX_TRACKING_MS) {
-            Log.i(TAG, "15-hour tracking limit reached; stopping service")
+            Log.i(TAG, "12-hour tracking limit reached; stopping service")
             stopTrackingInternal()
             return
         }
@@ -331,6 +456,25 @@ class ShiftTrackingService : Service() {
         val rawLat = location.latitude
         val rawLon = location.longitude
         if (rawLat == 0.0 || rawLon == 0.0) return
+
+        // 2a. Spike filter: a far jump in a few seconds while the phone itself reports no speed is a bad
+        //     Wi-Fi / cell fix (the long "lines" on the map). Accepted only if it repeats 3 times in a row.
+        if (kalmanVariance >= 0.0) {
+            val jump = getDistanceMeters(kalmanLat, kalmanLon, rawLat, rawLon)
+            val dtSec = ((nowMs - kalmanTsMs).coerceAtLeast(1_000L)) / 1000.0
+            val reportedSpeed = if (location.hasSpeed()) location.speed else 0f
+            if (jump / dtSec > MAX_JUMP_SPEED_MPS && reportedSpeed < SPIKE_REPORTED_SPEED_MPS) {
+                consecutiveSpikes += 1
+                if (consecutiveSpikes < MAX_CONSECUTIVE_SPIKES) {
+                    Log.d(TAG, "GPS spike rejected: ${jump.roundToInt()}m in ${dtSec.roundToInt()}s")
+                    return
+                }
+                // Same far place 3 times: it is real, restart the filter there
+                kalmanVariance = -1.0
+                clearPending()
+            }
+        }
+        consecutiveSpikes = 0
 
         // 2b. Adaptive 2D Kalman Filter to smooth indoor 5-15m GPS jitter
         val accMeters = if (location.hasAccuracy() && location.accuracy >= 3f) location.accuracy.toDouble() else 10.0
@@ -363,6 +507,8 @@ class ShiftTrackingService : Service() {
         // Standing still: 3 matching readings needed (drift); actually moving: 2
         val isMoving = location.hasSpeed() && location.speed >= MOVING_SPEED_MPS
         val requiredSamples = if (isMoving) 2 else 3
+        // Phone lying still / person sitting: GPS drift must never create a point or a site exit
+        val deviceMoving = isDeviceMoving(location)
 
         // 3. Base boundary (ONSITE unit registered radius / WFH 20m). Inside = no record at all.
         var justExited = false
@@ -380,6 +526,11 @@ class ShiftTrackingService : Service() {
             if (!isOutsideUnit) {
                 // +10m band so a worker standing on the boundary does not flip in/out
                 if (distFromUnit <= unitRadius + BOUNDARY_HYSTERESIS_METERS) {
+                    outsideStreak = 0
+                    return
+                }
+                // Phone not moving = drift, not a real exit
+                if (!deviceMoving) {
                     outsideStreak = 0
                     return
                 }
@@ -411,6 +562,12 @@ class ShiftTrackingService : Service() {
             ) {
                 sendPingToBackend(currentLat, currentLon, accuracyVal, speedVal)
             }
+            return
+        }
+
+        // Not moving: the "new area" is GPS drift around the same spot, so no new point
+        if (!deviceMoving) {
+            clearPending()
             return
         }
 
@@ -655,6 +812,7 @@ class ShiftTrackingService : Service() {
         try {
             fusedLocationClient?.removeLocationUpdates(locationCallback)
         } catch (_: Exception) {}
+        stopMotionDetection()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -669,6 +827,7 @@ class ShiftTrackingService : Service() {
         try {
             fusedLocationClient?.removeLocationUpdates(locationCallback)
         } catch (_: Exception) {}
+        stopMotionDetection()
         executor.shutdownNow()
         super.onDestroy()
     }

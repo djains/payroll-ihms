@@ -86,7 +86,7 @@ export const NotificationModal: React.FC = () => {
               <View style={styles.headerRow}>
                 <View style={styles.headerTitleGroup}>
                   <View style={styles.headerBellWrap}>
-                    <AppIcon name="bell" size={18} color="#0F766E" />
+                    <AppIcon name="bell" size={18} color="#C62828" />
                   </View>
                   <Text style={styles.headerTitle}>Notifications</Text>
                   {myUnreadCount > 0 && (
@@ -135,12 +135,12 @@ export const NotificationModal: React.FC = () => {
                 ) : (
                   visibleNotifications.map((item) => {
                     const isUnread = !item.read;
-                    const cardBg = isUnread ? '#F0FDFA' : '#FFFFFF';
-                    const borderColor = isUnread ? '#99F6E4' : '#E2E8F0';
+                    const cardBg = isUnread ? '#FCE8E8' : '#FFFFFF';
+                    const borderColor = isUnread ? '#F2C6C6' : '#E2E8F0';
 
                     let iconName = 'bell';
-                    let iconColor = '#0F766E';
-                    let iconBg = '#CCFBF1';
+                    let iconColor = '#C62828';
+                    let iconBg = '#F2C6C6';
 
                     if (item.category === 'GEOFENCE') {
                       iconName = 'location';
@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
     width: ms(32),
     height: ms(32),
     borderRadius: ms(16),
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -286,7 +286,7 @@ const styles = StyleSheet.create({
   },
   markAllText: {
     fontSize: fontSizes.xs,
-    color: '#0F766E',
+    color: '#C62828',
     fontWeight: '700',
   },
   closeBtn: {
@@ -401,7 +401,7 @@ const styles = StyleSheet.create({
     width: ms(8),
     height: ms(8),
     borderRadius: ms(4),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     position: 'absolute',
     top: ms(12),
     right: ms(12),

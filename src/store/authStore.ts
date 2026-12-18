@@ -4,13 +4,17 @@ import { User, RoleCode } from '../types/models';
 import { showToast } from './toastStore';
 import * as Keychain from 'react-native-keychain';
 import { authApi, apiClient, staffApi } from '../api';
-import { ANDROID_API_KEY } from '../api/config';
+import { mobileSettingsApi } from '../api/mobileSettings.api';
+import { getDeviceId } from '../utils/deviceId';
 import { useNotificationStore } from './notificationStore';
+import { usePermissionStore } from './permissionStore';
 import { useSuperAdminStore } from './superAdminStore';
 import { useShiftTrackingStore } from './shiftTrackingStore';
+import { resetAllStores } from './resetAllStores';
 import {
   initFcmNotifications,
   cleanupFcmListeners,
+  unregisterFcmToken,
 } from '../services/fcmNotificationService';
 
 export interface AuthState {
@@ -131,7 +135,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 : (u.is_staff ? 'Super Administrator' : u.username);
               let employeeUnit = u.scope?.unit_name || u.scope?.unit_code || (u.is_staff ? 'Central Administration' : 'Not Assigned');
               let employeeMobile = '';
-              let employeeEmail = `${u.username.toLowerCase()}@ihmsindia.com`;
+              let employeeEmail = '';
               let employeeJoiningDate = sessionData.user.joiningDate || '';
               let employeeAvatarUrl = sessionData.user.avatarUrl || '';
               let employeeCompanyName = sessionData.user.companyName || (sessionData.user.scope as any)?.comp_name || '';
@@ -140,8 +144,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 // 1. Mobile GetUserDetails
                 try {
                   const udRes = await apiClient.get<any>(
-                    `/api/mobile/GetUserDetails/?userName=${encodeURIComponent(u.username)}`,
-                    { 'X-API-Key': ANDROID_API_KEY }
+                    `/api/mobile/GetUserDetails/?userName=${encodeURIComponent(u.username)}`
                   );
                   if (udRes.success && udRes.data) {
                     const uList = Array.isArray(udRes.data) ? udRes.data : [udRes.data];
@@ -426,7 +429,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           ? u.username
           : (u.is_staff ? 'Super Administrator' : u.username);
         let employeeMobile = '';
-        let employeeEmail = `${u.username.toLowerCase()}@ihmsindia.com`;
+        let employeeEmail = '';
         let employeeUnit = u.scope?.unit_name || u.scope?.unit_code || (u.is_staff ? 'Central Administration' : 'Not Assigned');
         let employeeJoiningDate = '';
         let employeeAvatarUrl = '';
@@ -436,8 +439,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           // 1. Mobile GetUserDetails
           try {
             const udRes = await apiClient.get<any>(
-              `/api/mobile/GetUserDetails/?userName=${encodeURIComponent(u.username)}`,
-              { 'X-API-Key': ANDROID_API_KEY }
+              `/api/mobile/GetUserDetails/?userName=${encodeURIComponent(u.username)}`
             );
             if (udRes.success && udRes.data) {
               const uList = Array.isArray(udRes.data) ? udRes.data : [udRes.data];
@@ -709,6 +711,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         });
         initFcmNotifications(backendUser).catch(() => {});
 
+        if (backendUser.role !== 'SUPER_ADMIN' && backendUser.role !== 'COMPANY_ADMIN') {
+          const empCode = backendUser.empCode || backendUser.username;
+          const compCode = backendUser.companyId || (backendUser.scope as any)?.comp_code || '';
+          getDeviceId()
+            .then((deviceId) =>
+              mobileSettingsApi.checkDeviceLogin(empCode, deviceId, backendUser.name, compCode)
+            )
+            .catch(() => {});
+        }
+
         const sessionPayload = {
           user: backendUser,
           token: authToken,
@@ -745,9 +757,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: () => {
-    cleanupFcmListeners();
-    // Stop background shift GPS tracking immediately on logout
-    useShiftTrackingStore.getState().setShiftActive(false);
+    const user = get().currentUser;
+    if (user && user.role !== 'SUPER_ADMIN' && user.role !== 'COMPANY_ADMIN') {
+      const empCode = user.empCode || user.username;
+      const compCode = user.companyId || (user.scope as any)?.comp_code || '';
+      getDeviceId()
+        .then((deviceId) => mobileSettingsApi.unlockDevice(empCode, deviceId, user.name, compCode))
+        .catch(() => {});
+    }
+    unregisterFcmToken().catch(() => {});
     if (Platform.OS === 'android') {
       NativeModules.LiveLocationModule?.stopTracking?.().catch?.(() => {});
     }
@@ -757,10 +775,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     // Clear hardware credentials
     Keychain.resetGenericPassword().catch(() => { });
-    apiClient.setSessionCookie('');
 
-    // Clear notifications so next login starts completely clean
-    useNotificationStore.getState().clearNotifications();
+    // Clear session cookie, CSRF token, all stores, and module-level screen caches
+    resetAllStores();
 
     set({
       currentUser: null,

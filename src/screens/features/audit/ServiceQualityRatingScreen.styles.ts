@@ -10,7 +10,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
     paddingBottom: ms(60),
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F6F9',
   },
 
   // ── Assigned Unit Scope Card (Enterprise Standard) ──
@@ -253,7 +253,7 @@ export const styles = StyleSheet.create({
     width: ms(36),
     height: ms(36),
     borderRadius: ms(18),
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#F2C6C6',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 6,

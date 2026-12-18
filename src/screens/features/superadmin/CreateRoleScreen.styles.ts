@@ -7,7 +7,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingTop: 0,
     paddingBottom: ms(40),
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F6F9',
   },
 
   // ── Flush Top Header Bar ──

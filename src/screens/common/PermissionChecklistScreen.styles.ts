@@ -3,7 +3,7 @@ import { StyleSheet } from 'react-native';
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAF8F2',
+    backgroundColor: '#F7F8FA',
   },
   inner: {
     flex: 1,
@@ -15,7 +15,9 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
   },
   iconBadge: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: 'rgba(198, 40, 40, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(198, 40, 40, 0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -40,7 +42,9 @@ export const styles = StyleSheet.create({
   },
   listCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 18,
+    borderTopWidth: 3,
+    borderTopColor: '#C62828',
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },
@@ -58,7 +62,7 @@ export const styles = StyleSheet.create({
   },
   rowIconBox: {
     borderRadius: 9,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: 'rgba(198, 40, 40, 0.1)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -71,9 +75,13 @@ export const styles = StyleSheet.create({
   rowTitle: {
     fontWeight: '700',
     color: '#0F172A',
+    fontSize: 14,
+    marginBottom: 2,
   },
   rowDesc: {
     color: '#64748B',
+    fontSize: 12,
+    lineHeight: 17,
   },
   statusBadgeGranted: {
     flexDirection: 'row',
@@ -88,7 +96,7 @@ export const styles = StyleSheet.create({
   },
   allowSmallBtn: {
     borderRadius: 8,
-    backgroundColor: '#D97706',
+    backgroundColor: '#C62828',
   },
   allowSmallText: {
     fontWeight: '700',
@@ -98,7 +106,7 @@ export const styles = StyleSheet.create({
     width: '100%',
   },
   primaryBtn: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#C62828',
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',

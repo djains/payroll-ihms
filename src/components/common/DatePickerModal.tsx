@@ -148,7 +148,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
               {/* Header */}
               <View style={styles.header}>
                 <View style={styles.headerTitleWrap}>
-                  <AppIcon name="calendar" size={18} color="#0F766E" />
+                  <AppIcon name="calendar" size={18} color="#C62828" />
                   <Text style={styles.headerTitle}>{title}</Text>
                 </View>
                 <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.7}>
@@ -364,12 +364,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   summaryBar: {
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FCE8E8',
     borderRadius: ms(10),
     paddingVertical: ms(8),
     paddingHorizontal: ms(12),
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: '#F2C6C6',
     marginBottom: ms(12),
     flexDirection: 'row',
     alignItems: 'center',
@@ -377,12 +377,12 @@ const styles = StyleSheet.create({
   },
   summaryLabel: {
     fontSize: ms(11),
-    color: '#0F766E',
+    color: '#C62828',
     fontWeight: '600',
   },
   summaryValue: {
     fontSize: ms(12.5),
-    color: '#0F766E',
+    color: '#C62828',
     fontWeight: '800',
   },
   navBar: {
@@ -414,8 +414,8 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   pillBtnActive: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
   },
   pillBtnText: {
     fontSize: ms(12),
@@ -456,7 +456,7 @@ const styles = StyleSheet.create({
     marginVertical: ms(2),
   },
   dayCellSelected: {
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     borderRadius: ms(18),
   },
   dayText: {
@@ -506,8 +506,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   gridItemActive: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
   },
   gridItemText: {
     fontSize: ms(12),
@@ -543,7 +543,7 @@ const styles = StyleSheet.create({
     paddingVertical: ms(9),
     paddingHorizontal: ms(18),
     borderRadius: ms(10),
-    backgroundColor: '#0F766E',
+    backgroundColor: '#C62828',
     ...shadows.sm,
   },
   confirmBtnText: {

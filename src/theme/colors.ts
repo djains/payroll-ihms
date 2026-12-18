@@ -58,17 +58,17 @@ export interface ThemeColors {
 }
 
 export const defaultColors: ThemeColors = {
-  // Brand Defaults (Neo-Fintech Warm Ivory & Crisp Accents)
-  primary: '#111827',         // Rich Charcoal Black
-  primaryLight: '#374151',
-  primaryDark: '#030712',
+  // Brand Defaults (NG Global Crimson & Crisp Surfaces)
+  primary: '#C62828',         // Crimson Red
+  primaryLight: '#FCE8E8',    // Soft Pink
+  primaryDark: '#991B1B',     // Dark Red
   accent: '#F59E0B',          // Amber 500
   accentLight: '#FEF3C7',     // Amber 100
 
-  // Surfaces (Warm Ivory / Cream like Cash App & Fold)
-  background: '#FAF8F2',      // Warm Cream Ivory
+  // Surfaces
+  background: '#F4F6F9',      // Cool Light Gray
   surface: '#FFFFFF',         // Pure White
-  surfaceVariant: '#F3EFE6',  // Warm Off-White
+  surfaceVariant: '#F1F5F9',  // Soft Slate
   cardBackground: '#FFFFFF',
   modalBackground: '#FFFFFF',
 

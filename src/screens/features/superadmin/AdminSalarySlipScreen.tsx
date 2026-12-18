@@ -30,9 +30,9 @@ import { staffApi } from '../../../api/staff.api';
 import { API_ENDPOINTS, apiConfig } from '../../../api/config';
 import { showToast, hideToast } from '../../../store/toastStore';
 import { useAuthStore } from '../../../store/authStore';
-import { useSalarySlipStore, PublishedSlipItem } from '../../../store/salarySlipStore';
 import { generateCrystalPayslipHtml } from '../../../utils/payslipHtml';
 import { styles } from './AdminSalarySlipScreen.styles';
+import { useTranslation } from '../../../i18n';
 
 interface UnitOption {
   unit_code: string;
@@ -111,8 +111,27 @@ const MONTHS_LIST = [
 
 export const AdminSalarySlipScreen: React.FC = () => {
   const { goBack } = useNavigation();
+  const { isHindi } = useTranslation();
   const { currentUser } = useAuthStore();
   const insets = useSafeAreaInsets();
+
+  const MONTHS_HI: Record<number, string> = {
+    1: 'जन',
+    2: 'फ़र',
+    3: 'मार्च',
+    4: 'अप्रै',
+    5: 'मई',
+    6: 'जून',
+    7: 'जुल',
+    8: 'अग',
+    9: 'सित',
+    10: 'अक्टू',
+    11: 'नव',
+    12: 'दिस',
+  };
+
+  const getMonthLabel = (num: number) =>
+    isHindi ? MONTHS_HI[num] || `माह ${num}` : MONTHS_LIST.find((m) => m.num === num)?.name || `Month ${num}`;
 
   // Active Tab: 'staff' for Structure Design, 'process' for Monthly Calculation & Slips
   const [activeTab, setActiveTab] = useState<'staff' | 'process'>('staff');
@@ -202,7 +221,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
     } finally {
       setLoadingUnits(false);
     }
-  }, [selectedUnit]);
+  }, []);
 
   useEffect(() => {
     fetchUnits();
@@ -402,8 +421,8 @@ export const AdminSalarySlipScreen: React.FC = () => {
     if (!ctc || ctc <= 0) {
       showToast({
         type: 'warning',
-        title: 'Enter CTC Amount',
-        message: 'Please enter a valid monthly CTC amount first.',
+        title: isHindi ? 'सीटीसी राशि दर्ज करें' : 'Enter CTC Amount',
+        message: isHindi ? 'कृपया पहले एक मान्य मासिक सीटीसी राशि दर्ज करें।' : 'Please enter a valid monthly CTC amount first.',
       });
       return;
     }
@@ -418,27 +437,36 @@ export const AdminSalarySlipScreen: React.FC = () => {
 
       if (res.success && res.data && res.data.heads) {
         const heads = res.data.heads;
-        const b = heads.head1 || (ctc * 0.5).toFixed(2);
-        const h = heads.head2 || (ctc * 0.2).toFixed(2);
-        setHead1Input(String(b));
-        setHead2Input(String(h));
+        if (heads.head1 !== undefined) setHead1Input(String(heads.head1));
+        if (heads.head2 !== undefined) setHead2Input(String(heads.head2));
         showToast({
           type: 'success',
-          title: 'Breakup Calculated',
-          message: `Basic: ₹${b} • HRA: ₹${h} calculated from Unit structure.`,
+          title: isHindi ? 'विभाजन गणना पूर्ण' : 'Breakup Calculated',
+          message: isHindi
+            ? `बेसिक: ₹${heads.head1 ?? '—'} • एचआरए: ₹${heads.head2 ?? '—'} यूनिट संरचना से गणना की गई।`
+            : `Basic: ₹${heads.head1 ?? '—'} • HRA: ₹${heads.head2 ?? '—'} calculated from Unit structure.`,
         });
       } else {
-        // Standard industrial fallback calculation: 50% Basic, 20% HRA
-        const b = (ctc * 0.5).toFixed(2);
-        const h = (ctc * 0.2).toFixed(2);
-        setHead1Input(String(b));
-        setHead2Input(String(h));
+        showToast({
+          type: 'error',
+          title: isHindi ? 'गणना विफल' : 'Calculation Failed',
+          message:
+            res.error ||
+            (isHindi
+              ? 'यूनिट वेतन संरचना से विभाजन गणना नहीं हो सकी।'
+              : 'Could not calculate breakup from unit salary structure.'),
+        });
       }
     } catch (e: any) {
-      const b = (ctc * 0.5).toFixed(2);
-      const h = (ctc * 0.2).toFixed(2);
-      setHead1Input(String(b));
-      setHead2Input(String(h));
+      showToast({
+        type: 'error',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message:
+          e?.message ||
+          (isHindi
+            ? 'वेतन संरचना गणना के लिए सर्वर से संपर्क नहीं हो सका।'
+            : 'Unable to reach server to calculate salary structure.'),
+      });
     } finally {
       setCalculatingHeads(false);
     }
@@ -451,8 +479,8 @@ export const AdminSalarySlipScreen: React.FC = () => {
     if (!ctc || ctc <= 0) {
       showToast({
         type: 'error',
-        title: 'Invalid CTC',
-        message: 'Please enter a valid monthly CTC amount.',
+        title: isHindi ? 'अमान्य सीटीसी' : 'Invalid CTC',
+        message: isHindi ? 'कृपया मान्य मासिक सीटीसी राशि दर्ज करें।' : 'Please enter a valid monthly CTC amount.',
       });
       return;
     }
@@ -511,10 +539,12 @@ export const AdminSalarySlipScreen: React.FC = () => {
       if (res.success) {
         showToast({
           type: 'success',
-          title: 'Salary Structure Saved',
-          message: `Structure for ${selectedStaff.emp_name} has been updated (CTC: ₹${ctc.toLocaleString(
-            'en-IN'
-          )}).`,
+          title: isHindi ? 'वेतन संरचना सहेजी गई' : 'Salary Structure Saved',
+          message: isHindi
+            ? `${selectedStaff.emp_name} की संरचना अपडेट हो गई है (सीटीसी: ₹${ctc.toLocaleString('en-IN')})।`
+            : `Structure for ${selectedStaff.emp_name} has been updated (CTC: ₹${ctc.toLocaleString(
+                'en-IN'
+              )}).`,
         });
         setSalaryModalVisible(false);
         fetchUnitStaff();
@@ -554,18 +584,18 @@ export const AdminSalarySlipScreen: React.FC = () => {
         const errMsg =
           typeof res.error === 'string'
             ? res.error
-            : (res.error as any)?.message || 'Failed to save salary structure.';
+            : (res.error as any)?.message || (isHindi ? 'वेतन संरचना सहेजने में विफल।' : 'Failed to save salary structure.');
         showToast({
           type: 'error',
-          title: 'Save Failed',
+          title: isHindi ? 'सहेजना विफल' : 'Save Failed',
           message: errMsg,
         });
       }
     } catch (e: any) {
       showToast({
         type: 'error',
-        title: 'Save Error',
-        message: e?.message || 'Unable to update employee salary details.',
+        title: isHindi ? 'सहेजने में त्रुटि' : 'Save Error',
+        message: e?.message || (isHindi ? 'कर्मचारी वेतन विवरण अपडेट नहीं हो सका।' : 'Unable to update employee salary details.'),
       });
     } finally {
       setSavingSalary(false);
@@ -577,8 +607,8 @@ export const AdminSalarySlipScreen: React.FC = () => {
     if (!selectedUnit) {
       showToast({
         type: 'error',
-        title: 'Select Unit',
-        message: 'Please choose a site unit before processing salary.',
+        title: isHindi ? 'यूनिट चुनें' : 'Select Unit',
+        message: isHindi ? 'वेतन प्रोसेस करने से पहले कृपया एक साइट यूनिट चुनें।' : 'Please choose a site unit before processing salary.',
       });
       return;
     }
@@ -619,8 +649,8 @@ export const AdminSalarySlipScreen: React.FC = () => {
     } catch (e: any) {
       showToast({
         type: 'error',
-        title: 'Error',
-        message: e?.message || 'Could not trigger salary calculation.',
+        title: isHindi ? 'त्रुटि' : 'Error',
+        message: e?.message || (isHindi ? 'वेतन गणना शुरू नहीं हो सकी।' : 'Could not trigger salary calculation.'),
       });
       setProcessing(false);
     }
@@ -632,8 +662,8 @@ export const AdminSalarySlipScreen: React.FC = () => {
     try {
       showToast({
         type: 'info',
-        title: 'Verifying Attendance',
-        message: 'Checking and approving attendance muster for this unit...',
+        title: isHindi ? 'उपस्थिति सत्यापित हो रही है' : 'Verifying Attendance',
+        message: isHindi ? 'इस यूनिट के लिए उपस्थिति मस्टर की जांच और स्वीकृति हो रही है...' : 'Checking and approving attendance muster for this unit...',
       });
 
       // 1. Fetch workers deployed at this unit
@@ -673,8 +703,10 @@ export const AdminSalarySlipScreen: React.FC = () => {
       if (uniqueEmps.length === 0) {
         showToast({
           type: 'warning',
-          title: 'No Staff Enrolled',
-          message: `No staff enrolled under Unit ${selectedUnit}. Please add staff first.`,
+          title: isHindi ? 'कोई स्टाफ नामांकित नहीं' : 'No Staff Enrolled',
+          message: isHindi
+            ? `यूनिट ${selectedUnit} के अंतर्गत कोई स्टाफ नामांकित नहीं है। कृपया पहले स्टाफ जोड़ें।`
+            : `No staff enrolled under Unit ${selectedUnit}. Please add staff first.`,
         });
         return;
       }
@@ -689,7 +721,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
           const eCode = String(emp.emp_code || emp.id).trim();
           punchLogsByEmp[eCode] = new Set<string>();
           try {
-            const pRes = await staffApi.getLivePunchLogs(eCode);
+            const pRes = await staffApi.getLivePunchLogs(eCode, selectedMonth, selectedYear);
             if (pRes.success && pRes.data) {
               const logs = (pRes.data as any).results || pRes.data;
               if (Array.isArray(logs)) {
@@ -771,7 +803,9 @@ export const AdminSalarySlipScreen: React.FC = () => {
       // Fetch Approved Paid Leaves from SQL (leave_transaction)
       const paidLeaveDaysByEmp: Record<string, Set<string>> = {};
       try {
-        const lvRes = await apiClient.get<any>(`${API_ENDPOINTS.LEAVE_APPLICATIONS}?page_size=all`);
+        const lvRes = await apiClient.get<any>(
+          `${API_ENDPOINTS.LEAVE_APPLICATIONS}?unit_code=${encodeURIComponent(selectedUnit)}`
+        );
         if (lvRes.success && lvRes.data) {
           const lvList: any[] = Array.isArray(lvRes.data) ? lvRes.data : lvRes.data.results || [];
           lvList.forEach((lv: any) => {
@@ -832,16 +866,6 @@ export const AdminSalarySlipScreen: React.FC = () => {
         };
       });
 
-      // If timesheet was previously approved, un-lock / reject it first so fresh real muster can be uploaded
-      try {
-        await apiClient.post('/api/attendance/branch-approval/reject/', {
-          month: selectedMonth,
-          year: selectedYear,
-          unit_codes: [selectedUnit],
-          reject_reason: 'Syncing real punch attendance records',
-        });
-      } catch {}
-
       const uploadRes = await apiClient.post<any>(
         '/api/attendance/bulk-attendance/upload/',
         {
@@ -854,14 +878,75 @@ export const AdminSalarySlipScreen: React.FC = () => {
 
       if (!uploadRes.success) {
         const uErr = String(uploadRes.error || '');
-        if (!uErr.toLowerCase().includes('already approved')) {
-          showToast({
-            type: 'error',
-            title: 'Muster Filing Error',
-            message: uErr || 'Unable to upload attendance muster for this unit.',
+        if (uErr.toLowerCase().includes('already approved')) {
+          setAlertConfig({
+            visible: true,
+            title: isHindi ? 'मस्टर पहले से स्वीकृत है' : 'Muster Already Approved',
+            message: isHindi
+              ? 'इस यूनिट का उपस्थिति मस्टर पहले से स्वीकृत है। क्या आप इसे पुनः खोलकर (Re-open) फिर से प्रोसेस करना चाहते हैं?'
+              : 'Attendance muster for this unit is already approved. Do you want to explicitly Re-open it and re-process?',
+            type: 'warning',
+            buttons: [
+              {
+                text: isHindi ? 'रद्द करें' : 'Cancel',
+                style: 'cancel',
+                onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
+              },
+              {
+                text: isHindi ? 'Re-open और प्रोसेस करें' : 'Re-open & Process',
+                onPress: async () => {
+                  setAlertConfig((prev) => ({ ...prev, visible: false }));
+                  setProcessing(true);
+                  try {
+                    const rejRes = await apiClient.post('/api/attendance/branch-approval/reject/', {
+                      month: selectedMonth,
+                      year: selectedYear,
+                      unit_codes: [selectedUnit],
+                      reject_reason: 'Explicitly re-opened by admin for salary re-processing',
+                    });
+                    if (!rejRes.success) {
+                      showToast({
+                        type: 'error',
+                        title: isHindi ? 'Re-open विफल' : 'Re-open Failed',
+                        message: rejRes.error || (isHindi ? 'मस्टर Re-open नहीं हो सका।' : 'Could not re-open muster.'),
+                      });
+                      return;
+                    }
+                    const retryUpload = await apiClient.post<any>('/api/attendance/bulk-attendance/upload/', {
+                      month: selectedMonth,
+                      year: selectedYear,
+                      unit_code: selectedUnit,
+                      rows,
+                    });
+                    if (!retryUpload.success) {
+                      showToast({
+                        type: 'error',
+                        title: isHindi ? 'मस्टर फाइलिंग त्रुटि' : 'Muster Filing Error',
+                        message: retryUpload.error || (isHindi ? 'मस्टर अपलोड नहीं हो सका।' : 'Unable to upload attendance muster.'),
+                      });
+                      return;
+                    }
+                    await apiClient.post<any>('/api/attendance/branch-approval/approve/', {
+                      month: selectedMonth,
+                      year: selectedYear,
+                      unit_codes: [selectedUnit],
+                    });
+                    fetchSalaryList();
+                  } finally {
+                    setProcessing(false);
+                  }
+                },
+              },
+            ],
           });
           return;
         }
+        showToast({
+          type: 'error',
+          title: isHindi ? 'मस्टर फाइलिंग त्रुटि' : 'Muster Filing Error',
+          message: uErr || (isHindi ? 'इस यूनिट के लिए उपस्थिति मस्टर अपलोड नहीं हो सका।' : 'Unable to upload attendance muster for this unit.'),
+        });
+        return;
       }
 
       // Approve the freshly uploaded muster
@@ -882,18 +967,20 @@ export const AdminSalarySlipScreen: React.FC = () => {
       if (!isApproved) {
         showToast({
           type: 'error',
-          title: 'Approval Error',
+          title: isHindi ? 'स्वीकृति त्रुटि' : 'Approval Error',
           message:
             approveRes.error ||
-            'Could not approve attendance muster. Please verify attendance permissions.',
+            (isHindi
+              ? 'उपस्थिति मस्टर स्वीकृत नहीं हो सका। कृपया उपस्थिति अनुमतियाँ जांचें।'
+              : 'Could not approve attendance muster. Please verify attendance permissions.'),
         });
         return;
       }
 
       showToast({
         type: 'success',
-        title: 'Muster Approved',
-        message: 'Attendance approved! Generating salary now...',
+        title: isHindi ? 'मस्टर स्वीकृत' : 'Muster Approved',
+        message: isHindi ? 'उपस्थिति स्वीकृत! अब वेतन तैयार किया जा रहा है...' : 'Attendance approved! Generating salary now...',
       });
 
       // Ensure each enrolled staff in this unit has salary heads populated (Basic 50%, HRA 20%) so calculated heads are never 0.00
@@ -967,8 +1054,10 @@ export const AdminSalarySlipScreen: React.FC = () => {
       if (calcRes.success) {
         showToast({
           type: 'success',
-          title: 'Salary Generated!',
-          message: `Salaries for Unit ${selectedUnit} (${selectedMonth}/${selectedYear}) have been generated!`,
+          title: isHindi ? 'वेतन तैयार!' : 'Salary Generated!',
+          message: isHindi
+            ? `यूनिट ${selectedUnit} (${selectedMonth}/${selectedYear}) का वेतन तैयार हो गया है!`
+            : `Salaries for Unit ${selectedUnit} (${selectedMonth}/${selectedYear}) have been generated!`,
         });
         setActiveTab('process');
         fetchSalaryList();
@@ -976,20 +1065,22 @@ export const AdminSalarySlipScreen: React.FC = () => {
         const errMsg =
           typeof calcRes.error === 'string'
             ? calcRes.error
-            : (calcRes.error as any)?.message || 'Could not finalize salary calculation.';
+            : (calcRes.error as any)?.message || (isHindi ? 'वेतन गणना अंतिम रूप नहीं ले सकी।' : 'Could not finalize salary calculation.');
         showToast({
           type: 'error',
-          title: 'Calculation Error',
+          title: isHindi ? 'गणना त्रुटि' : 'Calculation Error',
           message: errMsg,
         });
       }
     } catch (err: any) {
       showToast({
         type: 'error',
-        title: 'Processing Error',
+        title: isHindi ? 'प्रोसेसिंग त्रुटि' : 'Processing Error',
         message:
           err?.message ||
-          'Could not complete auto-attendance approval. Please ensure workers are assigned to this unit.',
+          (isHindi
+            ? 'स्वतः उपस्थिति स्वीकृति पूर्ण नहीं हो सकी। कृपया सुनिश्चित करें कि कर्मचारी इस यूनिट को आवंटित हैं।'
+            : 'Could not complete auto-attendance approval. Please ensure workers are assigned to this unit.'),
       });
     } finally {
       setProcessing(false);
@@ -1008,8 +1099,8 @@ export const AdminSalarySlipScreen: React.FC = () => {
     setDownloadingPdf(true);
     showToast({
       type: 'info',
-      title: 'Downloading Salary Slip',
-      message: 'Fetching official PDF from server...',
+      title: isHindi ? 'वेतन पर्ची डाउनलोड हो रही है' : 'Downloading Salary Slip',
+      message: isHindi ? 'सर्वर से आधिकारिक पीडीएफ प्राप्त की जा रही है...' : 'Fetching official PDF from server...',
     });
 
     try {
@@ -1038,8 +1129,8 @@ export const AdminSalarySlipScreen: React.FC = () => {
           await PrintPdfModule.printPdfBase64(base64Data, jobName);
           showToast({
             type: 'success',
-            title: 'Opening Print / PDF Saver',
-            message: 'Choose "Save as PDF" to save slip to device.',
+            title: isHindi ? 'प्रिंट / पीडीएफ सेवर खुल रहा है' : 'Opening Print / PDF Saver',
+            message: isHindi ? 'डिवाइस में पर्ची सहेजने के लिए "Save as PDF" चुनें।' : 'Choose "Save as PDF" to save slip to device.',
           });
           return;
         }
@@ -1056,10 +1147,10 @@ export const AdminSalarySlipScreen: React.FC = () => {
       if (supported) {
         await Linking.openURL(url);
       } else {
-        await Share.share({ title: 'Salary Slips PDF', url });
+        await Share.share({ title: isHindi ? 'वेतन पर्ची पीडीएफ' : 'Salary Slips PDF', url });
       }
     } catch {
-      await Share.share({ title: 'Salary Slips PDF', url });
+      await Share.share({ title: isHindi ? 'वेतन पर्ची पीडीएफ' : 'Salary Slips PDF', url });
     }
   };
 
@@ -1098,8 +1189,10 @@ export const AdminSalarySlipScreen: React.FC = () => {
     setViewingEmpCode(item.emp_code);
     showToast({
       type: 'info',
-      title: 'Opening Salary Slip',
-      message: `Loading payslip for ${item.emp_name} (${item.emp_code})...`,
+      title: isHindi ? 'वेतन पर्ची खुल रही है' : 'Opening Salary Slip',
+      message: isHindi
+        ? `${item.emp_name} (${item.emp_code}) के लिए वेतन पर्ची लोड हो रही है...`
+        : `Loading payslip for ${item.emp_name} (${item.emp_code})...`,
     });
 
     try {
@@ -1141,7 +1234,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
           designation: staffMember?.designation_code || item.job_type || 'Staff',
           joining_date: staffMember?.joining_date || item.joining_date,
           client: unitObj?.client_code || '—',
-          state: unitObj?.state_name || staffMember?.location || 'Maharashtra',
+          state: unitObj?.state_name || staffMember?.location || '—',
           location: unitObj?.unit_city || staffMember?.location_city || unitObj?.unit_name || selectedUnit,
           payable_days: pDays,
           month_days: mDays,
@@ -1149,7 +1242,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
           month_label: `${monthName} ${selectedYear}`,
           month: selectedMonth,
           year: selectedYear,
-          net_salary: item.net_salary ?? totEarn,
+          net_salary: item.net_salary ?? item.Payment,
           gross_salary: ctcAmt || totEarn,
           ctc_amount: ctcAmt,
           month_total: staffMember?.month_total ?? ctcAmt,
@@ -1180,15 +1273,15 @@ export const AdminSalarySlipScreen: React.FC = () => {
       );
 
       hideToast();
-      setSlipModalTitle(`${item.emp_name} - ${monthName} ${selectedYear}`);
+      setSlipModalTitle(`${item.emp_name} - ${getMonthLabel(selectedMonth)} ${selectedYear}`);
       setSlipModalHtml(html);
       setSlipModalVisible(true);
     } catch (e) {
       console.warn('[AdminSalarySlipScreen] Individual slip view error:', e);
       showToast({
         type: 'error',
-        title: 'View Slip Failed',
-        message: 'Unable to prepare salary slip preview.',
+        title: isHindi ? 'पर्ची देखने में विफल' : 'View Slip Failed',
+        message: isHindi ? 'वेतन पर्ची पूर्वावलोकन तैयार नहीं हो सका।' : 'Unable to prepare salary slip preview.',
       });
     } finally {
       setViewingEmpCode(null);
@@ -1199,7 +1292,13 @@ export const AdminSalarySlipScreen: React.FC = () => {
   const [sendingEmpCode, setSendingEmpCode] = useState<string | null>(null);
   const [isSendingAll, setIsSendingAll] = useState<boolean>(false);
 
-  const buildSlipPayload = (item: ProcessedSalaryItem): PublishedSlipItem => {
+  const [dispatchedSlipKeys, setDispatchedSlipKeys] = useState<Record<string, boolean>>({});
+  const getSlipKey = (empCode: string, m: number, y: number) =>
+    `${String(empCode || '').trim().toUpperCase()}_${m}_${y}`;
+  const isSlipDispatched = (empCode: string, m: number, y: number) =>
+    Boolean(dispatchedSlipKeys[getSlipKey(empCode, m, y)]);
+
+  const buildSlipPayload = (item: ProcessedSalaryItem): Record<string, any> => {
     const staffMember = staffList.find((s) => s.emp_code === item.emp_code);
     const unitObj = units.find((u) => u.unit_code === selectedUnit);
     const companyMeta = resolveCompanyMeta(unitObj?.client_code);
@@ -1246,7 +1345,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
       tot_lumpsum: item.tot_lumpsum ?? item.tot_dl_head ?? 0,
       tot_deductions: totDed,
       tot_dd_head: item.tot_dd_head ?? totDed,
-      net_salary: item.net_salary ?? totEarn,
+      net_salary: item.net_salary ?? item.Payment,
       ctc_amount: ctcAmt,
       month_total: staffMember?.month_total ?? ctcAmt,
       ...structureHeads,
@@ -1278,19 +1377,44 @@ export const AdminSalarySlipScreen: React.FC = () => {
     setSendingEmpCode(item.emp_code);
 
     try {
-      const payload = buildSlipPayload(item);
-      useSalarySlipStore.getState().publishSlip(payload);
-
-      showToast({
-        type: 'success',
-        title: 'Salary Slip Dispatched',
-        message: `Official payslip for ${item.emp_name} (${monthName} ${selectedYear}) has been sent and is now published in their Employee Portal.`,
+      const unitObj = units.find((u) => u.unit_code === selectedUnit);
+      const res = await apiClient.post<any>('/api/payroll/salary-slip-actions/employee_wise/', {
+        client_code: unitObj?.client_code || '',
+        state: unitObj?.state_name || '',
+        unit_code: selectedUnit,
+        month: selectedMonth,
+        year: selectedYear,
+        emp_code: item.emp_code,
       });
-    } catch {
+
+      if (res.success) {
+        const key = getSlipKey(item.emp_code, selectedMonth, selectedYear);
+        setDispatchedSlipKeys((prev) => ({ ...prev, [key]: true }));
+        showToast({
+          type: 'success',
+          title: isHindi ? 'वेतन पर्ची भेजी गई' : 'Salary Slip Dispatched',
+          message:
+            res.data?.status ||
+            (isHindi
+              ? `${item.emp_name} (${getMonthLabel(selectedMonth)} ${selectedYear}) की वेतन पर्ची सर्वर द्वारा भेज दी गई है।`
+              : `Payslip for ${item.emp_name} (${monthName} ${selectedYear}) dispatched via server.`),
+        });
+      } else {
+        showToast({
+          type: 'error',
+          title: isHindi ? 'प्रकाशन विफल' : 'Dispatch Failed',
+          message:
+            res.error ||
+            (isHindi
+              ? 'वेतन पर्ची सर्वर से नहीं भेजी जा सकी।'
+              : 'Could not dispatch salary slip from server.'),
+        });
+      }
+    } catch (err: any) {
       showToast({
         type: 'error',
-        title: 'Publish Error',
-        message: 'Could not complete dispatch notification.',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message: err?.message || (isHindi ? 'प्रेषण पूर्ण नहीं हो सका।' : 'Could not complete dispatch.'),
       });
     } finally {
       setSendingEmpCode(null);
@@ -1338,38 +1462,40 @@ export const AdminSalarySlipScreen: React.FC = () => {
 
   const publishedCount = useMemo(() => {
     return filteredWorkers.filter((w) =>
-      useSalarySlipStore.getState().isSlipPublished(w.emp_code, selectedMonth, selectedYear)
+      isSlipDispatched(w.emp_code, selectedMonth, selectedYear)
     ).length;
-  }, [filteredWorkers, selectedMonth, selectedYear, isSendingAll, sendingEmpCode]);
+  }, [filteredWorkers, selectedMonth, selectedYear, dispatchedSlipKeys]);
 
   const handleConfirmSendAll = () => {
     const targetWorkers = filteredWorkers.length > 0 ? filteredWorkers : salaryRows;
     if (targetWorkers.length === 0) {
       showToast({
         type: 'warning',
-        title: 'No Slips Available',
-        message: 'Please calculate or process salary slips first before sending.',
+        title: isHindi ? 'कोई पर्ची उपलब्ध नहीं' : 'No Slips Available',
+        message: isHindi
+          ? 'कृपया भेजने से पहले वेतन पर्चियों की गणना या प्रोसेसिंग करें।'
+          : 'Please calculate or process salary slips first before sending.',
       });
       return;
     }
 
-    const monthName =
-      MONTHS_LIST.find((m) => m.num === selectedMonth)?.name ||
-      `Month ${selectedMonth}`;
+    const monthName = getMonthLabel(selectedMonth);
 
     setAlertConfig({
       visible: true,
-      title: 'Send All Salary Slips?',
-      message: `Do you want to send salary slips for all ${targetWorkers.length} employees in ${selectedUnit || 'selected unit'} for ${monthName} ${selectedYear}?\n\nThis will instantly publish their official payslips to each employee's mobile portal.`,
+      title: isHindi ? 'सभी वेतन पर्चियाँ भेजें?' : 'Send All Salary Slips?',
+      message: isHindi
+        ? `क्या आप ${selectedUnit || 'चयनित यूनिट'} में ${monthName} ${selectedYear} के लिए सभी ${targetWorkers.length} कर्मचारियों की वेतन पर्चियाँ भेजना चाहते हैं?\n\nयह तुरंत प्रत्येक कर्मचारी के मोबाइल पोर्टल पर उनकी आधिकारिक वेतन पर्ची प्रकाशित कर देगा।`
+        : `Do you want to send salary slips for all ${targetWorkers.length} employees in ${selectedUnit || 'selected unit'} for ${monthName} ${selectedYear}?\n\nThis will instantly publish their official payslips to each employee's mobile portal.`,
       type: 'info',
       buttons: [
         {
-          text: 'Cancel',
+          text: isHindi ? 'रद्द करें' : 'Cancel',
           style: 'cancel',
           onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
         },
         {
-          text: `Send All (${targetWorkers.length})`,
+          text: isHindi ? `सभी भेजें (${targetWorkers.length})` : `Send All (${targetWorkers.length})`,
           onPress: () => {
             setAlertConfig((prev) => ({ ...prev, visible: false }));
             executeSendAll(targetWorkers);
@@ -1380,25 +1506,52 @@ export const AdminSalarySlipScreen: React.FC = () => {
   };
 
   const executeSendAll = async (targetWorkers: ProcessedSalaryItem[]) => {
-    const monthName =
-      MONTHS_LIST.find((m) => m.num === selectedMonth)?.name ||
-      `Month ${selectedMonth}`;
+    const monthName = getMonthLabel(selectedMonth);
 
     setIsSendingAll(true);
     try {
-      const payloads = targetWorkers.map((item) => buildSlipPayload(item));
-      useSalarySlipStore.getState().publishMultipleSlips(payloads);
-
-      showToast({
-        type: 'success',
-        title: 'All Slips Dispatched ✓',
-        message: `Successfully sent ${payloads.length} salary slips for ${monthName} ${selectedYear} to Employee Portals.`,
+      const unitObj = units.find((u) => u.unit_code === selectedUnit);
+      const res = await apiClient.post<any>('/api/payroll/salary-slip-actions/send_email/', {
+        client_code: unitObj?.client_code || '',
+        state: unitObj?.state_name || '',
+        unit_code: selectedUnit,
+        month: selectedMonth,
+        year: selectedYear,
       });
+
+      if (res.success) {
+        setDispatchedSlipKeys((prev) => {
+          const next = { ...prev };
+          for (const item of targetWorkers) {
+            next[getSlipKey(item.emp_code, selectedMonth, selectedYear)] = true;
+          }
+          return next;
+        });
+        showToast({
+          type: 'success',
+          title: isHindi ? 'सभी पर्चियाँ भेजी गईं ✓' : 'All Slips Dispatched ✓',
+          message:
+            res.data?.status ||
+            (isHindi
+              ? `${monthName} ${selectedYear} के लिए ${targetWorkers.length} वेतन पर्चियाँ सर्वर द्वारा भेज दी गईं।`
+              : `Successfully dispatched ${targetWorkers.length} salary slips for ${monthName} ${selectedYear} via server.`),
+        });
+      } else {
+        showToast({
+          type: 'error',
+          title: isHindi ? 'सभी भेजने में त्रुटि' : 'Send All Failed',
+          message:
+            res.error ||
+            (isHindi
+              ? 'सर्वर से वेतन पर्चियाँ नहीं भेजी जा सकीं।'
+              : 'Could not dispatch salary slips from server.'),
+        });
+      }
     } catch (err: any) {
       showToast({
         type: 'error',
-        title: 'Send All Error',
-        message: err?.message || 'Could not complete dispatch for all employees.',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message: err?.message || (isHindi ? 'सभी कर्मचारियों के लिए प्रेषण पूर्ण नहीं हो सका।' : 'Could not complete dispatch for all employees.'),
       });
     } finally {
       setIsSendingAll(false);
@@ -1426,11 +1579,11 @@ export const AdminSalarySlipScreen: React.FC = () => {
 
   return (
     <AppScreenContainer
-      backgroundColor="#F8FAFC"
+      backgroundColor="#F4F6F9"
       header={
         <AppHeader
-          title="Generate Salary Slip"
-          subtitle="Staff Structure Design & Unit Slips"
+          title={isHindi ? 'वेतन पर्ची बनाएँ' : 'Generate Salary Slip'}
+          subtitle={isHindi ? 'स्टाफ वेतन संरचना और यूनिट पर्चियाँ' : 'Staff Structure Design & Unit Slips'}
           onBack={goBack}
         />
       }
@@ -1442,8 +1595,8 @@ export const AdminSalarySlipScreen: React.FC = () => {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={handleRefresh}
-            tintColor="#0F766E"
-            colors={['#0F766E']}
+            tintColor="#C62828"
+            colors={['#C62828']}
           />
         }
       >
@@ -1451,20 +1604,20 @@ export const AdminSalarySlipScreen: React.FC = () => {
         <View style={styles.filterCard}>
           <View style={styles.cardTitleRow}>
             <View style={styles.cardTitleLeft}>
-              <AppIcon name="map-pin" size={16} color="#0F766E" />
+              <AppIcon name="map-pin" size={16} color="#C62828" />
               <Text style={styles.cardTitle} numberOfLines={1}>
-                1. Select Deployment Site Unit
+                {isHindi ? '1. तैनाती साइट यूनिट चुनें' : '1. Select Deployment Site Unit'}
               </Text>
             </View>
             <View style={styles.scopeBadge}>
               <Text style={styles.scopeBadgeText}>
-                {selectedUnit ? selectedUnit : 'Unit'}
+                {selectedUnit ? selectedUnit : (isHindi ? 'यूनिट' : 'Unit')}
               </Text>
             </View>
           </View>
 
           {loadingUnits ? (
-            <ActivityIndicator size="small" color="#0F766E" style={{ marginVertical: 8 }} />
+            <ActivityIndicator size="small" color="#C62828" style={{ marginVertical: 8 }} />
           ) : (
             <ScrollView
               horizontal
@@ -1501,7 +1654,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
             <AppIcon
               name="users"
               size={14}
-              color={activeTab === 'staff' ? '#0F766E' : '#64748B'}
+              color={activeTab === 'staff' ? '#C62828' : '#64748B'}
             />
             <Text
               style={[styles.tabText, activeTab === 'staff' && styles.tabTextActive]}
@@ -1509,7 +1662,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
               adjustsFontSizeToFit
               minimumFontScale={0.8}
             >
-              Staff Setup
+              {isHindi ? 'स्टाफ सेटअप' : 'Staff Setup'}
             </Text>
             <View style={[styles.tabBadge, activeTab === 'staff' && styles.tabBadgeActive]}>
               <Text
@@ -1529,7 +1682,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
             <AppIcon
               name="refresh"
               size={14}
-              color={activeTab === 'process' ? '#0F766E' : '#64748B'}
+              color={activeTab === 'process' ? '#C62828' : '#64748B'}
             />
             <Text
               style={[styles.tabText, activeTab === 'process' && styles.tabTextActive]}
@@ -1537,7 +1690,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
               adjustsFontSizeToFit
               minimumFontScale={0.8}
             >
-              Process Slips
+              {isHindi ? 'पर्ची प्रोसेस करें' : 'Process Slips'}
             </Text>
             <View style={[styles.tabBadge, activeTab === 'process' && styles.tabBadgeActive]}>
               <Text
@@ -1555,9 +1708,11 @@ export const AdminSalarySlipScreen: React.FC = () => {
           <View>
             {/* Rule note */}
             <View style={styles.ruleInfoRow}>
-              <AppIcon name="shield" size={13} color="#0F766E" />
+              <AppIcon name="shield" size={13} color="#C62828" />
               <Text style={styles.ruleInfoText}>
-                Define each staff member's monthly CTC and wage breakdown before processing.
+                {isHindi
+                  ? 'प्रोसेसिंग से पहले प्रत्येक स्टाफ सदस्य का मासिक सीटीसी और वेतन विवरण निर्धारित करें।'
+                  : "Define each staff member's monthly CTC and wage breakdown before processing."}
               </Text>
             </View>
 
@@ -1566,7 +1721,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
               <View style={styles.searchWrap}>
                 <AppIcon name="search" size={15} color="#64748B" />
                 <TextInput
-                  placeholder="Search staff by name, ID or role..."
+                  placeholder={isHindi ? 'नाम, आईडी या भूमिका से स्टाफ खोजें...' : 'Search staff by name, ID or role...'}
                   placeholderTextColor="#94A3B8"
                   value={searchStaff}
                   onChangeText={setSearchStaff}
@@ -1583,18 +1738,18 @@ export const AdminSalarySlipScreen: React.FC = () => {
             {/* Section Header */}
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>
-                Unit Staff Members ({selectedUnit || 'All'})
+                {isHindi ? `यूनिट स्टाफ सदस्य (${selectedUnit || 'सभी'})` : `Unit Staff Members (${selectedUnit || 'All'})`}
               </Text>
               <View style={styles.countBadge}>
-                <Text style={styles.countBadgeText}>{filteredStaff.length} Staff</Text>
+                <Text style={styles.countBadgeText}>{filteredStaff.length} {isHindi ? 'स्टाफ' : 'Staff'}</Text>
               </View>
             </View>
 
             {loadingStaff ? (
               <View style={{ paddingVertical: 36, alignItems: 'center' }}>
-                <ActivityIndicator size="large" color="#0F766E" />
+                <ActivityIndicator size="large" color="#C62828" />
                 <Text style={{ fontSize: 12, color: '#64748B', fontWeight: '600', marginTop: 8 }}>
-                  Loading staff list for {selectedUnit}...
+                  {isHindi ? `${selectedUnit} के लिए स्टाफ सूची लोड हो रही है...` : `Loading staff list for ${selectedUnit}...`}
                 </Text>
               </View>
             ) : filteredStaff.length > 0 ? (
@@ -1615,7 +1770,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
                             {staff.emp_name}
                           </Text>
                           <Text style={styles.staffMetaText} numberOfLines={1}>
-                            ID: {staff.emp_code} • {staff.designation_code || staff.job_type || 'Staff'}
+                            {isHindi ? 'आईडी' : 'ID'}: {staff.emp_code} • {staff.designation_code || staff.job_type || 'Staff'}
                           </Text>
                         </View>
                       </View>
@@ -1637,8 +1792,8 @@ export const AdminSalarySlipScreen: React.FC = () => {
                           }
                         >
                           {staff.hasSalary
-                            ? `✓ ₹${staff.ctc_amount?.toLocaleString('en-IN')}/mo`
-                            : '⚠️ Setup Needed'}
+                            ? (isHindi ? `✓ ₹${staff.ctc_amount?.toLocaleString('en-IN')}/माह` : `✓ ₹${staff.ctc_amount?.toLocaleString('en-IN')}/mo`)
+                            : (isHindi ? '⚠️ सेटअप आवश्यक' : '⚠️ Setup Needed')}
                         </Text>
                       </View>
                     </View>
@@ -1648,22 +1803,22 @@ export const AdminSalarySlipScreen: React.FC = () => {
                       <View style={styles.salaryBreakupRow}>
                         <View style={styles.breakupChip}>
                           <Text style={styles.breakupChipText}>
-                            Basic: ₹{staff.head1?.toLocaleString('en-IN') || '—'}
+                            {isHindi ? 'बेसिक' : 'Basic'}: ₹{staff.head1?.toLocaleString('en-IN') || '—'}
                           </Text>
                         </View>
                         <View style={styles.breakupChip}>
                           <Text style={styles.breakupChipText}>
-                            HRA: ₹{staff.head2?.toLocaleString('en-IN') || '—'}
+                            {isHindi ? 'एचआरए' : 'HRA'}: ₹{staff.head2?.toLocaleString('en-IN') || '—'}
                           </Text>
                         </View>
                         <View style={styles.breakupChip}>
                           <Text style={styles.breakupChipText}>
-                            PF: {['yes', '1', 'true'].includes(String(staff.pf_employee_flag || '').trim().toLowerCase()) ? '12%' : 'No'}
+                            PF: {['yes', '1', 'true'].includes(String(staff.pf_employee_flag || '').trim().toLowerCase()) ? '12%' : (isHindi ? 'नहीं' : 'No')}
                           </Text>
                         </View>
                         <View style={styles.breakupChip}>
                           <Text style={styles.breakupChipText}>
-                            ESIC: {['yes', '1', 'true'].includes(String(staff.esic_employee_flag || '').trim().toLowerCase()) ? '0.75%' : 'No'}
+                            ESIC: {['yes', '1', 'true'].includes(String(staff.esic_employee_flag || '').trim().toLowerCase()) ? '0.75%' : (isHindi ? 'नहीं' : 'No')}
                           </Text>
                         </View>
                       </View>
@@ -1679,7 +1834,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
                         <AppIcon
                           name={staff.hasSalary ? 'edit' : 'plus'}
                           size={13}
-                          color={staff.hasSalary ? '#0F766E' : '#FFFFFF'}
+                          color={staff.hasSalary ? '#C62828' : '#FFFFFF'}
                         />
                         <Text
                           style={
@@ -1692,8 +1847,8 @@ export const AdminSalarySlipScreen: React.FC = () => {
                           minimumFontScale={0.85}
                         >
                           {staff.hasSalary
-                            ? 'Edit Structure'
-                            : 'Configure Structure'}
+                            ? (isHindi ? 'संरचना संपादित करें' : 'Edit Structure')
+                            : (isHindi ? 'संरचना सेट करें' : 'Configure Structure')}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -1703,10 +1858,11 @@ export const AdminSalarySlipScreen: React.FC = () => {
             ) : (
               <View style={styles.emptyBox}>
                 <AppIcon name="users" size={38} color="#94A3B8" />
-                <Text style={styles.emptyTitle}>No Staff Registered</Text>
+                <Text style={styles.emptyTitle}>{isHindi ? 'कोई स्टाफ पंजीकृत नहीं' : 'No Staff Registered'}</Text>
                 <Text style={styles.emptySubtitle}>
-                  No active staff members found under Unit {selectedUnit}. Register staff
-                  from Add Staff Screen to design their salary structures.
+                  {isHindi
+                    ? `यूनिट ${selectedUnit} के अंतर्गत कोई सक्रिय स्टाफ सदस्य नहीं मिला। उनकी वेतन संरचना बनाने के लिए स्टाफ जोड़ें स्क्रीन से स्टाफ पंजीकृत करें।`
+                    : `No active staff members found under Unit ${selectedUnit}. Register staff from Add Staff Screen to design their salary structures.`}
                 </Text>
               </View>
             )}
@@ -1720,26 +1876,28 @@ export const AdminSalarySlipScreen: React.FC = () => {
             <View style={styles.filterCard}>
               <View style={styles.cardTitleRow}>
                 <View style={styles.cardTitleLeft}>
-                  <AppIcon name="calendar" size={16} color="#0F766E" />
+                  <AppIcon name="calendar" size={16} color="#C62828" />
                   <Text style={styles.cardTitle} numberOfLines={1}>
-                    Calculation Month & Year
+                    {isHindi ? 'गणना माह और वर्ष' : 'Calculation Month & Year'}
                   </Text>
                 </View>
                 <View style={styles.scopeBadge}>
-                  <Text style={styles.scopeBadgeText}>Unit Payroll</Text>
+                  <Text style={styles.scopeBadgeText}>{isHindi ? 'यूनिट पेरोल' : 'Unit Payroll'}</Text>
                 </View>
               </View>
 
               {/* Business Rule Notice */}
               <View style={styles.ruleInfoRow}>
-                <AppIcon name="shield" size={13} color="#0F766E" />
+                <AppIcon name="shield" size={13} color="#C62828" />
                 <Text style={styles.ruleInfoText}>
-                  Requires approved attendance muster for the selected unit & month.
+                  {isHindi
+                    ? 'चयनित यूनिट और माह के लिए स्वीकृत उपस्थिति मस्टर आवश्यक है।'
+                    : 'Requires approved attendance muster for the selected unit & month.'}
                 </Text>
               </View>
 
               {/* Month Selector */}
-              <Text style={styles.fieldLabel}>Select Month:</Text>
+              <Text style={styles.fieldLabel}>{isHindi ? 'माह चुनें:' : 'Select Month:'}</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -1755,7 +1913,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
                       activeOpacity={0.7}
                     >
                       <Text style={[styles.chipText, isSelected && styles.chipTextActive]}>
-                        {m.name}
+                        {getMonthLabel(m.num)}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -1763,7 +1921,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
               </ScrollView>
 
               {/* Year Selector */}
-              <Text style={styles.fieldLabel}>Select Year:</Text>
+              <Text style={styles.fieldLabel}>{isHindi ? 'वर्ष चुनें:' : 'Select Year:'}</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -1805,7 +1963,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
                         adjustsFontSizeToFit
                         minimumFontScale={0.8}
                       >
-                        Process Salary
+                        {isHindi ? 'वेतन प्रोसेस करें' : 'Process Salary'}
                       </Text>
                     </>
                   )}
@@ -1829,7 +1987,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
                           adjustsFontSizeToFit
                           minimumFontScale={0.8}
                         >
-                          Send All Slips ({salaryRows.length})
+                          {isHindi ? `सभी पर्चियाँ भेजें (${salaryRows.length})` : `Send All Slips (${salaryRows.length})`}
                         </Text>
                       </>
                     )}
@@ -1842,18 +2000,18 @@ export const AdminSalarySlipScreen: React.FC = () => {
             {salaryRows.length > 0 && (
               <View style={styles.summaryGrid}>
                 <View style={styles.summaryCard}>
-                  <Text style={styles.summaryLabel}>PROCESSED</Text>
+                  <Text style={styles.summaryLabel}>{isHindi ? 'प्रोसेस्ड' : 'PROCESSED'}</Text>
                   <Text style={styles.summaryVal}>{summaryMetrics.totalWorkers}</Text>
                 </View>
                 <View style={styles.summaryCard}>
-                  <Text style={styles.summaryLabel}>TOTAL NET</Text>
+                  <Text style={styles.summaryLabel}>{isHindi ? 'कुल शुद्ध' : 'TOTAL NET'}</Text>
                   <Text style={[styles.summaryVal, { color: '#047857' }]}>
                     ₹{summaryMetrics.totalNet}
                   </Text>
                 </View>
                 <View style={styles.summaryCard}>
-                  <Text style={styles.summaryLabel}>AVG DAYS</Text>
-                  <Text style={styles.summaryVal}>{summaryMetrics.avgDays} d</Text>
+                  <Text style={styles.summaryLabel}>{isHindi ? 'औसत दिन' : 'AVG DAYS'}</Text>
+                  <Text style={styles.summaryVal}>{summaryMetrics.avgDays} {isHindi ? 'दिन' : 'd'}</Text>
                 </View>
               </View>
             )}
@@ -1863,7 +2021,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
               <View style={styles.searchWrap}>
                 <AppIcon name="search" size={15} color="#64748B" />
                 <TextInput
-                  placeholder="Search processed worker by name, ID or role..."
+                  placeholder={isHindi ? 'नाम, आईडी या भूमिका से प्रोसेस्ड कर्मचारी खोजें...' : 'Search processed worker by name, ID or role...'}
                   placeholderTextColor="#94A3B8"
                   value={searchWorker}
                   onChangeText={setSearchWorker}
@@ -1881,16 +2039,16 @@ export const AdminSalarySlipScreen: React.FC = () => {
             <View style={styles.sectionHeaderRow}>
               <View style={{ flex: 1, marginRight: 8 }}>
                 <Text style={styles.sectionTitle}>
-                  Processed Salary Slips ({selectedUnit || 'All'})
+                  {isHindi ? `प्रोसेस्ड वेतन पर्चियाँ (${selectedUnit || 'सभी'})` : `Processed Salary Slips (${selectedUnit || 'All'})`}
                 </Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
                   <View style={styles.countBadge}>
-                    <Text style={styles.countBadgeText}>{filteredWorkers.length} Slips</Text>
+                    <Text style={styles.countBadgeText}>{filteredWorkers.length} {isHindi ? 'पर्चियाँ' : 'Slips'}</Text>
                   </View>
                   {publishedCount > 0 && (
                     <View style={styles.publishedCountBadge}>
                       <Text style={styles.publishedCountBadgeText}>
-                        {publishedCount}/{filteredWorkers.length} Sent ✓
+                        {publishedCount}/{filteredWorkers.length} {isHindi ? 'भेजी गईं ✓' : 'Sent ✓'}
                       </Text>
                     </View>
                   )}
@@ -1911,8 +2069,8 @@ export const AdminSalarySlipScreen: React.FC = () => {
                       <AppIcon name="mail" size={12} color="#FFFFFF" />
                       <Text style={styles.sendAllHeaderBtnText}>
                         {publishedCount === filteredWorkers.length && filteredWorkers.length > 0
-                          ? 'Resend All'
-                          : 'Send All'}
+                          ? (isHindi ? 'पुनः भेजें' : 'Resend All')
+                          : (isHindi ? 'सभी भेजें' : 'Send All')}
                       </Text>
                     </>
                   )}
@@ -1922,9 +2080,9 @@ export const AdminSalarySlipScreen: React.FC = () => {
 
             {loadingSalary ? (
               <View style={{ paddingVertical: 36, alignItems: 'center' }}>
-                <ActivityIndicator size="large" color="#0F766E" />
+                <ActivityIndicator size="large" color="#C62828" />
                 <Text style={{ fontSize: 12, color: '#64748B', fontWeight: '600', marginTop: 8 }}>
-                  Fetching MySQL payroll calculations...
+                  {isHindi ? 'पेरोल गणना प्राप्त की जा रही है...' : 'Fetching Payroll calculations...'}
                 </Text>
               </View>
             ) : filteredWorkers.length > 0 ? (
@@ -1972,13 +2130,13 @@ export const AdminSalarySlipScreen: React.FC = () => {
                             {item.emp_name}
                           </Text>
                           <Text style={styles.workerCodeBadge} numberOfLines={1}>
-                            ID: {item.emp_code} • {item.job_type || 'Staff'}
+                            {isHindi ? 'आईडी' : 'ID'}: {item.emp_code} • {item.job_type || 'Staff'}
                           </Text>
                         </View>
                       </View>
 
                       <View style={styles.netPayPill}>
-                        <Text style={styles.netPayLabel}>Net Payable</Text>
+                        <Text style={styles.netPayLabel}>{isHindi ? 'शुद्ध देय' : 'Net Payable'}</Text>
                         <Text style={styles.netPayAmount}>₹{net}</Text>
                       </View>
                     </View>
@@ -1986,15 +2144,15 @@ export const AdminSalarySlipScreen: React.FC = () => {
                     {/* Stats Grid */}
                     <View style={styles.statsGrid}>
                       <View style={styles.statCol}>
-                        <Text style={styles.statColLabel}>Days Present</Text>
+                        <Text style={styles.statColLabel}>{isHindi ? 'उपस्थित दिन' : 'Days Present'}</Text>
                         <Text style={styles.statColVal}>{sundaysBadge}</Text>
                       </View>
                       <View style={styles.statCol}>
-                        <Text style={styles.statColLabel}>Earned Gross</Text>
+                        <Text style={styles.statColLabel}>{isHindi ? 'अर्जित सकल' : 'Earned Gross'}</Text>
                         <Text style={styles.statColVal}>₹{gross}</Text>
                       </View>
                       <View style={styles.statCol}>
-                        <Text style={styles.statColLabel}>Deductions</Text>
+                        <Text style={styles.statColLabel}>{isHindi ? 'कटौती' : 'Deductions'}</Text>
                         <Text style={[styles.statColVal, { color: '#DC2626' }]}>₹{ded}</Text>
                       </View>
                     </View>
@@ -2018,7 +2176,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
                               adjustsFontSizeToFit
                               minimumFontScale={0.85}
                             >
-                              View Slip
+                              {isHindi ? 'पर्ची देखें' : 'View Slip'}
                             </Text>
                           </>
                         )}
@@ -2031,12 +2189,12 @@ export const AdminSalarySlipScreen: React.FC = () => {
                         disabled={sendingEmpCode === item.emp_code}
                       >
                         {sendingEmpCode === item.emp_code ? (
-                          <ActivityIndicator size="small" color="#0F766E" />
+                          <ActivityIndicator size="small" color="#C62828" />
                         ) : (
                           <Text
                             style={[
                               styles.sendSlipActionBtnText,
-                              useSalarySlipStore.getState().isSlipPublished(item.emp_code, selectedMonth, selectedYear) && {
+                              isSlipDispatched(item.emp_code, selectedMonth, selectedYear) && {
                                 color: '#047857',
                                 fontWeight: '700',
                               },
@@ -2045,9 +2203,9 @@ export const AdminSalarySlipScreen: React.FC = () => {
                             adjustsFontSizeToFit
                             minimumFontScale={0.85}
                           >
-                            {useSalarySlipStore.getState().isSlipPublished(item.emp_code, selectedMonth, selectedYear)
-                              ? 'Slip Sent ✓'
-                              : 'Send Slip'}
+                            {isSlipDispatched(item.emp_code, selectedMonth, selectedYear)
+                              ? (isHindi ? 'पर्ची भेजी गई ✓' : 'Slip Sent ✓')
+                              : (isHindi ? 'पर्ची भेजें' : 'Send Slip')}
                           </Text>
                         )}
                       </TouchableOpacity>
@@ -2058,11 +2216,13 @@ export const AdminSalarySlipScreen: React.FC = () => {
             ) : (
               <View style={styles.emptyBox}>
                 <AppIcon name="document" size={38} color="#94A3B8" />
-                <Text style={styles.emptyTitle}>No Processed Slips Found</Text>
+                <Text style={styles.emptyTitle}>{isHindi ? 'कोई प्रोसेस्ड पर्ची नहीं मिली' : 'No Processed Slips Found'}</Text>
                 <Text style={styles.emptySubtitle}>
-                  Click "Calculate / Process Salary" above to generate salary slips for{' '}
-                  {MONTHS_LIST.find((m) => m.num === selectedMonth)?.name} {selectedYear} from
-                  attendance and wage rate cards.
+                  {isHindi
+                    ? `उपस्थिति और वेतन दर कार्ड से ${getMonthLabel(selectedMonth)} ${selectedYear} की वेतन पर्चियाँ बनाने के लिए ऊपर "वेतन प्रोसेस करें" पर क्लिक करें।`
+                    : `Click "Calculate / Process Salary" above to generate salary slips for ${
+                        MONTHS_LIST.find((m) => m.num === selectedMonth)?.name
+                      } ${selectedYear} from attendance and wage rate cards.`}
                 </Text>
               </View>
             )}
@@ -2083,7 +2243,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
             <View style={styles.modalHeader}>
               <View style={styles.modalHeaderLeft}>
                 <Text style={styles.modalTitle} numberOfLines={1}>
-                  Salary Structure Design
+                  {isHindi ? 'वेतन संरचना डिज़ाइन' : 'Salary Structure Design'}
                 </Text>
                 <Text style={styles.modalSubtitle} numberOfLines={1}>
                   {selectedStaff?.emp_name} ({selectedStaff?.emp_code}) • {selectedUnit}
@@ -2099,11 +2259,11 @@ export const AdminSalarySlipScreen: React.FC = () => {
             </View>
 
             {/* CTC Input */}
-            <Text style={styles.modalInputLabel}>Monthly CTC Amount (₹):</Text>
+            <Text style={styles.modalInputLabel}>{isHindi ? 'मासिक सीटीसी राशि (₹):' : 'Monthly CTC Amount (₹):'}</Text>
             <View style={styles.modalInputWrap}>
               <Text style={styles.modalCurrencyPrefix}>₹</Text>
               <TextInput
-                placeholder="Enter CTC (e.g. 25000)"
+                placeholder={isHindi ? 'सीटीसी दर्ज करें (जैसे: 25000)' : 'Enter CTC (e.g. 25000)'}
                 placeholderTextColor="#94A3B8"
                 value={ctcInput}
                 onChangeText={setCtcInput}
@@ -2120,17 +2280,17 @@ export const AdminSalarySlipScreen: React.FC = () => {
               activeOpacity={0.8}
             >
               {calculatingHeads ? (
-                <ActivityIndicator size="small" color="#0F766E" />
+                <ActivityIndicator size="small" color="#C62828" />
               ) : (
                 <>
-                  <AppIcon name="refresh" size={12} color="#0F766E" />
+                  <AppIcon name="refresh" size={12} color="#C62828" />
                   <Text
                     style={styles.autoCalcActionBtnText}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                     minimumFontScale={0.8}
                   >
-                    Auto-Calculate (50% Basic • 20% HRA)
+                    {isHindi ? 'ऑटो-गणना (50% बेसिक • 20% एचआरए)' : 'Auto-Calculate (50% Basic • 20% HRA)'}
                   </Text>
                 </>
               )}
@@ -2138,14 +2298,14 @@ export const AdminSalarySlipScreen: React.FC = () => {
 
             {/* Earning Heads (Editable Inputs) */}
             <View style={styles.headsPreviewBox}>
-              <Text style={styles.headsPreviewTitle}>Earning Heads (Editable)</Text>
+              <Text style={styles.headsPreviewTitle}>{isHindi ? 'आय मद (संपादन योग्य)' : 'Earning Heads (Editable)'}</Text>
               <View style={styles.headsPreviewGrid}>
                 <View style={styles.headPreviewItem}>
-                  <Text style={styles.headPreviewLabel}>Basic Pay (₹)</Text>
+                  <Text style={styles.headPreviewLabel}>{isHindi ? 'मूल वेतन (₹)' : 'Basic Pay (₹)'}</Text>
                   <View style={styles.headPreviewInputWrap}>
                     <Text style={styles.headPreviewInputPrefix}>₹</Text>
                     <TextInput
-                      placeholder="Basic"
+                      placeholder={isHindi ? 'मूल वेतन' : 'Basic'}
                       placeholderTextColor="#94A3B8"
                       value={head1Input}
                       onChangeText={setHead1Input}
@@ -2155,11 +2315,11 @@ export const AdminSalarySlipScreen: React.FC = () => {
                   </View>
                 </View>
                 <View style={styles.headPreviewItem}>
-                  <Text style={styles.headPreviewLabel}>HRA (₹)</Text>
+                  <Text style={styles.headPreviewLabel}>{isHindi ? 'एचआरए (₹)' : 'HRA (₹)'}</Text>
                   <View style={styles.headPreviewInputWrap}>
                     <Text style={styles.headPreviewInputPrefix}>₹</Text>
                     <TextInput
-                      placeholder="HRA"
+                      placeholder={isHindi ? 'एचआरए' : 'HRA'}
                       placeholderTextColor="#94A3B8"
                       value={head2Input}
                       onChangeText={setHead2Input}
@@ -2230,7 +2390,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
                 disabled={savingSalary}
                 activeOpacity={0.8}
               >
-                <Text style={styles.modalCancelBtnText}>Cancel</Text>
+                <Text style={styles.modalCancelBtnText}>{isHindi ? 'रद्द करें' : 'Cancel'}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -2250,7 +2410,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
                       adjustsFontSizeToFit
                       minimumFontScale={0.85}
                     >
-                      Save Structure
+                      {isHindi ? 'संरचना सहेजें' : 'Save Structure'}
                     </Text>
                   </>
                 )}
@@ -2304,7 +2464,9 @@ export const AdminSalarySlipScreen: React.FC = () => {
                   style={{ fontSize: 13, fontWeight: '800', color: '#0F172A', flexShrink: 1 }}
                   numberOfLines={1}
                 >
-                  {slipModalTitle ? `Payslip (${slipModalTitle})` : 'Salary Slip Preview'}
+                  {slipModalTitle
+                    ? (isHindi ? `वेतन पर्ची (${slipModalTitle})` : `Payslip (${slipModalTitle})`)
+                    : (isHindi ? 'वेतन पर्ची पूर्वावलोकन' : 'Salary Slip Preview')}
                 </Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 }}>
@@ -2332,7 +2494,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
                 >
                   <AppIcon name="download" size={13} color="#FFFFFF" />
                   <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>
-                    Save PDF
+                    {isHindi ? 'पीडीएफ सहेजें' : 'Save PDF'}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -2383,7 +2545,7 @@ export const AdminSalarySlipScreen: React.FC = () => {
                     >
                       <ActivityIndicator size="large" color="#2563EB" />
                       <Text style={{ marginTop: 10, color: '#475569', fontSize: 13 }}>
-                        Rendering Salary Slip...
+                        {isHindi ? 'वेतन पर्ची तैयार हो रही है...' : 'Rendering Salary Slip...'}
                       </Text>
                     </View>
                   )}

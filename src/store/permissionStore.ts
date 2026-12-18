@@ -7,6 +7,9 @@ import {
   requestBackgroundLocationPermission,
   AppPermissionStatus,
 } from '../services/permission.service';
+import { mobileSettingsApi } from '../api/mobileSettings.api';
+import { getDeviceId } from '../utils/deviceId';
+import { showToast } from './toastStore';
 
 const PERMISSION_PROMPT_SEEN_KEY = 'ihms_permission_prompt_seen';
 
@@ -19,6 +22,11 @@ interface PermissionStoreState {
   // Background Location Specific State
   isBackgroundModalVisible: boolean;
   isBackgroundGranted: boolean;
+
+  // Employee Device Lock State
+  isDeviceLocked: boolean;
+  isDeviceLockChecking: boolean;
+  isDeviceLockSupported: boolean;
 
   // Actions
   checkPermissions: (force?: boolean) => Promise<boolean>;
@@ -33,6 +41,11 @@ interface PermissionStoreState {
   hideBackgroundModal: () => void;
   checkBackgroundPermission: () => Promise<boolean>;
   requestBackgroundPermission: () => Promise<boolean>;
+
+  // Employee Device Lock Actions
+  checkDeviceLockStatus: (empCode: string, compCode?: string) => Promise<boolean>;
+  lockCurrentDevice: (empCode: string, compCode?: string) => Promise<boolean>;
+  resetDeviceLock: () => void;
 }
 
 export const usePermissionStore = create<PermissionStoreState>((set, get) => ({
@@ -42,6 +55,9 @@ export const usePermissionStore = create<PermissionStoreState>((set, get) => ({
   hasPromptBeenSeen: false,
   isBackgroundModalVisible: false,
   isBackgroundGranted: false,
+  isDeviceLocked: false,
+  isDeviceLockChecking: false,
+  isDeviceLockSupported: true,
 
   checkPermissions: async (force = false) => {
     set({ isChecking: true });
@@ -149,4 +165,60 @@ export const usePermissionStore = create<PermissionStoreState>((set, get) => ({
     set({ isBackgroundGranted: granted });
     return granted;
   },
+
+  checkDeviceLockStatus: async (empCode: string, compCode?: string) => {
+    if (!empCode) return false;
+    set({ isDeviceLockChecking: true });
+    try {
+      const [currentDeviceId, res] = await Promise.all([
+        getDeviceId(),
+        mobileSettingsApi.getSettings(empCode, compCode),
+      ]);
+      if (!res.success && (res.statusCode === 404 || res.statusCode === 405 || res.statusCode === 501 || (res.statusCode !== undefined && res.statusCode >= 500))) {
+        // Live backend does not have mobile-settings deployed yet -> fail open so login/app is not blocked.
+        set({ isDeviceLocked: true, isDeviceLockSupported: false, isDeviceLockChecking: false });
+        return true;
+      }
+      const data = res.data?.data;
+      const lockedOnThisDevice = Boolean(
+        res.success &&
+          data &&
+          Number(data.is_device_locked) === 1 &&
+          data.device_id &&
+          data.device_id === currentDeviceId
+      );
+      set({ isDeviceLocked: lockedOnThisDevice, isDeviceLockSupported: true, isDeviceLockChecking: false });
+      return lockedOnThisDevice;
+    } catch {
+      set({ isDeviceLockChecking: false });
+      return get().isDeviceLocked;
+    }
+  },
+
+  lockCurrentDevice: async (empCode: string, compCode?: string) => {
+    if (!empCode) return false;
+    set({ isDeviceLockChecking: true });
+    try {
+      const deviceId = await getDeviceId();
+      const res = await mobileSettingsApi.bindDevice(empCode, deviceId, compCode);
+      if (res.success) {
+        set({ isDeviceLocked: true, isDeviceLockSupported: true, isDeviceLockChecking: false });
+        showToast({ type: 'success', title: 'Device Locked', message: 'Device locked successfully.' });
+        return true;
+      }
+      if (res.statusCode === 404 || res.statusCode === 405 || res.statusCode === 501 || (res.statusCode !== undefined && res.statusCode >= 500)) {
+        set({ isDeviceLocked: true, isDeviceLockSupported: false, isDeviceLockChecking: false });
+        return true;
+      }
+      showToast({ type: 'error', title: 'Lock Failed', message: res.error || 'Could not lock device. Please try again.' });
+      set({ isDeviceLockChecking: false });
+      return false;
+    } catch {
+      showToast({ type: 'error', title: 'Error', message: 'Network error while locking device.' });
+      set({ isDeviceLockChecking: false });
+      return false;
+    }
+  },
+
+  resetDeviceLock: () => set({ isDeviceLocked: false, isDeviceLockSupported: true, isDeviceLockChecking: false }),
 }));

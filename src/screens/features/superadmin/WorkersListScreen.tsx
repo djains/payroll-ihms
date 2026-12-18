@@ -5,6 +5,7 @@ import {
   FlatList,
   TextInput,
   TouchableOpacity,
+  Image,
   ScrollView,
   RefreshControl,
   ActivityIndicator,
@@ -18,6 +19,7 @@ import {
   UIManager,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './WorkersListScreen.styles';
 import {
   AppScreenContainer,
@@ -33,6 +35,8 @@ import { WebView } from 'react-native-webview';
 const WebViewComponent: any = WebView;
 import { apiClient, staffApi, superadminApi, API_ENDPOINTS } from '../../../api';
 import { showToast } from '../../../store/toastStore';
+import { useAuthStore } from '../../../store/authStore';
+import { useTranslation } from '../../../i18n';
 
 interface WorkerItem {
   id?: number;
@@ -40,6 +44,7 @@ interface WorkerItem {
   emp_name: string;
   emp_mobile_no?: string;
   emp_email_id?: string;
+  comp_code?: string;
   unit_code?: string;
   client_code?: string;
   designation_code?: string;
@@ -49,6 +54,12 @@ interface WorkerItem {
   location_city?: string;
   location?: string;
   status?: string;
+  shift_type?: string;
+  photo?: string;
+  emp_photo?: string;
+  profile_photo?: string;
+  avatar?: string;
+  image_url?: string;
 }
 
 // Performance profiler for Workers Directory APIs
@@ -225,10 +236,11 @@ interface MapRoutePoint {
 const generateRouteMapHtml = (
   points: MapRoutePoint[],
   basePoint?: { lat: number; lng: number } | null,
-  baseRadius?: number | null
+  baseRadius?: number | null,
+  isHindi?: boolean
 ): string => {
   if (!points || points.length === 0) {
-    return `<!DOCTYPE html><html><body style="display:flex;align-items:center;justify-content:center;height:100vh;margin:0;font-family:sans-serif;color:#64748B;background:#F8FAFC;"><p style="font-size:12px;font-weight:700;">No coordinates to plot</p></body></html>`;
+    return `<!DOCTYPE html><html><body style="display:flex;align-items:center;justify-content:center;height:100vh;margin:0;font-family:sans-serif;color:#64748B;background:#F8FAFC;"><p style="font-size:12px;font-weight:700;">${isHindi ? 'प्लॉट करने के लिए कोई निर्देशांक नहीं' : 'No coordinates to plot'}</p></body></html>`;
   }
 
   const safeBaseJson = JSON.stringify(
@@ -330,8 +342,8 @@ const generateRouteMapHtml = (
     if (baseFence && baseFence.lat && baseFence.lng && baseFence.radius) {
       L.circle([baseFence.lat, baseFence.lng], {
         radius: baseFence.radius,
-        color: '#0F766E',
-        fillColor: '#14B8A6',
+        color: '#C62828',
+        fillColor: '#C62828',
         fillOpacity: 0.12,
         weight: 1.5
       }).addTo(map);
@@ -439,14 +451,21 @@ const generateRouteMapHtml = (
 };
 
 export const WorkersListScreen: React.FC = () => {
+  const { isHindi } = useTranslation();
+  const { currentUser } = useAuthStore();
   const { goBack, navigate } = useNavigation();
   const insets = useSafeAreaInsets();
 
   const [workers, setWorkers] = useState<WorkerItem[]>([]);
+  const [unitNameMap, setUnitNameMap] = useState<Record<string, string>>({});
+  const [avatarMap, setAvatarMap] = useState<Record<string, string>>({});
+  const [failedAvatars, setFailedAvatars] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedUnitFilter, setSelectedUnitFilter] = useState<string>('ALL');
+  const [unitDropdownOpen, setUnitDropdownOpen] = useState<boolean>(false);
+  const [unitDropdownSearch, setUnitDropdownSearch] = useState<string>('');
 
   // Expandable live attendance logs per worker
   const [attendanceData, setAttendanceData] = useState<
@@ -550,12 +569,91 @@ export const WorkersListScreen: React.FC = () => {
       }
 
       setWorkers(allWorkers);
+
+      // Build shift map: shift_type from employee record as baseline
+      const shiftMap: Record<string, string> = {};
+      allWorkers.forEach((w) => {
+        if (w.emp_code && w.shift_type && String(w.shift_type).trim()) {
+          shiftMap[String(w.emp_code).trim().toUpperCase()] = String(w.shift_type).trim();
+        }
+      });
+      setAssignedShiftsMap(shiftMap);
+
+      // Enrich from shift-calendar: process endpoint returns current month grid
+      // with embedded shifts[] (id->name) and results[].days.dayNN = shift_id
+      const now = new Date();
+      const todayKey = `day${String(now.getDate()).padStart(2, '0')}`;
+      apiClient.get<any>(
+        `/api/masters/shift-calendar/process/?month=${now.getMonth() + 1}&year=${now.getFullYear()}`
+      ).then((calRes) => {
+        if (!calRes.success || !calRes.data) return;
+        const data = calRes.data;
+        // id -> shift_name lookup from embedded shifts array
+        const idToName: Record<number, string> = {};
+        (Array.isArray(data.shifts) ? data.shifts : []).forEach((s: any) => {
+          if (s.id && s.shift_name) idToName[Number(s.id)] = String(s.shift_name).trim();
+        });
+        const rows: any[] = Array.isArray(data.results) ? data.results : [];
+        const enriched: Record<string, string> = { ...shiftMap };
+        rows.forEach((row: any) => {
+          const empKey = String(row.emp_code || '').trim().toUpperCase();
+          if (!empKey) return;
+          const daysObj = row.days || {};
+          const sid = Number(daysObj[todayKey] || 0);
+          if (sid > 0 && idToName[sid]) {
+            enriched[empKey] = idToName[sid];
+          }
+        });
+        setAssignedShiftsMap(enriched);
+      }).catch(() => {});
+
+      // Fetch unit names so the Select Unit dropdown displays "CODE (Unit Name)"
+      superadminApi
+        .getUnits()
+        .then((uRes) => {
+          if (uRes.success && uRes.data) {
+            const uList = Array.isArray(uRes.data) ? uRes.data : (uRes.data as any).results || [];
+            const nextMap: Record<string, string> = {};
+            uList.forEach((u: any) => {
+              const code = String(u.unit_code || '').trim();
+              const name = String(u.unit_name || '').trim();
+              if (code && name) nextMap[code] = name;
+            });
+            if (Object.keys(nextMap).length > 0) setUnitNameMap(nextMap);
+          }
+        })
+        .catch(() => {});
+      // Fetch employee profile/passport photos in one bulk call for worker avatars
+      try {
+        const docsRes = await apiClient.get<any>(`${API_ENDPOINTS.EMPLOYEE_DOCUMENTS}?page_size=500`);
+        if (docsRes.success && docsRes.data) {
+          const dList: any[] = Array.isArray(docsRes.data)
+            ? docsRes.data
+            : docsRes.data.results || [];
+          const nextAvatars: Record<string, string> = {};
+          dList.forEach((d: any) => {
+            const code = String(d.emp_code || '').trim().toLowerCase();
+            const docKey = String(d.document_type || d.image_name || '').toLowerCase();
+            const fileUrl = d.file || d.file_url || d.image_path || d.image_url || '';
+            if (code && fileUrl && (docKey.includes('photo') || docKey.includes('passport'))) {
+              nextAvatars[code] = fileUrl;
+            }
+          });
+          if (Object.keys(nextAvatars).length > 0) {
+            setAvatarMap(nextAvatars);
+          }
+        }
+      } catch {
+        // fallback to deterministic /media/employee_documents/ or initials
+      }
     } catch (e) {
       console.warn('[WorkersListScreen] Error fetching employees:', e);
       showToast({
         type: 'error',
-        title: 'Network Error',
-        message: 'Could not load workers list from backend.',
+        title: isHindi ? 'नेटवर्क त्रुटि' : 'Network Error',
+        message: isHindi
+          ? 'बैकएंड से कर्मचारियों की सूची लोड नहीं हो सकी।'
+          : 'Could not load workers list from backend.',
       });
     } finally {
       setLoading(false);
@@ -616,9 +714,16 @@ export const WorkersListScreen: React.FC = () => {
     setAssignShiftModalVisible(true);
     setLoadingAvailableShifts(true);
     try {
+      console.log('[ShiftAssign] Fetching shifts for unit:', worker.unit_code);
       const res = await timedWorkersApi(`Shifts for Unit ${worker.unit_code} (GET /api/masters/shifts/)`, () =>
         superadminApi.getShifts(worker.unit_code)
       );
+      console.log('[ShiftAssign] GET /api/masters/shifts/ response:', {
+        success: res.success,
+        statusCode: res.statusCode,
+        error: res.error,
+        count: Array.isArray(res.data) ? res.data.length : (res.data as any)?.results?.length ?? 0,
+      });
       if (res.success && res.data) {
         const list = Array.isArray(res.data) ? res.data : (res.data as any).results || [];
         setAvailableShifts(list);
@@ -637,7 +742,11 @@ export const WorkersListScreen: React.FC = () => {
 
   const handleSaveShiftAssignment = async () => {
     if (!selectedWorkerForShift || !selectedShiftId) {
-      showToast({ type: 'error', title: 'Selection Missing', message: 'Please select a shift.' });
+      showToast({
+        type: 'error',
+        title: isHindi ? 'चयन अनुपलब्ध' : 'Selection Missing',
+        message: isHindi ? 'कृपया एक शिफ्ट चुनें।' : 'Please select a shift.',
+      });
       return;
     }
 
@@ -656,54 +765,68 @@ export const WorkersListScreen: React.FC = () => {
         daysPayload[`day${String(d).padStart(2, '0')}`] = selectedShiftId;
       }
 
-      const res = await timedWorkersApi(`Save Shift Calendar (POST /api/masters/shift-calendar/update_row/)`, () =>
-        apiClient.post<any>('/api/masters/shift-calendar/update_row/', {
-          emp_code: selectedWorkerForShift.emp_code,
-          unit_code: selectedWorkerForShift.unit_code || '',
-          month,
-          year,
-          days: daysPayload,
-        })
-      );
+      const calendarPayload = {
+        emp_code: selectedWorkerForShift.emp_code,
+        unit_code: selectedWorkerForShift.unit_code || '',
+        month,
+        year,
+        days: daysPayload,
+      };
+      console.log('[ShiftAssign] POST /api/masters/shift-calendar/update_row/ payload:', {
+        emp_code: calendarPayload.emp_code,
+        unit_code: calendarPayload.unit_code,
+        month: calendarPayload.month,
+        year: calendarPayload.year,
+        shiftId: selectedShiftId,
+        daysCount: Object.keys(daysPayload).length,
+      });
 
-      // Also persist assigned shift_type and timings directly to Employee Master so Attendance Punch & Profile reflect it immediately
-      if (chosenShift) {
-        try {
-          await timedWorkersApi(`Patch Employee Shift (PATCH /api/hr/employees/${selectedWorkerForShift.emp_code}/)`, () =>
-            apiClient.patch<any>(`/api/hr/employees/${encodeURIComponent(selectedWorkerForShift.emp_code)}/`, {
-              shift_type: chosenShift.shift_name,
-              in_time: chosenShift.shift_from || '09:00',
-              working_hours: '8.0',
-            })
-          );
-        } catch (ePatch) {
-          console.warn('[WorkersList] could not patch employee master shift_type:', ePatch);
-        }
+      const res = await timedWorkersApi(`Save Shift Calendar (POST /api/masters/shift-calendar/update_row/)`, () =>
+        apiClient.post<any>('/api/masters/shift-calendar/update_row/', calendarPayload)
+      );
+      console.log('[ShiftAssign] POST /api/masters/shift-calendar/update_row/ response:', {
+        success: res.success,
+        statusCode: res.statusCode,
+        data: res.data,
+        error: res.error,
+      });
+
+      // Shift is saved in shift-calendar, not in employee.shift_type (read-only endpoint).
+      // Update local state directly from chosen shift so UI reflects immediately.
+      if (res.success && chosenShift) {
+        const shiftName = chosenShift.shift_name || '';
+        const empKey = String(selectedWorkerForShift.emp_code).trim().toUpperCase();
+        setAssignedShiftsMap((prev) => ({ ...prev, [empKey]: shiftName }));
+        setWorkers((prev) =>
+          prev.map((w) =>
+            w.emp_code === selectedWorkerForShift.emp_code
+              ? { ...w, shift_type: shiftName }
+              : w
+          )
+        );
       }
 
       if (res.success) {
-        setAssignedShiftsMap((prev) => ({
-          ...prev,
-          [selectedWorkerForShift.emp_code]: chosenShift?.shift_name || 'Assigned',
-        }));
         showToast({
           type: 'success',
-          title: 'Shift Assigned',
-          message: `${chosenShift?.shift_name || 'Shift'} assigned to ${selectedWorkerForShift.emp_name} for current cycle!`,
+          title: isHindi ? 'शिफ्ट असाइन की गई' : 'Shift Assigned',
+          message: isHindi
+            ? `वर्तमान चक्र के लिए ${selectedWorkerForShift.emp_name} को ${chosenShift?.shift_name || 'शिफ्ट'} असाइन की गई!`
+            : `${chosenShift?.shift_name || 'Shift'} assigned to ${selectedWorkerForShift.emp_name} for current cycle!`,
         });
         setAssignShiftModalVisible(false);
       } else {
         showToast({
           type: 'error',
-          title: 'Assignment Failed',
-          message: res.error || 'Could not assign shift.',
+          title: isHindi ? 'असाइनमेंट विफल' : 'Assignment Failed',
+          message: res.error || (isHindi ? 'शिफ्ट असाइन नहीं की जा सकी।' : 'Could not assign shift.'),
         });
       }
     } catch (e: any) {
       showToast({
         type: 'error',
-        title: 'Error',
-        message: e?.message || 'Failed to connect to backend.',
+        title: isHindi ? 'त्रुटि' : 'Error',
+        message: e?.message || (isHindi ? 'बैकएंड से कनेक्ट करने में विफल।' : 'Failed to connect to backend.'),
       });
     } finally {
       setSavingShiftAssignment(false);
@@ -713,17 +836,19 @@ export const WorkersListScreen: React.FC = () => {
   const handlePromoteToSupervisor = (worker: WorkerItem) => {
     setAlertConfig({
       visible: true,
-      title: 'Promote to Unit Supervisor',
-      message: `Do you want to designate ${worker.emp_name} (${worker.emp_code}) as the Unit Supervisor for Unit ${worker.unit_code || 'current site'}?\n\nThis will update their role to Supervisor and set them as the Reporting Officer for all other workers in this unit so leave applications will be routed directly to them for approval.`,
+      title: isHindi ? 'यूनिट सुपरवाइज़र पदोन्नति' : 'Promote to Unit Supervisor',
+      message: isHindi
+        ? `क्या आप ${worker.emp_name} (${worker.emp_code}) को यूनिट ${worker.unit_code || 'वर्तमान साइट'} का यूनिट सुपरवाइज़र नियुक्त करना चाहते हैं?\n\nइससे उनकी भूमिका सुपरवाइज़र में अपडेट हो जाएगी और वे इस यूनिट के सभी अन्य कर्मचारियों के रिपोर्टिंग अधिकारी बन जाएंगे ताकि अवकाश आवेदन सीधे उन्हें स्वीकृति के लिए भेजे जाएं।`
+        : `Do you want to designate ${worker.emp_name} (${worker.emp_code}) as the Unit Supervisor for Unit ${worker.unit_code || 'current site'}?\n\nThis will update their role to Supervisor and set them as the Reporting Officer for all other workers in this unit so leave applications will be routed directly to them for approval.`,
       type: 'warning',
       buttons: [
         {
-          text: 'Cancel',
+          text: isHindi ? 'रद्द करें' : 'Cancel',
           style: 'cancel',
           onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
         },
         {
-          text: 'Promote',
+          text: isHindi ? 'पदोन्नत करें' : 'Promote',
           style: 'default',
           onPress: async () => {
             setAlertConfig((prev) => ({ ...prev, visible: false }));
@@ -744,12 +869,16 @@ export const WorkersListScreen: React.FC = () => {
               if (!promoteRes.success) {
                 setAlertConfig({
                   visible: true,
-                  title: 'Promotion Failed',
-                  message: promoteRes.error || 'Failed to update employee role on backend.',
+                  title: isHindi ? 'पदोन्नति विफल' : 'Promotion Failed',
+                  message:
+                    promoteRes.error ||
+                    (isHindi
+                      ? 'बैकएंड पर कर्मचारी की भूमिका अपडेट करने में विफल।'
+                      : 'Failed to update employee role on backend.'),
                   type: 'danger',
                   buttons: [
                     {
-                      text: 'OK',
+                      text: isHindi ? 'ठीक है' : 'OK',
                       onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
                     },
                   ],
@@ -795,12 +924,14 @@ export const WorkersListScreen: React.FC = () => {
 
               setAlertConfig({
                 visible: true,
-                title: 'Supervisor Appointed',
-                message: `${worker.emp_name} is now the Supervisor for Unit ${worker.unit_code || ''}.\n\nAll workers in this unit have been assigned to report to them, and leave applications will now be routed directly to them for review.`,
+                title: isHindi ? 'सुपरवाइज़र नियुक्त' : 'Supervisor Appointed',
+                message: isHindi
+                  ? `${worker.emp_name} अब यूनिट ${worker.unit_code || ''} के सुपरवाइज़र हैं।\n\nइस यूनिट के सभी कर्मचारियों को उन्हें रिपोर्ट करने के लिए असाइन किया गया है, और अवकाश आवेदन अब समीक्षा के लिए सीधे उन्हें भेजे जाएंगे।`
+                  : `${worker.emp_name} is now the Supervisor for Unit ${worker.unit_code || ''}.\n\nAll workers in this unit have been assigned to report to them, and leave applications will now be routed directly to them for review.`,
                 type: 'success',
                 buttons: [
                   {
-                    text: 'Done',
+                    text: isHindi ? 'पूर्ण' : 'Done',
                     onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
                   },
                 ],
@@ -811,12 +942,12 @@ export const WorkersListScreen: React.FC = () => {
             } catch (err: any) {
               setAlertConfig({
                 visible: true,
-                title: 'Error',
-                message: err?.message || 'Could not complete promotion.',
+                title: isHindi ? 'त्रुटि' : 'Error',
+                message: err?.message || (isHindi ? 'पदोन्नति पूरी नहीं हो सकी।' : 'Could not complete promotion.'),
                 type: 'danger',
                 buttons: [
                   {
-                    text: 'OK',
+                    text: isHindi ? 'ठीक है' : 'OK',
                     onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
                   },
                 ],
@@ -857,19 +988,67 @@ export const WorkersListScreen: React.FC = () => {
       const historyDateStr = `${yyyy}-${mm}-${dd}`;
 
       const unitParam = (worker.unit_code || '').trim();
-      const historyUrl = `/api/attendance/tracking/history/?emp_code=${encodeURIComponent(
-        worker.emp_code
-      )}&date=${encodeURIComponent(historyDateStr)}`;
+      const formatYmd = (dt: Date) => {
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const d = String(dt.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      };
       const legacyUrl = `/api/masters/portal/ho/tracking/?unit_code=${encodeURIComponent(
         unitParam
       )}&from=${encodeURIComponent(formatDdmmyyyy(fromDt))}&to=${encodeURIComponent(
         formatDdmmyyyy(toDt)
       )}`;
 
+      const historyDates: string[] = [];
+      if (daysRange === 7) {
+        for (let offset = 6; offset >= 0; offset--) {
+          const d = new Date(toDt);
+          d.setDate(toDt.getDate() - offset);
+          historyDates.push(formatYmd(d));
+        }
+      } else {
+        historyDates.push(formatYmd(toDt));
+      }
+
+      const fetchModernHistory = async () => {
+        if (daysRange === 1) {
+          const historyUrl = `/api/attendance/tracking/history/?emp_code=${encodeURIComponent(
+            worker.emp_code
+          )}&date=${encodeURIComponent(historyDates[0])}`;
+          return apiClient.get<any>(historyUrl);
+        }
+        if (daysRange === 7) {
+          const dayResponses = await Promise.allSettled(
+            historyDates.map((dStr) =>
+              apiClient.get<any>(
+                `/api/attendance/tracking/history/?emp_code=${encodeURIComponent(
+                  worker.emp_code
+                )}&date=${encodeURIComponent(dStr)}`
+              )
+            )
+          );
+          const mergedPoints: any[] = [];
+          let latestMeta: any = null;
+          dayResponses.forEach((res, idx) => {
+            if (res.status === 'fulfilled' && res.value.success && res.value.data) {
+              const pts = Array.isArray(res.value.data.points) ? res.value.data.points : [];
+              if (pts.length > 0) {
+                latestMeta = res.value.data;
+                pts.forEach((p: any) => mergedPoints.push({ ...p, _sessionDate: historyDates[idx] }));
+              }
+            }
+          });
+          return {
+            success: mergedPoints.length > 0,
+            data: latestMeta ? { ...latestMeta, points: mergedPoints } : { points: [] },
+          };
+        }
+        return { success: false, data: { points: [] } };
+      };
+
       const [historyResult, punchResult] = await Promise.allSettled([
-        timedWorkersApi(`Tracking History (${worker.emp_code})`, () =>
-          apiClient.get<any>(historyUrl)
-        ),
+        timedWorkersApi(`Tracking History (${worker.emp_code}, ${daysRange}d)`, fetchModernHistory),
         timedWorkersApi(`Tracking Punch Logs (${worker.emp_code}) (GET /api/attendance/android-logs/)`, () =>
           staffApi.getLivePunchLogs(worker.emp_code)
         ),
@@ -883,7 +1062,7 @@ export const WorkersListScreen: React.FC = () => {
           ? historyResult.value.data.points
           : [];
 
-      if (historyPts.length > 0 && daysRange === 1 && historyResult.status === 'fulfilled') {
+      if (historyPts.length > 0 && (daysRange === 1 || daysRange === 7) && historyResult.status === 'fulfilled') {
         const hData = historyResult.value.data;
         setTrackingMeta({
           mode: hData.mode || undefined,
@@ -945,13 +1124,21 @@ export const WorkersListScreen: React.FC = () => {
           const formattedOut = formatPunchTime(rawOut);
           if (formattedIn && formattedOut) {
             setTodayPunchStatus('ended');
-            setTodayPunchLabel(`Shift Completed Today • IN: ${formattedIn} • OUT: ${formattedOut}`);
+            setTodayPunchLabel(
+              isHindi
+                ? `शिफ्ट आज पूर्ण • इन: ${formattedIn} • आउट: ${formattedOut}`
+                : `Shift Completed Today • IN: ${formattedIn} • OUT: ${formattedOut}`
+            );
           } else if (formattedIn) {
             setTodayPunchStatus('active');
-            setTodayPunchLabel(`Shift Active • Punched In at ${formattedIn}`);
+            setTodayPunchLabel(
+              isHindi
+                ? `शिफ्ट सक्रिय • ${formattedIn} पर पंच इन`
+                : `Shift Active • Punched In at ${formattedIn}`
+            );
           } else {
             setTodayPunchStatus('not_punched');
-            setTodayPunchLabel('Not Punched In Today');
+            setTodayPunchLabel(isHindi ? 'आज पंच इन नहीं किया गया' : 'Not Punched In Today');
           }
 
           // Reverse geocode Punch-In coordinates if address is generic or short
@@ -974,53 +1161,70 @@ export const WorkersListScreen: React.FC = () => {
           }
         } else {
           setTodayPunchStatus('not_punched');
-          setTodayPunchLabel('Not Punched In Today');
+          setTodayPunchLabel(isHindi ? 'आज पंच इन नहीं किया गया' : 'Not Punched In Today');
         }
       } else {
         setTodayPunchRecord(null);
         setTodayPunchStatus('not_punched');
-        setTodayPunchLabel('Not Punched In Today');
+        setTodayPunchLabel(isHindi ? 'आज पंच इन नहीं किया गया' : 'Not Punched In Today');
       }
 
-      if (historyPts.length > 0 && daysRange === 1) {
-        const formatUtcToLocal = (rawDt: string, rawTime: string): string => {
+      if (historyPts.length > 0 && (daysRange === 1 || daysRange === 7)) {
+        const formatUtcToLocal = (rawDt: string, rawTime: string, fallbackDate?: string): string => {
           try {
-            if (rawDt && rawDt.includes(' ')) {
-              const iso = rawDt.replace(' ', 'T') + (rawDt.endsWith('Z') ? '' : 'Z');
-              const d = new Date(iso);
+            if (rawDt) {
+              const normalized = rawDt.includes(' ') ? rawDt.replace(' ', 'T') : rawDt;
+              const d = new Date(normalized);
               if (!isNaN(d.getTime())) {
+                if (daysRange === 7) {
+                  return d.toLocaleString('en-IN', {
+                    day: '2-digit',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: true,
+                    timeZone: 'Asia/Kolkata',
+                  });
+                }
                 return d.toLocaleTimeString('en-IN', {
                   hour: '2-digit',
                   minute: '2-digit',
                   second: '2-digit',
                   hour12: true,
+                  timeZone: 'Asia/Kolkata',
                 });
               }
             }
           } catch {}
-          return rawDt || rawTime || '';
+          return fallbackDate ? `${fallbackDate} ${rawTime || ''}`.trim() : rawTime || rawDt || '';
         };
 
         const mappedRows = historyPts.map((pt: any) => {
           let ts = 0;
           try {
             const rawDt = String(pt.datetime || '');
-            if (rawDt.includes(' ')) {
-              ts = Date.parse(rawDt.replace(' ', 'T') + (rawDt.endsWith('Z') ? '' : 'Z')) || 0;
+            if (rawDt) {
+              ts = Date.parse(rawDt.replace(' ', 'T')) || 0;
             }
           } catch {}
           return {
             emp_code: worker.emp_code,
             cur_latitude: String(pt.lat),
             cur_longtitude: String(pt.lng),
-            cur_date: formatUtcToLocal(pt.datetime || '', pt.time || ''),
+            cur_date: formatUtcToLocal(pt.datetime || '', pt.time || '', pt._sessionDate),
             _ts: ts,
             cur_address:
               pt.type === 'START'
-                ? 'Shift Start (Punch-In)'
+                ? isHindi
+                  ? 'शिफ्ट प्रारंभ (पंच-इन)'
+                  : 'Shift Start (Punch-In)'
                 : pt.dist
-                ? `Moved +${Math.round(pt.dist)}m`
-                : 'Live GPS Point',
+                ? isHindi
+                  ? `+${Math.round(pt.dist)}m चला गया`
+                  : `Moved +${Math.round(pt.dist)}m`
+                : isHindi
+                  ? 'लाइव GPS बिंदु'
+                  : 'Live GPS Point',
           };
         });
         setTrackingLogs(mappedRows);
@@ -1067,12 +1271,24 @@ export const WorkersListScreen: React.FC = () => {
         const errMsg =
           trackResult.status === 'fulfilled'
             ? trackResult.value.error
-            : 'Could not fetch live tracking records from SQL.';
-        setTrackingError(errMsg || 'Could not fetch live tracking records from SQL.');
+            : isHindi
+              ? 'लाइव ट्रैकिंग रिकॉर्ड प्राप्त नहीं हो सके।'
+              : 'Could not fetch live tracking records.';
+        setTrackingError(
+          errMsg ||
+            (isHindi
+              ? 'लाइव ट्रैकिंग रिकॉर्ड प्राप्त नहीं हो सके।'
+              : 'Could not fetch live tracking records.')
+        );
       }
     } catch (e: any) {
       setTrackingLogs([]);
-      setTrackingError(e?.message || 'Network error while fetching tracking logs.');
+      setTrackingError(
+        e?.message ||
+          (isHindi
+            ? 'ट्रैकिंग लॉग प्राप्त करते समय नेटवर्क त्रुटि।'
+            : 'Network error while fetching tracking logs.')
+      );
     } finally {
       setLoadingTracking(false);
     }
@@ -1128,11 +1344,11 @@ export const WorkersListScreen: React.FC = () => {
         pts.push({
           id: 'point-a',
           label: 'A',
-          title: 'Point A • Punch-In',
+          title: isHindi ? 'बिंदु A • पंच-इन' : 'Point A • Punch-In',
           type: 'start',
           lat: latVal,
           lng: lngVal,
-          time: inTimeStr || 'Punch-In',
+          time: inTimeStr || (isHindi ? 'पंच-इन' : 'Punch-In'),
           address: resolvedAddr,
         });
         hasPointA = true;
@@ -1183,7 +1399,7 @@ export const WorkersListScreen: React.FC = () => {
       }
     });
 
-    const alphabet = 'BCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const alphabet = hasPointA ? 'BCDEFGHIJKLMNOPQRSTUVWXYZ' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
     filteredPings.forEach((ping, idx) => {
       const pLat = parseFloat(ping.cur_latitude);
       const pLng = parseFloat(ping.cur_longtitude);
@@ -1193,13 +1409,20 @@ export const WorkersListScreen: React.FC = () => {
       const pingAddr =
         resolvedAddressesMap[`${pLat},${pLng}`] ||
         ping.cur_address ||
-        'Tracking Waypoint';
+        (isHindi ? 'ट्रैकिंग वेपॉइंट' : 'Tracking Waypoint');
 
       if (isLast && filteredPings.length > 0) {
         pts.push({
           id: `point-${idx}`,
-          label: todayPunchStatus === 'ended' ? 'End' : letter,
-          title: todayPunchStatus === 'ended' ? 'Point End • Punch-Out' : `Current Location (${letter})`,
+          label: todayPunchStatus === 'ended' ? (isHindi ? 'समाप्त' : 'End') : letter,
+          title:
+            todayPunchStatus === 'ended'
+              ? isHindi
+                ? 'बिंदु अंत • पंच-आउट'
+                : 'Point End • Punch-Out'
+              : isHindi
+                ? `वर्तमान स्थान (${letter})`
+                : `Current Location (${letter})`,
           type: 'end',
           lat: pLat,
           lng: pLng,
@@ -1210,7 +1433,7 @@ export const WorkersListScreen: React.FC = () => {
         pts.push({
           id: `point-${idx}`,
           label: letter,
-          title: `Waypoint ${letter}`,
+          title: isHindi ? `वेपॉइंट ${letter}` : `Waypoint ${letter}`,
           type: 'waypoint',
           lat: pLat,
           lng: pLng,
@@ -1223,12 +1446,12 @@ export const WorkersListScreen: React.FC = () => {
     // Fallback: If Point A wasn't in punch log but we have tracking pings, first ping is Point A
     if (!hasPointA && pts.length > 0) {
       pts[0].label = 'A';
-      pts[0].title = 'Point A • Start / First Ping';
+      pts[0].title = isHindi ? 'बिंदु A • प्रारंभ / पहला पिंग' : 'Point A • Start / First Ping';
       pts[0].type = 'start';
     }
 
     return pts;
-  }, [todayPunchRecord, trackingLogs, resolvedAddressesMap, todayPunchStatus]);
+  }, [todayPunchRecord, trackingLogs, resolvedAddressesMap, todayPunchStatus, isHindi]);
 
   // Compute total route distance in km
   const routeDistanceKm = useMemo(() => {
@@ -1319,8 +1542,10 @@ NG GLOBAL Integrated Solutions`;
       await Linking.openURL(mailtoUrl);
       showToast({
         type: 'success',
-        title: 'Gmail / Email Opened',
-        message: `Salary slip draft ready for ${selectedWorkerForSlip.emp_name}.`,
+        title: isHindi ? 'Gmail / ईमेल खोला गया' : 'Gmail / Email Opened',
+        message: isHindi
+          ? `${selectedWorkerForSlip.emp_name} के लिए वेतन पर्ची ड्राफ्ट तैयार है।`
+          : `Salary slip draft ready for ${selectedWorkerForSlip.emp_name}.`,
       });
       setSendSlipModalVisible(false);
     } catch {
@@ -1330,8 +1555,10 @@ NG GLOBAL Integrated Solutions`;
       } catch {
         showToast({
           type: 'error',
-          title: 'Error',
-          message: 'Unable to open mail client on this device.',
+          title: isHindi ? 'त्रुटि' : 'Error',
+          message: isHindi
+            ? 'इस डिवाइस पर मेल क्लाइंट खोलने में असमर्थ।'
+            : 'Unable to open mail client on this device.',
         });
       }
     }
@@ -1371,8 +1598,10 @@ NG GLOBAL Administration`,
       await Linking.openURL(mailtoUrl);
       showToast({
         type: 'success',
-        title: 'Gmail / Email Opened',
-        message: `Ready to send credentials to ${selectedWorkerForCreds.emp_name}.`,
+        title: isHindi ? 'Gmail / ईमेल खोला गया' : 'Gmail / Email Opened',
+        message: isHindi
+          ? `${selectedWorkerForCreds.emp_name} को क्रेडेंशियल भेजने के लिए तैयार।`
+          : `Ready to send credentials to ${selectedWorkerForCreds.emp_name}.`,
       });
       setSendCredsModalVisible(false);
     } catch (e) {
@@ -1383,8 +1612,10 @@ NG GLOBAL Administration`,
       } catch {
         showToast({
           type: 'error',
-          title: 'Error',
-          message: 'Unable to open mail client or share.',
+          title: isHindi ? 'त्रुटि' : 'Error',
+          message: isHindi
+            ? 'मेल क्लाइंट या शेयर खोलने में असमर्थ।'
+            : 'Unable to open mail client or share.',
         });
       }
     }
@@ -1398,13 +1629,25 @@ NG GLOBAL Administration`,
       map.set(code, (map.get(code) || 0) + 1);
     });
     const list: Array<{ code: string; label: string; count: number }> = [
-      { code: 'ALL', label: 'All Units', count: workers.length },
+      { code: 'ALL', label: isHindi ? 'सभी यूनिट्स' : 'All Units', count: workers.length },
     ];
     map.forEach((count, code) => {
-      list.push({ code, label: code, count });
+      const uName = unitNameMap[code];
+      list.push({
+        code,
+        label:
+          code === 'Unassigned'
+            ? isHindi
+              ? 'अनिर्दिष्ट'
+              : 'Unassigned'
+            : uName
+              ? `${code} (${uName})`
+              : code,
+        count,
+      });
     });
     return list;
-  }, [workers]);
+  }, [workers, unitNameMap, isHindi]);
 
   // Filtered workers list
   const filteredWorkers = useMemo(() => {
@@ -1429,13 +1672,30 @@ NG GLOBAL Administration`,
     const isExpanded = !!expandedCards[item.emp_code];
     const attInfo = attendanceData[item.emp_code];
     const initial = (item.emp_name || 'W').charAt(0).toUpperCase();
-    const isSupervisor =
-      (item.role || '').toLowerCase() === 'supervisor' ||
-      (item.designation_code || '').toLowerCase().includes('supervisor');
+    const empKey = String(item.emp_code || '').trim().toLowerCase();
+    const compCodeForAvatar =
+      item.comp_code ||
+      currentUser?.companyId ||
+      (currentUser?.scope as any)?.comp_code ||
+      '';
+    const rawPhotoPath =
+      item.profile_photo ||
+      item.emp_photo ||
+      item.photo ||
+      item.avatar ||
+      item.image_url ||
+      avatarMap[empKey] ||
+      (compCodeForAvatar && item.emp_code
+        ? `/media/employee_documents/${compCodeForAvatar}/${item.emp_code}/photo.jpg`
+        : '');
+    const avatarSource =
+      rawPhotoPath && !failedAvatars[item.emp_code]
+        ? apiClient.getImageSource(rawPhotoPath)
+        : null;
 
     return (
-      <View style={styles.workerCard}>
-        {/* Top Header - Tappable Dropdown Header */}
+      <View style={[styles.workerCard, isExpanded && styles.workerCardExpanded]}>
+        {/* Top Header - Clean 3-item layout: Name, Unit, ID Badge + Profile Avatar */}
         <TouchableOpacity
           style={styles.cardHeaderPressable}
           onPress={() => toggleCardExpand(item.emp_code)}
@@ -1444,43 +1704,44 @@ NG GLOBAL Administration`,
           <View style={[styles.cardTopRow, isExpanded && styles.cardTopRowExpanded]}>
             <View style={styles.workerAvatarWrap}>
               <View style={styles.workerAvatar}>
-                <Text style={styles.workerAvatarText}>{initial}</Text>
+                {avatarSource ? (
+                  <Image
+                    source={avatarSource}
+                    style={styles.workerAvatarImg}
+                    resizeMode="cover"
+                    onError={() =>
+                      setFailedAvatars((prev) =>
+                        prev[item.emp_code] ? prev : { ...prev, [item.emp_code]: true }
+                      )
+                    }
+                  />
+                ) : (
+                  <Text style={styles.workerAvatarText}>{initial}</Text>
+                )}
               </View>
-              <View style={styles.avatarOnlineDot} />
             </View>
 
             <View style={styles.workerMeta}>
               <View style={styles.workerNameRow}>
-                <Text style={styles.workerName}>{item.emp_name}</Text>
-                <View style={styles.unitPill}>
-                  <AppIcon name="unit" size={11} color="#0F766E" />
-                  <Text style={styles.unitPillText}>{item.unit_code || 'Unassigned'}</Text>
-                </View>
+                <Text style={styles.workerName} numberOfLines={1}>
+                  {item.emp_name}
+                </Text>
               </View>
               <View style={styles.rolePillWrap}>
                 <View style={styles.codeBadge}>
                   <Text style={styles.codeBadgeText}>{item.emp_code}</Text>
                 </View>
-                {isSupervisor ? (
-                  <View style={styles.supervisorActiveBadge}>
-                    <Text style={styles.supervisorActiveText}>👑 Unit Supervisor</Text>
-                  </View>
-                ) : (
-                  <View style={styles.roleBadge}>
-                    <Text style={styles.roleBadgeText}>
-                      {item.designation_code || item.role || 'Staff'}
-                    </Text>
-                  </View>
-                )}
-                <View style={styles.activePill}>
-                  <View style={styles.activePillDot} />
-                  <Text style={styles.activePillText}>Active</Text>
+                <View style={styles.unitPill}>
+                  <Ionicons name="business-outline" size={11} color="#C62828" />
+                  <Text style={styles.unitPillText} numberOfLines={1}>
+                    {item.unit_code || (isHindi ? 'अनिर्दिष्ट' : 'Unassigned')}
+                  </Text>
                 </View>
               </View>
             </View>
 
             <View style={[styles.chevronWrap, isExpanded && styles.chevronWrapActive]}>
-              <AppIcon
+              <Ionicons
                 name={isExpanded ? 'chevron-up' : 'chevron-down'}
                 size={16}
                 color={isExpanded ? '#FFFFFF' : '#64748B'}
@@ -1493,119 +1754,158 @@ NG GLOBAL Administration`,
         {isExpanded && (
           <View style={styles.expandedContent}>
 
-            {/* Credentials Section */}
+            {/* 1. Compact Worker Details & Credentials Card */}
             <View style={styles.credsCard}>
               <View style={styles.credsHeader}>
                 <View style={styles.credsHeaderLeft}>
-                  <AppIcon name="lock" size={13} color="#0F766E" />
-                  <Text style={styles.credsHeaderText}>APP LOGIN CREDENTIALS</Text>
+                  <Ionicons name="id-card-outline" size={13} color="#C62828" />
+                  <Text style={styles.credsHeaderText}>
+                    {isHindi ? 'कर्मचारी विवरण और लॉगिन' : 'WORKER DETAILS & CREDENTIALS'}
+                  </Text>
                 </View>
               </View>
 
-              {/* Username / Login ID */}
-              <View style={styles.credRow}>
-                <Text style={styles.credLabel}>Login ID (Username):</Text>
-                <View style={styles.credValueRow}>
-                  <Text style={styles.credValue}>{item.emp_code}</Text>
+              <View style={styles.compactRow}>
+                <View style={styles.compactRowLeft}>
+                  <View style={styles.compactIconBox}>
+                    <Ionicons name="key-outline" size={11} color="#C62828" />
+                  </View>
+                  <Text style={styles.compactLabel}>{isHindi ? 'लॉगिन आईडी' : 'Login ID'}</Text>
                 </View>
+                <Text style={styles.compactValue} numberOfLines={1}>{item.emp_code}</Text>
               </View>
 
-              {/* Contact Mobile */}
-              {item.emp_mobile_no ? (
-                <View style={styles.credRow}>
-                  <Text style={styles.credLabel}>Contact Mobile:</Text>
-                  <Text style={styles.credValue}>{item.emp_mobile_no}</Text>
+              <View style={styles.compactRow}>
+                <View style={styles.compactRowLeft}>
+                  <View style={styles.compactIconBox}>
+                    <Ionicons name="business-outline" size={11} color="#C62828" />
+                  </View>
+                  <Text style={styles.compactLabel}>{isHindi ? 'साइट यूनिट' : 'Site Unit'}</Text>
                 </View>
-              ) : null}
+                <Text style={styles.compactValue} numberOfLines={1}>
+                  {item.unit_code || (isHindi ? 'अनिर्दिष्ट' : 'Unassigned')}
+                </Text>
+              </View>
 
-              {/* Contact Email */}
+              <View style={styles.compactRow}>
+                <View style={styles.compactRowLeft}>
+                  <View style={styles.compactIconBox}>
+                    <Ionicons name="call-outline" size={11} color="#C62828" />
+                  </View>
+                  <Text style={styles.compactLabel}>{isHindi ? 'मोबाइल' : 'Mobile'}</Text>
+                </View>
+                <Text style={styles.compactValue} numberOfLines={1}>
+                  {item.emp_mobile_no || '—'}
+                </Text>
+              </View>
+
               {item.emp_email_id ? (
-                <View style={styles.credRow}>
-                  <Text style={styles.credLabel}>Email ID:</Text>
-                  <Text style={styles.credValue}>
+                <View style={styles.compactRow}>
+                  <View style={styles.compactRowLeft}>
+                    <View style={styles.compactIconBox}>
+                      <Ionicons name="mail-outline" size={11} color="#C62828" />
+                    </View>
+                    <Text style={styles.compactLabel}>{isHindi ? 'ईमेल' : 'Email'}</Text>
+                  </View>
+                  <Text
+                    style={styles.compactValue}
+                    numberOfLines={2}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.82}
+                  >
                     {item.emp_email_id}
                   </Text>
                 </View>
               ) : null}
 
-              {/* Action Buttons: Credentials & Salary Slip */}
-              <View style={styles.credentialsActionsRow}>
-                <TouchableOpacity
-                  style={styles.sendCredentialsBtn}
-                  onPress={() => handleOpenSendCredentials(item)}
-                  activeOpacity={0.8}
-                >
-                  <AppIcon name="lock" size={12} color="#0F766E" />
-                  <Text style={styles.sendCredentialsBtnText}>Send Login ID</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.sendCredentialsBtn, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}
-                  onPress={() => handleOpenLiveTracking(item)}
-                  activeOpacity={0.8}
-                >
-                  <AppIcon name="location" size={12} color="#1D4ED8" />
-                  <Text style={[styles.sendCredentialsBtnText, { color: '#1D4ED8' }]}>Live Tracking</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Deployment Info Grid */}
-            <View style={styles.detailsGrid}>
-              <View style={styles.detailItem}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 }}>
-                  <AppIcon name="unit" size={13} color="#0F766E" />
-                  <Text style={styles.detailLabel}>Site Unit</Text>
+              <View style={styles.compactRow}>
+                <View style={styles.compactRowLeft}>
+                  <View style={styles.compactIconBox}>
+                    <Ionicons name="location-outline" size={11} color="#C62828" />
+                  </View>
+                  <Text style={styles.compactLabel}>{isHindi ? 'स्थान' : 'Location'}</Text>
                 </View>
-                <Text style={styles.detailVal}>
-                  {item.unit_code || 'Unassigned'}
+                <Text style={styles.compactValue} numberOfLines={1}>
+                  {item.location_city || item.location || (isHindi ? 'साइट स्थान' : 'Site Location')}
                 </Text>
               </View>
 
-              <View style={styles.detailItem}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 }}>
-                  <AppIcon name="map-pin" size={13} color="#0F766E" />
-                  <Text style={styles.detailLabel}>Location</Text>
+              <View style={[styles.compactRow, styles.compactRowLast]}>
+                <View style={styles.compactRowLeft}>
+                  <View style={styles.compactIconBox}>
+                    <Ionicons name="calendar-outline" size={11} color="#C62828" />
+                  </View>
+                  <Text style={styles.compactLabel}>{isHindi ? 'जॉइनिंग' : 'Joining Date'}</Text>
                 </View>
-                <Text style={styles.detailVal}>
-                  {item.location_city || item.location || 'Site Location'}
-                </Text>
-              </View>
-
-              <View style={[styles.detailItem, styles.detailItemWide]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 }}>
-                  <AppIcon name="calendar" size={13} color="#0F766E" />
-                  <Text style={styles.detailLabel}>Joining Date</Text>
-                </View>
-                <Text style={styles.detailVal}>
+                <Text style={styles.compactValue} numberOfLines={1}>
                   {formatJoiningDate(item.joining_date)}
                 </Text>
               </View>
             </View>
 
-            {/* Attendance Summary & Action */}
-            <View style={styles.attendanceRow}>
-              <TouchableOpacity
-                style={styles.assignShiftBtn}
-                onPress={() => handleOpenAssignShift(item)}
-                activeOpacity={0.75}
-              >
-                <AppIcon name="clock" size={12} color="#B45309" />
-                <Text style={styles.assignShiftBtnText}>
-                  {assignedShiftsMap[item.emp_code] || 'Assign Shift'}
-                </Text>
-              </TouchableOpacity>
+            {/* 2. Compact 2x2 Quick Actions Grid */}
+            <View style={styles.actionsGrid}>
+              <View style={styles.actionsRow}>
+                <TouchableOpacity
+                  style={[styles.actionTile, { backgroundColor: '#FFF5F5', borderColor: '#F2C6C6' }]}
+                  onPress={() => handleOpenSendCredentials(item)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.actionTileIconWrap, { backgroundColor: '#FCE8E8' }]}>
+                    <Ionicons name="send-outline" size={13} color="#C62828" />
+                  </View>
+                  <Text style={[styles.actionTileText, { color: '#C62828' }]} numberOfLines={1}>
+                    {isHindi ? 'लॉगिन भेजें' : 'Send Login ID'}
+                  </Text>
+                </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.viewAttBtn}
-                onPress={() => handleToggleAttendance(item.emp_code)}
-                activeOpacity={0.7}
-              >
-                <AppIcon name="calendar" size={12} color="#0F766E" />
-                <Text style={styles.viewAttBtnText}>
-                  {attInfo?.fetched ? 'Hide Logs' : 'View Attendance'}
-                </Text>
-              </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.actionTile, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}
+                  onPress={() => handleOpenLiveTracking(item)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.actionTileIconWrap, { backgroundColor: '#DBEAFE' }]}>
+                    <Ionicons name="navigate-outline" size={13} color="#1D4ED8" />
+                  </View>
+                  <Text style={[styles.actionTileText, { color: '#1D4ED8' }]} numberOfLines={1}>
+                    {isHindi ? 'लाइव ट्रैकिंग' : 'Live Tracking'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.actionsRow}>
+                <TouchableOpacity
+                  style={[styles.actionTile, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}
+                  onPress={() => handleOpenAssignShift(item)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.actionTileIconWrap, { backgroundColor: '#FEF3C7' }]}>
+                    <Ionicons name="time-outline" size={13} color="#B45309" />
+                  </View>
+                  <Text style={[styles.actionTileText, { color: '#B45309' }]} numberOfLines={1}>
+                    {assignedShiftsMap[String(item.emp_code || '').trim().toUpperCase()] || (isHindi ? 'शिफ्ट असाइन' : 'Assign Shift')}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.actionTile, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' }]}
+                  onPress={() => handleToggleAttendance(item.emp_code)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.actionTileIconWrap, { backgroundColor: '#DCFCE7' }]}>
+                    <Ionicons name="calendar-outline" size={13} color="#15803D" />
+                  </View>
+                  <Text style={[styles.actionTileText, { color: '#15803D' }]} numberOfLines={1}>
+                    {attInfo?.fetched
+                      ? isHindi
+                        ? 'लॉग छिपाएं'
+                        : 'Hide Logs'
+                      : isHindi
+                        ? 'उपस्थिति देखें'
+                        : 'Attendance'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             {/* Live Attendance Drawer */}
@@ -1613,8 +1913,10 @@ NG GLOBAL Administration`,
               <View style={styles.attendanceLogsDrawer}>
                 {attInfo.loading ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
-                    <ActivityIndicator size="small" color="#0F766E" />
-                    <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>Checking today's attendance...</Text>
+                    <ActivityIndicator size="small" color="#C62828" />
+                    <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>
+                      {isHindi ? 'आज की उपस्थिति जाँची जा रही है...' : "Checking today's attendance..."}
+                    </Text>
                   </View>
                 ) : (() => {
                   const punch = resolveWorkerPunchInfo(attInfo.logs);
@@ -1625,23 +1927,33 @@ NG GLOBAL Administration`,
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#16A34A' }} />
                             <Text style={{ fontSize: 12, fontWeight: '800', color: '#15803D' }}>
-                              PRESENT TODAY
+                              {isHindi ? 'आज उपस्थित' : 'PRESENT TODAY'}
                             </Text>
                           </View>
                           <Text style={{ fontSize: 10, color: '#64748B', fontWeight: '600' }}>
-                            {punch.outTime ? 'Shift Completed' : 'Shift Active'}
+                            {punch.outTime
+                              ? isHindi
+                                ? 'शिफ्ट पूर्ण'
+                                : 'Shift Completed'
+                              : isHindi
+                                ? 'शिफ्ट सक्रिय'
+                                : 'Shift Active'}
                           </Text>
                         </View>
 
                         <View style={styles.logRow}>
-                          <Text style={styles.logLabel}>First Punch (In)</Text>
+                          <Text style={styles.logLabel}>
+                            {isHindi ? 'पहला पंच (इन)' : 'First Punch (In)'}
+                          </Text>
                           <Text style={styles.logVal}>{punch.inTime || '--:--'}</Text>
                         </View>
 
                         <View style={styles.logRow}>
-                          <Text style={styles.logLabel}>First Punch (Out)</Text>
+                          <Text style={styles.logLabel}>
+                            {isHindi ? 'पहला पंच (आउट)' : 'First Punch (Out)'}
+                          </Text>
                           <Text style={[styles.logVal, !punch.outTime && { color: '#94A3B8' }]}>
-                            {punch.outTime || 'Not Punched Out'}
+                            {punch.outTime || (isHindi ? 'पंच आउट नहीं किया' : 'Not Punched Out')}
                           </Text>
                         </View>
                       </View>
@@ -1650,7 +1962,9 @@ NG GLOBAL Administration`,
                   return (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 }}>
                       <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#DC2626' }} />
-                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#DC2626' }}>NOT PRESENT TODAY</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#DC2626' }}>
+                        {isHindi ? 'आज उपस्थित नहीं' : 'NOT PRESENT TODAY'}
+                      </Text>
                     </View>
                   );
                 })()}
@@ -1665,11 +1979,11 @@ NG GLOBAL Administration`,
   return (
     <AppScreenContainer
       style={styles.container}
-      backgroundColor="#F8FAFC"
+      backgroundColor="#F4F6F9"
       header={
         <AppHeader
-          title="Workers Directory"
-          subtitle="Credentials, Roles & Attendance"
+          title={isHindi ? 'कर्मचारी निर्देशिका' : 'Workers Directory'}
+          subtitle={isHindi ? 'क्रेडेंशियल, भूमिकाएं और उपस्थिति' : 'Credentials, Roles & Attendance'}
           onBack={goBack}
           rightComponent={
             <TouchableOpacity
@@ -1677,19 +1991,55 @@ NG GLOBAL Administration`,
               onPress={() => navigate('AddStaff')}
               activeOpacity={0.8}
             >
-              <AppIcon name="plus" size={14} color="#FFFFFF" />
-              <Text style={styles.headerActionText}>Add Staff</Text>
+              <Ionicons name="person-add-outline" size={14} color="#FFFFFF" />
+              <Text style={styles.headerActionText}>
+                {isHindi ? 'स्टाफ जोड़ें' : 'Add Staff'}
+              </Text>
             </TouchableOpacity>
           }
         />
       }
     >
+      {/* Workforce Overview Card (matching Dashboard & Profile hero card) */}
+      <View style={styles.overviewCard}>
+        <View style={styles.overviewStatItem}>
+          <Text style={[styles.overviewStatValue, { color: '#C62828' }]}>
+            {loading ? '—' : workers.length}
+          </Text>
+          <Text style={styles.overviewStatLabel}>
+            {isHindi ? 'कुल स्टाफ' : 'Total Staff'}
+          </Text>
+        </View>
+        <View style={styles.overviewStatDivider} />
+        <View style={styles.overviewStatItem}>
+          <Text style={styles.overviewStatValue}>
+            {loading ? '—' : filteredWorkers.length}
+          </Text>
+          <Text style={styles.overviewStatLabel}>
+            {isHindi ? 'दिखाए गए' : 'Showing'}
+          </Text>
+        </View>
+        <View style={styles.overviewStatDivider} />
+        <View style={styles.overviewStatItem}>
+          <Text style={styles.overviewStatValue}>
+            {loading ? '—' : Math.max(0, unitOptions.length - 1)}
+          </Text>
+          <Text style={styles.overviewStatLabel}>
+            {isHindi ? 'यूनिट्स' : 'Units'}
+          </Text>
+        </View>
+      </View>
+
       {/* Search Input */}
       <View style={styles.searchSection}>
         <View style={styles.searchInputWrap}>
-          <AppIcon name="search" size={16} color="#64748B" />
+          <AppIcon name="search" size={16} color="#C62828" />
           <TextInput
-            placeholder="Search by worker name, ID, mobile or role..."
+            placeholder={
+              isHindi
+                ? 'कर्मचारी के नाम, आईडी, मोबाइल या भूमिका से खोजें...'
+                : 'Search by worker name, ID, mobile or role...'
+            }
             placeholderTextColor="#94A3B8"
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -1703,58 +2053,143 @@ NG GLOBAL Administration`,
         </View>
       </View>
 
-      {/* Unit Filter Tabs */}
-      {unitOptions.length > 1 ? (
-        <View style={styles.unitTabsWrapper}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.unitFilterScroll}
-          >
-            {unitOptions.map((opt) => {
-              const isSel = selectedUnitFilter === opt.code;
-              return (
-                <TouchableOpacity
-                  key={opt.code}
-                  style={[styles.unitChip, isSel && styles.unitChipActive]}
-                  onPress={() => setSelectedUnitFilter(opt.code)}
-                  activeOpacity={0.75}
-                >
-                  <AppIcon
-                    name={opt.code === 'ALL' ? 'users' : 'unit'}
-                    size={14}
-                    color={isSel ? '#FFFFFF' : '#0F766E'}
-                  />
-                  <Text style={[styles.unitChipText, isSel && styles.unitChipTextActive]}>
-                    {opt.label}
-                  </Text>
-                  <View style={[styles.unitCountBadge, isSel && styles.unitCountBadgeActive]}>
-                    <Text style={[styles.unitCountBadgeText, isSel && styles.unitCountBadgeTextActive]}>
-                      {opt.count}
-                    </Text>
+      {/* Unit Filter Dropdown */}
+      {unitOptions.length > 1 ? (() => {
+        const activeUnitOpt = unitOptions.find((o) => o.code === selectedUnitFilter) || unitOptions[0];
+        const filteredUnitOpts = unitDropdownSearch.trim()
+          ? unitOptions.filter(
+              (o) =>
+                o.label.toLowerCase().includes(unitDropdownSearch.trim().toLowerCase()) ||
+                o.code.toLowerCase().includes(unitDropdownSearch.trim().toLowerCase())
+            )
+          : unitOptions;
+        return (
+          <>
+            <View style={styles.unitDropdownWrap}>
+              <TouchableOpacity
+                style={styles.unitDropdownTrigger}
+                onPress={() => setUnitDropdownOpen(true)}
+                activeOpacity={0.8}
+              >
+                <View style={styles.unitDropdownLeft}>
+                  <View style={styles.unitDropdownIconBox}>
+                    <Ionicons
+                      name={activeUnitOpt?.code === 'ALL' ? 'people-outline' : 'business-outline'}
+                      size={15}
+                      color="#C62828"
+                    />
                   </View>
+                  <Text style={styles.unitDropdownText} numberOfLines={1}>
+                    {activeUnitOpt?.label || (isHindi ? 'सभी यूनिट्स' : 'All Units')}
+                  </Text>
+                </View>
+                <View style={styles.unitDropdownRight}>
+                  <View style={styles.unitDropdownCountPill}>
+                    <Text style={styles.unitDropdownCountText}>{activeUnitOpt?.count ?? 0}</Text>
+                  </View>
+                  <Ionicons name="chevron-down" size={16} color="#64748B" />
+                </View>
+              </TouchableOpacity>
+            </View>
+
+            <Modal
+              visible={unitDropdownOpen}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setUnitDropdownOpen(false)}
+            >
+              <TouchableOpacity
+                style={styles.unitModalOverlay}
+                activeOpacity={1}
+                onPress={() => setUnitDropdownOpen(false)}
+              >
+                <TouchableOpacity
+                  style={styles.unitModalCard}
+                  activeOpacity={1}
+                  onPress={() => {}}
+                >
+                  <View style={styles.unitModalHeader}>
+                    <Text style={styles.unitModalTitle}>
+                      {isHindi ? 'यूनिट चुनें' : 'Select Unit'}
+                    </Text>
+                    <TouchableOpacity onPress={() => setUnitDropdownOpen(false)}>
+                      <Ionicons name="close" size={20} color="#64748B" />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.unitModalSearchWrap}>
+                    <Ionicons name="search" size={15} color="#64748B" />
+                    <TextInput
+                      style={styles.unitModalSearchInput}
+                      placeholder={isHindi ? 'यूनिट खोजें...' : 'Search unit...'}
+                      placeholderTextColor="#94A3B8"
+                      value={unitDropdownSearch}
+                      onChangeText={setUnitDropdownSearch}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    {unitDropdownSearch ? (
+                      <TouchableOpacity onPress={() => setUnitDropdownSearch('')}>
+                        <Ionicons name="close-circle" size={16} color="#94A3B8" />
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+
+                  <ScrollView style={{ paddingHorizontal: 12, marginBottom: 12 }} keyboardShouldPersistTaps="handled">
+                    {filteredUnitOpts.map((opt) => {
+                      const isSel = selectedUnitFilter === opt.code;
+                      return (
+                        <TouchableOpacity
+                          key={opt.code}
+                          style={[styles.unitModalOption, isSel && styles.unitModalOptionActive]}
+                          onPress={() => {
+                            setSelectedUnitFilter(opt.code);
+                            setUnitDropdownOpen(false);
+                          }}
+                          activeOpacity={0.75}
+                        >
+                          <Text
+                            style={[styles.unitModalOptionText, isSel && styles.unitModalOptionTextActive]}
+                            numberOfLines={1}
+                          >
+                            {opt.label}
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <View style={styles.unitDropdownCountPill}>
+                              <Text style={styles.unitDropdownCountText}>{opt.count}</Text>
+                            </View>
+                            {isSel ? <Ionicons name="checkmark" size={16} color="#C62828" /> : null}
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
                 </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-      ) : null}
+              </TouchableOpacity>
+            </Modal>
+          </>
+        );
+      })() : null}
 
       {/* Count Banner */}
       <View style={styles.countBanner}>
         <Text style={styles.countBannerText}>
           {loading
-            ? 'Loading workforce...'
-            : `${filteredWorkers.length} Worker${filteredWorkers.length === 1 ? '' : 's'} Deployed`}
+            ? isHindi
+              ? 'कार्यबल लोड हो रहा है...'
+              : 'Loading workforce...'
+            : isHindi
+              ? `${filteredWorkers.length} कर्मचारी तैनात`
+              : `${filteredWorkers.length} Worker${filteredWorkers.length === 1 ? '' : 's'} Deployed`}
         </Text>
       </View>
 
       {/* Workers List */}
       {loading ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 40 }}>
-          <ActivityIndicator size="small" color="#0F766E" />
+          <ActivityIndicator size="small" color="#C62828" />
           <Text style={{ marginTop: 8, color: '#64748B', fontSize: 12 }}>
-            Fetching company workers from MySQL...
+            {isHindi ? 'कंपनी कर्मचारी लाए जा रहे हैं...' : 'Fetching company workers...'}
           </Text>
         </View>
       ) : (
@@ -1768,25 +2203,33 @@ NG GLOBAL Administration`,
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              colors={['#0F766E']}
-              tintColor="#0F766E"
+              colors={['#C62828']}
+              tintColor="#C62828"
             />
           }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <AppIcon name="users" size={48} color="#CBD5E1" />
-              <Text style={styles.emptyTitle}>No Workers Found</Text>
+              <Text style={styles.emptyTitle}>
+                {isHindi ? 'कोई कर्मचारी नहीं मिला' : 'No Workers Found'}
+              </Text>
               <Text style={styles.emptySubtext}>
                 {searchQuery
-                  ? 'No personnel matching your search query.'
-                  : 'No workers have been deployed yet. Deploy your first worker to a site unit.'}
+                  ? isHindi
+                    ? 'आपकी खोज से मेल खाने वाला कोई कर्मचारी नहीं।'
+                    : 'No personnel matching your search query.'
+                  : isHindi
+                    ? 'अभी तक कोई कर्मचारी तैनात नहीं किया गया है। किसी साइट यूनिट पर अपना पहला कर्मचारी तैनात करें।'
+                    : 'No workers have been deployed yet. Deploy your first worker to a site unit.'}
               </Text>
               <TouchableOpacity
                 style={styles.emptyActionBtn}
                 onPress={() => navigate('AddStaff')}
                 activeOpacity={0.8}
               >
-                <Text style={styles.emptyActionBtnText}>+ Deploy First Worker</Text>
+                <Text style={styles.emptyActionBtnText}>
+                  {isHindi ? '+ पहला कर्मचारी तैनात करें' : '+ Deploy First Worker'}
+                </Text>
               </TouchableOpacity>
             </View>
           }
@@ -1807,9 +2250,12 @@ NG GLOBAL Administration`,
           <View style={[styles.modalContent, { paddingBottom: insets.bottom + 16 }]}>
             <View style={styles.modalHeader}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.modalTitle}>Assign Shift</Text>
+                <Text style={styles.modalTitle}>
+                  {isHindi ? 'शिफ्ट असाइन करें' : 'Assign Shift'}
+                </Text>
                 <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '700', marginTop: 2 }}>
-                  Worker: {selectedWorkerForShift?.emp_name} ({selectedWorkerForShift?.emp_code}) • Unit: {selectedWorkerForShift?.unit_code}
+                  {isHindi ? 'कर्मचारी' : 'Worker'}: {selectedWorkerForShift?.emp_name} ({selectedWorkerForShift?.emp_code}) •{' '}
+                  {isHindi ? 'यूनिट' : 'Unit'}: {selectedWorkerForShift?.unit_code}
                 </Text>
               </View>
               <TouchableOpacity
@@ -1822,14 +2268,27 @@ NG GLOBAL Administration`,
 
             <ScrollView showsVerticalScrollIndicator={false} style={{ marginTop: 8 }}>
               <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A', marginBottom: 8 }}>
-                Select Shift for this Worker:
+                {isHindi ? 'इस कर्मचारी के लिए शिफ्ट चुनें:' : 'Select Shift for this Worker:'}
               </Text>
 
               {loadingAvailableShifts ? (
-                <ActivityIndicator size="small" color="#0F766E" style={{ marginVertical: 20 }} />
+                <ActivityIndicator size="small" color="#C62828" style={{ marginVertical: 20 }} />
               ) : availableShifts.length > 0 ? (
                 availableShifts.map((shift: any) => {
                   const isSelected = selectedShiftId === shift.id;
+                  const sFrom = shift.shift_from || shift.in_time || '--:--';
+                  const sTo = shift.shift_to || shift.out_time || '--:--';
+                  let hrsLabel = shift.working_hours ? `${shift.working_hours} Hrs` : '';
+                  if (!hrsLabel) {
+                    const m1 = String(sFrom).match(/(\d{1,2}):(\d{2})/);
+                    const m2 = String(sTo).match(/(\d{1,2}):(\d{2})/);
+                    if (m1 && m2) {
+                      const min1 = parseInt(m1[1], 10) * 60 + parseInt(m1[2], 10);
+                      let min2 = parseInt(m2[1], 10) * 60 + parseInt(m2[2], 10);
+                      if (min2 < min1) min2 += 24 * 60;
+                      if (min2 > min1) hrsLabel = `${((min2 - min1) / 60).toFixed(1)} Hrs`;
+                    }
+                  }
                   return (
                     <TouchableOpacity
                       key={shift.id}
@@ -1840,13 +2299,13 @@ NG GLOBAL Administration`,
                       <View style={{ flex: 1 }}>
                         <Text style={styles.shiftOptionName}>{shift.shift_name}</Text>
                         <Text style={styles.shiftOptionTime}>
-                          Timing: {shift.shift_from} - {shift.shift_to}
+                          {isHindi ? 'समय' : 'Timing'}: {sFrom} - {sTo}{hrsLabel ? ` (${hrsLabel})` : ''}
                         </Text>
                       </View>
                       <AppIcon
                         name={isSelected ? 'check-circle' : 'clock'}
                         size={18}
-                        color={isSelected ? '#0F766E' : '#94A3B8'}
+                        color={isSelected ? '#C62828' : '#94A3B8'}
                       />
                     </TouchableOpacity>
                   );
@@ -1854,17 +2313,29 @@ NG GLOBAL Administration`,
               ) : (
                 <View style={{ padding: 16, backgroundColor: '#FEF2F2', borderRadius: 12, borderWidth: 1, borderColor: '#FECACA', marginBottom: 12 }}>
                   <Text style={{ fontSize: 12, color: '#DC2626', fontWeight: '700', textAlign: 'center' }}>
-                    No shifts created for Unit {selectedWorkerForShift?.unit_code} yet!
+                    {isHindi
+                      ? `यूनिट ${selectedWorkerForShift?.unit_code} के लिए अभी तक कोई शिफ्ट नहीं बनाई गई है!`
+                      : `No shifts created for Unit ${selectedWorkerForShift?.unit_code} yet!`}
                   </Text>
                   <Text style={{ fontSize: 11, color: '#64748B', textAlign: 'center', marginTop: 4 }}>
-                    Please go to Site Units and click "Manage Shifts" to add a shift for this site.
+                    {isHindi
+                      ? 'कृपया साइट यूनिट्स में जाएं और इस साइट के लिए शिफ्ट जोड़ने हेतु "शिफ्ट प्रबंधित करें" पर क्लिक करें।'
+                      : 'Please go to Site Units and click "Manage Shifts" to add a shift for this site.'}
                   </Text>
                 </View>
               )}
 
               {availableShifts.length > 0 && (
                 <AppButton
-                  title={savingShiftAssignment ? 'Assigning...' : 'Confirm Shift Assignment'}
+                  title={
+                    savingShiftAssignment
+                      ? isHindi
+                        ? 'असाइन हो रहा है...'
+                        : 'Assigning...'
+                      : isHindi
+                        ? 'शिफ्ट असाइनमेंट की पुष्टि करें'
+                        : 'Confirm Shift Assignment'
+                  }
                   onPress={handleSaveShiftAssignment}
                   loading={savingShiftAssignment}
                   style={{ marginTop: 12, marginBottom: 10 }}
@@ -1889,9 +2360,12 @@ NG GLOBAL Administration`,
           <View style={[styles.modalContent, { paddingBottom: insets.bottom + 16 }]}>
             <View style={styles.modalHeader}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.modalTitle}>Send Credentials</Text>
+                <Text style={styles.modalTitle}>
+                  {isHindi ? 'क्रेडेंशियल भेजें' : 'Send Credentials'}
+                </Text>
                 <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '700', marginTop: 2 }}>
-                  Worker: {selectedWorkerForCreds?.emp_name} ({selectedWorkerForCreds?.emp_code}) • Unit: {selectedWorkerForCreds?.unit_code || 'Site'}
+                  {isHindi ? 'कर्मचारी' : 'Worker'}: {selectedWorkerForCreds?.emp_name} ({selectedWorkerForCreds?.emp_code}) •{' '}
+                  {isHindi ? 'यूनिट' : 'Unit'}: {selectedWorkerForCreds?.unit_code || (isHindi ? 'साइट' : 'Site')}
                 </Text>
               </View>
               <TouchableOpacity
@@ -1906,17 +2380,23 @@ NG GLOBAL Administration`,
               {/* Credentials Preview Card */}
               <View style={styles.credsPreviewBox}>
                 <View style={styles.credsPreviewRow}>
-                  <Text style={styles.credsPreviewLabel}>Portal URL:</Text>
+                  <Text style={styles.credsPreviewLabel}>
+                    {isHindi ? 'पोर्टल URL:' : 'Portal URL:'}
+                  </Text>
                   <Text style={styles.credsPreviewVal}>https://ihms.app</Text>
                 </View>
                 <View style={styles.credsPreviewRow}>
-                  <Text style={styles.credsPreviewLabel}>Login ID:</Text>
-                  <Text style={[styles.credsPreviewVal, { color: '#0F766E', fontWeight: '800' }]}>
+                  <Text style={styles.credsPreviewLabel}>
+                    {isHindi ? 'लॉगिन आईडी:' : 'Login ID:'}
+                  </Text>
+                  <Text style={[styles.credsPreviewVal, { color: '#C62828', fontWeight: '800' }]}>
                     {selectedWorkerForCreds?.emp_code}
                   </Text>
                 </View>
                 <View style={styles.credsPreviewRow}>
-                  <Text style={styles.credsPreviewLabel}>Password:</Text>
+                  <Text style={styles.credsPreviewLabel}>
+                    {isHindi ? 'पासवर्ड:' : 'Password:'}
+                  </Text>
                   <Text style={[styles.credsPreviewVal, { color: '#B45309', fontWeight: '800' }]}>
                     {tempPassword}
                   </Text>
@@ -1925,10 +2405,12 @@ NG GLOBAL Administration`,
 
               {/* Editable Recipient Email Input */}
               <View style={{ marginBottom: 12 }}>
-                <Text style={styles.inputFieldLabel}>Recipient Email Address:</Text>
+                <Text style={styles.inputFieldLabel}>
+                  {isHindi ? 'प्राप्तकर्ता का ईमेल पता:' : 'Recipient Email Address:'}
+                </Text>
                 <TextInput
                   style={styles.modalTextInput}
-                  placeholder="e.g. worker@example.com"
+                  placeholder={isHindi ? 'उदा. worker@example.com' : 'e.g. worker@example.com'}
                   placeholderTextColor="#94A3B8"
                   value={recipientEmail}
                   onChangeText={setRecipientEmail}
@@ -1939,7 +2421,9 @@ NG GLOBAL Administration`,
 
               {/* Editable Temporary Password Input */}
               <View style={{ marginBottom: 16 }}>
-                <Text style={styles.inputFieldLabel}>Temporary Password to Send:</Text>
+                <Text style={styles.inputFieldLabel}>
+                  {isHindi ? 'भेजने के लिए अस्थायी पासवर्ड:' : 'Temporary Password to Send:'}
+                </Text>
                 <TextInput
                   style={styles.modalTextInput}
                   placeholder="Staff@123"
@@ -1958,7 +2442,7 @@ NG GLOBAL Administration`,
               >
                 <AppIcon name="mail" size={16} color="#FFFFFF" />
                 <Text style={styles.sendEmailActionBtnText}>
-                  Send via Gmail
+                  {isHindi ? 'Gmail से भेजें' : 'Send via Gmail'}
                 </Text>
               </TouchableOpacity>
             </ScrollView>
@@ -1980,9 +2464,12 @@ NG GLOBAL Administration`,
           <View style={[styles.modalContent, { paddingBottom: insets.bottom + 16 }]}>
             <View style={styles.modalHeader}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.modalTitle}>Send Salary Slip</Text>
+                <Text style={styles.modalTitle}>
+                  {isHindi ? 'वेतन पर्ची भेजें' : 'Send Salary Slip'}
+                </Text>
                 <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '700', marginTop: 2 }}>
-                  {selectedWorkerForSlip?.emp_name} ({selectedWorkerForSlip?.emp_code}) • Unit: {selectedWorkerForSlip?.unit_code || 'Site Unit'}
+                  {selectedWorkerForSlip?.emp_name} ({selectedWorkerForSlip?.emp_code}) •{' '}
+                  {isHindi ? 'यूनिट' : 'Unit'}: {selectedWorkerForSlip?.unit_code || (isHindi ? 'साइट यूनिट' : 'Site Unit')}
                 </Text>
               </View>
               <TouchableOpacity
@@ -2000,27 +2487,39 @@ NG GLOBAL Administration`,
                   <View style={{ paddingVertical: 12, alignItems: 'center', justifyContent: 'center' }}>
                     <ActivityIndicator size="small" color="#059669" />
                     <Text style={{ fontSize: 11, color: '#047857', marginTop: 6, fontWeight: '600' }}>
-                      Querying MySQL Payroll Tables...
+                      {isHindi ? 'पेरोल तालिकाएं देखी जा रही हैं...' : 'Querying Payroll Tables...'}
                     </Text>
                   </View>
                 ) : (
                   <>
                     <View style={styles.credsPreviewRow}>
-                      <Text style={styles.credsPreviewLabel}>Period (Month/Year):</Text>
+                      <Text style={styles.credsPreviewLabel}>
+                        {isHindi ? 'अवधि (माह/वर्ष):' : 'Period (Month/Year):'}
+                      </Text>
                       <Text style={[styles.credsPreviewVal, { color: '#047857', fontWeight: '800' }]}>
                         {slipMonth}/{slipYear}
                       </Text>
                     </View>
                     <View style={styles.credsPreviewRow}>
-                      <Text style={styles.credsPreviewLabel}>Days Worked / Present:</Text>
+                      <Text style={styles.credsPreviewLabel}>
+                        {isHindi ? 'कार्य दिवस / उपस्थिति:' : 'Days Worked / Present:'}
+                      </Text>
                       <Text style={styles.credsPreviewVal}>
-                        {workerSlipData?.Total_Days_Present || workerSlipData?.Working_Days || 'Active on Muster'}
+                        {workerSlipData?.Total_Days_Present ||
+                          workerSlipData?.Working_Days ||
+                          (isHindi ? 'मस्टर पर सक्रिय' : 'Active on Muster')}
                       </Text>
                     </View>
                     <View style={styles.credsPreviewRow}>
-                      <Text style={styles.credsPreviewLabel}>Net Payable Salary:</Text>
+                      <Text style={styles.credsPreviewLabel}>
+                        {isHindi ? 'शुद्ध देय वेतन:' : 'Net Payable Salary:'}
+                      </Text>
                       <Text style={[styles.credsPreviewVal, { color: '#059669', fontSize: 14, fontWeight: '800' }]}>
-                        {workerSlipData?.Payment ? `₹${workerSlipData.Payment}` : 'Calculated in PayPro'}
+                        {workerSlipData?.Payment
+                          ? `₹${workerSlipData.Payment}`
+                          : isHindi
+                            ? 'PayPro में गणना की गई'
+                            : 'Calculated in PayPro'}
                       </Text>
                     </View>
                   </>
@@ -2029,10 +2528,12 @@ NG GLOBAL Administration`,
 
               {/* Editable Recipient Email Input */}
               <View style={{ marginBottom: 16 }}>
-                <Text style={styles.inputFieldLabel}>Recipient Worker Email:</Text>
+                <Text style={styles.inputFieldLabel}>
+                  {isHindi ? 'प्राप्तकर्ता कर्मचारी ईमेल:' : 'Recipient Worker Email:'}
+                </Text>
                 <TextInput
                   style={styles.modalTextInput}
-                  placeholder="e.g. worker@example.com"
+                  placeholder={isHindi ? 'उदा. worker@example.com' : 'e.g. worker@example.com'}
                   placeholderTextColor="#94A3B8"
                   value={slipRecipientEmail}
                   onChangeText={setSlipRecipientEmail}
@@ -2049,7 +2550,7 @@ NG GLOBAL Administration`,
               >
                 <AppIcon name="mail" size={16} color="#FFFFFF" />
                 <Text style={styles.sendEmailActionBtnText}>
-                  Send Salary Slip via Gmail
+                  {isHindi ? 'Gmail से वेतन पर्ची भेजें' : 'Send Salary Slip via Gmail'}
                 </Text>
               </TouchableOpacity>
             </ScrollView>
@@ -2068,9 +2569,12 @@ NG GLOBAL Administration`,
           <View style={[styles.modalContent, { paddingBottom: insets.bottom + 16, maxHeight: '94%' }]}>
             <View style={styles.modalHeader}>
               <View style={{ flex: 1, paddingRight: 8 }}>
-                <Text style={styles.modalTitle}>Live Shift Route Tracking</Text>
+                <Text style={styles.modalTitle}>
+                  {isHindi ? 'लाइव शिफ्ट रूट ट्रैकिंग' : 'Live Shift Route Tracking'}
+                </Text>
                 <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '700', marginTop: 2 }}>
-                  {selectedWorkerForTracking?.emp_name} ({selectedWorkerForTracking?.emp_code}) • Unit: {selectedWorkerForTracking?.unit_code || '—'}
+                  {selectedWorkerForTracking?.emp_name} ({selectedWorkerForTracking?.emp_code}) •{' '}
+                  {isHindi ? 'यूनिट' : 'Unit'}: {selectedWorkerForTracking?.unit_code || '—'}
                 </Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -2093,15 +2597,66 @@ NG GLOBAL Administration`,
                   }}
                 >
                   <AppIcon name="refresh" size={12} color="#047857" />
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#047857' }}>Refresh</Text>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#047857' }}>
+                    {isHindi ? 'रिफ्रेश' : 'Refresh'}
+                  </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => setTrackingModalVisible(false)}
                   style={styles.modalCloseBtn}
                 >
-                  <AppIcon name="close" size={16} color="#0F766E" />
+                  <AppIcon name="close" size={16} color="#C62828" />
                 </TouchableOpacity>
               </View>
+            </View>
+
+            {/* Range Tabs: Today | Last 7 Days */}
+            <View
+              style={{
+                flexDirection: 'row',
+                backgroundColor: '#F1F5F9',
+                borderRadius: 10,
+                padding: 4,
+                marginBottom: 10,
+                gap: 6,
+              }}
+            >
+              {([
+                { days: 1 as const, label: isHindi ? 'आज' : 'Today' },
+                { days: 7 as const, label: isHindi ? 'पिछले 7 दिन' : 'Last 7 Days' },
+              ]).map((tab) => {
+                const active = trackingDaysRange === tab.days;
+                return (
+                  <TouchableOpacity
+                    key={tab.days}
+                    onPress={() => {
+                      if (trackingDaysRange === tab.days) return;
+                      setTrackingDaysRange(tab.days);
+                      if (selectedWorkerForTracking) {
+                        fetchWorkerLiveTracking(selectedWorkerForTracking, tab.days);
+                      }
+                    }}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 7,
+                      borderRadius: 8,
+                      alignItems: 'center',
+                      backgroundColor: active ? '#1D4ED8' : 'transparent',
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: '700',
+                        color: active ? '#FFFFFF' : '#475569',
+                      }}
+                    >
+                      {tab.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
             <ScrollView
@@ -2113,26 +2668,42 @@ NG GLOBAL Administration`,
                 <View style={{ paddingVertical: 40, alignItems: 'center' }}>
                   <ActivityIndicator size="large" color="#1D4ED8" />
                   <Text style={{ marginTop: 10, fontSize: 12, color: '#64748B', fontWeight: '600' }}>
-                    Fetching live GPS records & constructing path...
+                    {isHindi
+                      ? 'लाइव GPS रिकॉर्ड प्राप्त किए जा रहे हैं और पथ बनाया जा रहा है...'
+                      : 'Fetching live GPS records & constructing path...'}
                   </Text>
                 </View>
               ) : trackingError ? (
                 <View style={{ padding: 16, backgroundColor: '#FEF2F2', borderRadius: 10, borderWidth: 1, borderColor: '#FECACA' }}>
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#B91C1C' }}>Error Loading Tracking</Text>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#B91C1C' }}>
+                    {isHindi ? 'ट्रैकिंग लोड करने में त्रुटि' : 'Error Loading Tracking'}
+                  </Text>
                   <Text style={{ fontSize: 11, color: '#7F1D1D', marginTop: 4 }}>{trackingError}</Text>
                 </View>
               ) : routePoints.length === 0 ? (
                 <View style={{ paddingVertical: 36, alignItems: 'center' }}>
                   <AppIcon name="location" size={32} color="#94A3B8" />
                   <Text style={{ marginTop: 10, fontSize: 14, fontWeight: '700', color: '#334155' }}>
-                    {todayPunchStatus === 'not_punched'
-                      ? 'Not Punched In Today'
-                      : 'No GPS Route Coordinates'}
+                    {trackingDaysRange !== 7 && todayPunchStatus === 'not_punched'
+                      ? isHindi
+                        ? 'आज पंच इन नहीं किया गया'
+                        : 'Not Punched In Today'
+                      : isHindi
+                        ? 'कोई GPS रूट निर्देशांक नहीं'
+                        : 'No GPS Route Coordinates'}
                   </Text>
                   <Text style={{ marginTop: 4, fontSize: 11, color: '#64748B', textAlign: 'center', paddingHorizontal: 16 }}>
-                    {todayPunchStatus === 'not_punched'
-                      ? 'Worker has not punched in today. Route map from Punch-In to latest location will appear once they punch in.'
-                      : 'No GPS coordinates were captured for today. Movement pings will plot here automatically.'}
+                    {trackingDaysRange === 7
+                      ? isHindi
+                        ? 'पिछले 7 दिनों में कोई GPS निर्देशांक कैप्चर नहीं हुए।'
+                        : 'No GPS coordinates were captured in the last 7 days.'
+                      : todayPunchStatus === 'not_punched'
+                      ? isHindi
+                        ? 'कर्मचारी ने आज पंच इन नहीं किया है। पंच इन करने के बाद पंच-इन से नवीनतम स्थान तक का रूट मैप दिखाई देगा।'
+                        : 'Worker has not punched in today. Route map from Punch-In to latest location will appear once they punch in.'
+                      : isHindi
+                        ? 'आज के लिए कोई GPS निर्देशांक कैप्चर नहीं हुए। मूवमेंट पिंग्स यहां स्वतः दिखाई देंगे।'
+                        : 'No GPS coordinates were captured for today. Movement pings will plot here automatically.'}
                   </Text>
                 </View>
               ) : (
@@ -2140,19 +2711,26 @@ NG GLOBAL Administration`,
                   {/* Clean 3-Metric Bar: Start | Latest | Distance */}
                   <View style={styles.trackingMetricsRow}>
                     <View style={styles.trackingMetricCard}>
-                      <Text style={styles.trackingMetricLabel}>Start</Text>
+                      <Text style={styles.trackingMetricLabel}>
+                        {isHindi ? 'प्रारंभ' : 'Start'}
+                      </Text>
                       <Text style={styles.trackingMetricVal} numberOfLines={1} adjustsFontSizeToFit>
                         {routePoints[0]?.time || 'IN'}
                       </Text>
                     </View>
                     <View style={styles.trackingMetricCard}>
-                      <Text style={styles.trackingMetricLabel}>Latest</Text>
+                      <Text style={styles.trackingMetricLabel}>
+                        {isHindi ? 'नवीनतम' : 'Latest'}
+                      </Text>
                       <Text style={styles.trackingMetricVal} numberOfLines={1} adjustsFontSizeToFit>
-                        {routePoints[routePoints.length - 1]?.time || (todayPunchStatus === 'ended' ? 'OUT' : 'Active')}
+                        {routePoints[routePoints.length - 1]?.time ||
+                          (todayPunchStatus === 'ended' ? 'OUT' : isHindi ? 'सक्रिय' : 'Active')}
                       </Text>
                     </View>
                     <View style={styles.trackingMetricCard}>
-                      <Text style={styles.trackingMetricLabel}>Distance</Text>
+                      <Text style={styles.trackingMetricLabel}>
+                        {isHindi ? 'दूरी' : 'Distance'}
+                      </Text>
                       <Text style={[styles.trackingMetricVal, { color: '#1D4ED8' }]} numberOfLines={1} adjustsFontSizeToFit>
                         {routeDistanceKm} km
                       </Text>
@@ -2167,7 +2745,8 @@ NG GLOBAL Administration`,
                         html: generateRouteMapHtml(
                           routePoints,
                           trackingMeta?.mode === 'ONSITE' ? trackingMeta?.basePoint : null,
-                          trackingMeta?.mode === 'ONSITE' ? trackingMeta?.baseRadius : null
+                          trackingMeta?.mode === 'ONSITE' ? trackingMeta?.baseRadius : null,
+                          isHindi
                         ),
                         baseUrl: 'https://localhost',
                       }}
@@ -2180,7 +2759,9 @@ NG GLOBAL Administration`,
                   {/* Sequential Route Milestones Breakdown */}
                   <View style={styles.trackingRouteSummaryBox}>
                     <Text style={styles.trackingRoutePathTitle}>
-                      Sequential Route Path (A ➔ B ➔ C ➔ End)
+                      {isHindi
+                        ? 'क्रमिक रूट पथ (A ➔ B ➔ C ➔ अंत)'
+                        : 'Sequential Route Path (A ➔ B ➔ C ➔ End)'}
                     </Text>
                     {routePoints.map((pt, idx) => (
                       <View key={pt.id || idx} style={styles.trackingMilestoneCard}>
