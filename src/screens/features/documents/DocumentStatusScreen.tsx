@@ -619,7 +619,6 @@ export const DocumentStatusScreen: React.FC = () => {
                         <Ionicons name="checkmark" size={ms(10)} color="#FFFFFF" />
                       </View>
                     )}
-                    {!isSelected && isApproved && <View style={[styles.statusDotBadge, { backgroundColor: '#16A34A' }]} />}
                     {!isSelected && isPending && <View style={[styles.statusDotBadge, { backgroundColor: '#E59B25' }]} />}
 
                     <View style={[styles.docIconWrap, { backgroundColor: isSelected ? CRIMSON : cat.bgColor }]}>

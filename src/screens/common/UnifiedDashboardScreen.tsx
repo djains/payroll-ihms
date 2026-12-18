@@ -2556,6 +2556,20 @@ export const UnifiedDashboardScreen: React.FC = () => {
                 zIndex: isBranchOpen ? 45 : 20,
               }}
             >
+              {isBranchOpen && (
+                <TouchableOpacity
+                  activeOpacity={1}
+                  onPress={() => setIsBranchOpen(false)}
+                  style={{
+                    position: 'absolute',
+                    top: -2000,
+                    bottom: -2000,
+                    left: -2000,
+                    right: -2000,
+                    zIndex: 1,
+                  }}
+                />
+              )}
               <View
                 style={{
                   backgroundColor: '#FFFFFF',
@@ -2749,7 +2763,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
             progressBackgroundColor="#FFFFFF"
           />
         }
-        contentContainerStyle={[styles.container, { paddingBottom: Math.max(insets.bottom + ms(48), ms(64)) }]}
+        contentContainerStyle={[styles.container, { paddingBottom: Math.max(insets.bottom + ms(16), ms(24)) }]}
       >
       {/* Balanced Light-Blush Hero Banner (Reference Design, Full Width Edge-to-Edge) */}
       <View
@@ -2828,25 +2842,25 @@ export const UnifiedDashboardScreen: React.FC = () => {
               </View>
             </TouchableOpacity>
 
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(8), flexShrink: 0, zIndex: 5 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(6), flexShrink: 0, zIndex: 5 }}>
               <TouchableOpacity
-                style={[styles.bellButton, { width: ms(38), height: ms(38), borderRadius: ms(19), backgroundColor: '#FFFFFF', borderColor: '#F2C6C6' }]}
+                style={[styles.bellButton, { width: ms(34), height: ms(34), borderRadius: ms(17), backgroundColor: '#FFFFFF', borderColor: '#F2C6C6' }]}
                 onPress={() => setPolicyInfoModalVisible(true)}
                 activeOpacity={0.7}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 accessibilityLabel="Attendance Policy Info"
               >
-                <Ionicons name="information-circle" size={ms(21)} color="#C62828" />
+                <Ionicons name="information-circle" size={ms(19)} color="#C62828" />
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.bellButton, { width: ms(38), height: ms(38), borderRadius: ms(19), backgroundColor: '#FFFFFF', borderColor: '#F2C6C6' }]}
+                style={[styles.bellButton, { width: ms(34), height: ms(34), borderRadius: ms(17), backgroundColor: '#FFFFFF', borderColor: '#F2C6C6' }]}
                 onPress={() => navigate('Notifications')}
                 activeOpacity={0.7}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 accessibilityLabel="View Notifications"
               >
-                <AppIcon name="bell" size={ms(18)} color="#334155" />
+                <AppIcon name="bell" size={ms(17)} color="#334155" />
                 {unreadCount > 0 && (
                   <View style={styles.bellBadge}>
                     <Text style={styles.bellBadgeText}>
@@ -2857,7 +2871,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.logoutButton, { width: ms(38), height: ms(38), borderRadius: ms(19), backgroundColor: '#FFFFFF', borderColor: '#F2C6C6' }]}
+                style={[styles.logoutButton, { width: ms(34), height: ms(34), borderRadius: ms(17), backgroundColor: '#FFFFFF', borderColor: '#F2C6C6' }]}
                 onPress={() => setLogoutModalVisible(true)}
                 activeOpacity={0.7}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
