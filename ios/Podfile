@@ -39,6 +39,7 @@ target 'IH' do
         if target.name == 'react-native-image-picker'
           cfg.build_settings['OTHER_LDFLAGS'] ||= ['$(inherited)']
           cfg.build_settings['OTHER_LDFLAGS'] << '-framework' << 'MobileCoreServices' unless cfg.build_settings['OTHER_LDFLAGS'].include?('MobileCoreServices')
+          cfg.build_settings['OTHER_LDFLAGS'] << '-framework' << 'UniformTypeIdentifiers' unless cfg.build_settings['OTHER_LDFLAGS'].include?('UniformTypeIdentifiers')
         end
       end
     end
