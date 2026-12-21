@@ -29,8 +29,18 @@ export const UpdatePromptModal: React.FC = () => {
     return null;
   }
 
-  const currentVer = updateInfo?.currentVersionName || '2.0';
-  const newVerCode = updateInfo?.availableVersionCode || 2;
+  const currentVerName = updateInfo?.currentVersionName;
+  const currentVerCode = updateInfo?.currentVersionCode;
+  const newVerCode = updateInfo?.availableVersionCode;
+
+  const installedLabel = currentVerName
+    ? currentVerCode
+      ? `v${currentVerName} (${currentVerCode})`
+      : `v${currentVerName}`
+    : currentVerCode
+      ? `Code ${currentVerCode}`
+      : '—';
+  const playStoreLabel = newVerCode ? `Code ${newVerCode}` : 'Latest';
 
   const handleUpdatePress = async () => {
     if (isDownloaded) {
@@ -59,46 +69,24 @@ export const UpdatePromptModal: React.FC = () => {
 
               {/* Title & Subtitle */}
               <Text style={styles.title}>
-                {isDownloaded ? 'Update Ready to Install!' : 'New Update on Play Store!'}
+                {isDownloaded ? 'Update Ready to Install' : 'Update Available'}
               </Text>
               <Text style={styles.subtitle}>
                 {isDownloaded
-                  ? 'The latest update has been downloaded in the background. Restart to apply now.'
-                  : 'A newer version of NG GLOBAL is available on Google Play Store with critical fixes & speed improvements.'}
+                  ? 'The update has been downloaded. Restart the app to finish installing.'
+                  : 'A newer version of this app is available on Google Play Store. Please update to get the latest release.'}
               </Text>
 
               {/* Version Comparison Tag */}
-              <View style={styles.versionPillRow}>
-                <Text style={styles.versionPillText}>
-                  Installed: <Text style={{ color: '#64748B' }}>v{currentVer}</Text>
-                </Text>
-                <AppIcon name="chevronRight" size={14} color="#94A3B8" />
-                <Text style={styles.versionPillText}>
-                  Play Store: <Text style={styles.versionPillHighlight}>Build {newVerCode}</Text>
-                </Text>
-              </View>
-
-              {/* Feature Points */}
-              {!isDownloading && !isDownloaded && (
-                <View style={styles.featureBox}>
-                  <View style={styles.featureRow}>
-                    <View style={styles.featureCheckBadge}>
-                      <AppIcon name="check" size={11} color="#C62828" />
-                    </View>
-                    <Text style={styles.featureText}>Enhanced facial & geofence punch accuracy</Text>
-                  </View>
-                  <View style={styles.featureRow}>
-                    <View style={styles.featureCheckBadge}>
-                      <AppIcon name="check" size={11} color="#C62828" />
-                    </View>
-                    <Text style={styles.featureText}>Faster offline syncing & attendance reports</Text>
-                  </View>
-                  <View style={styles.featureRow}>
-                    <View style={styles.featureCheckBadge}>
-                      <AppIcon name="check" size={11} color="#C62828" />
-                    </View>
-                    <Text style={styles.featureText}>Critical security and stability updates</Text>
-                  </View>
+              {(currentVerName || currentVerCode || newVerCode) && (
+                <View style={styles.versionPillRow}>
+                  <Text style={styles.versionPillText}>
+                    Installed: <Text style={{ color: '#64748B' }}>{installedLabel}</Text>
+                  </Text>
+                  <AppIcon name="chevronRight" size={14} color="#94A3B8" />
+                  <Text style={styles.versionPillText}>
+                    Play Store: <Text style={styles.versionPillHighlight}>{playStoreLabel}</Text>
+                  </Text>
                 </View>
               )}
 
