@@ -1,8 +1,10 @@
 workflows:
   ios-release-ipa:
-    name: iOS Release IPA
+    name: iOS Release Signed IPA
     max_build_duration: 60
     instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Codemagic_IHMS
     environment:
       node: 20
       xcode: latest
@@ -10,6 +12,7 @@ workflows:
       vars:
         XCODE_WORKSPACE: "ios/IH.xcworkspace"
         XCODE_SCHEME: "IH"
+        BUNDLE_ID: "com.ngglobal"
     scripts:
       - name: Install npm dependencies
         script: |
@@ -17,10 +20,21 @@ workflows:
       - name: Install CocoaPods dependencies
         script: |
           cd ios && pod install
+      - name: Set up keychain to be used for codesigning
+        script: |
+          keychain initialize
+      - name: Fetch or create signing files from App Store Connect
+        script: |
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --create
+      - name: Add certificates to keychain
+        script: |
+          keychain add-certificates
       - name: Set up code signing settings on Xcode project
         script: |
           xcode-project use-profiles
-      - name: Build IPA for distribution
+      - name: Build signed IPA for distribution
         script: |
           xcode-project build-ipa \
             --workspace "$CM_BUILD_DIR/$XCODE_WORKSPACE" \
