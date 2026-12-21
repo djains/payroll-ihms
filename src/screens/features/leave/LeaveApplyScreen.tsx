@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, RefreshControl } from 'react-native';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { styles } from './LeaveApplyScreen.styles';
-import { AppScreenContainer, AppHeader, AppButton, AppTextInput, CustomAlertModal, CustomAlertButton } from '../../../components/common';
+import { AppScreenContainer, AppHeader, AppButton, AppTextInput, CustomAlertModal, CustomAlertButton, DatePickerModal } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
 import { showToast } from '../../../store/toastStore';
 import { colors } from '../../../theme/colors';
+import { ms } from '../../../theme/responsive';
 import { staffApi } from '../../../api';
 import { useTranslation } from '../../../i18n';
 import { parseFlexibleDate } from '../../../utils/dateUtils';
@@ -54,6 +56,7 @@ export const LeaveApplyScreen: React.FC = () => {
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
   // Custom Global Alert Card Modal State
+  const [datePickerField, setDatePickerField] = useState<'start' | 'end' | null>(null);
   const [alertConfig, setAlertConfig] = useState<{
     visible: boolean;
     title: string;
@@ -369,12 +372,17 @@ export const LeaveApplyScreen: React.FC = () => {
       {/* Hero Summary Card: Exactly 5 Days Remaining out of 6 Annual Quota */}
       <View style={styles.heroCard}>
         <View style={styles.heroHeaderRow}>
-          <Text style={styles.heroHeaderLabel}>
-            {isHindi ? 'कुल शेष अवकाश' : 'Total Remaining Balance'}
-          </Text>
-          <View style={styles.heroBadge}>
-            <Text style={styles.heroBadgeText}>
-              {isHindi ? `वार्षिक कोटा: ${summary.totalQuota} दिन` : `Annual Quota: ${summary.totalQuota} Days`}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(8), flex: 1, marginRight: ms(8) }}>
+            <View style={{ width: ms(32), height: ms(32), borderRadius: ms(10), backgroundColor: colors.primaryLight, borderWidth: 1, borderColor: 'rgba(198,40,40,0.18)', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <Ionicons name="calendar-outline" size={ms(16)} color={colors.primary} />
+            </View>
+            <Text style={[styles.heroHeaderLabel, { flexShrink: 1 }]} numberOfLines={2}>
+              {isHindi ? 'कुल शेष अवकाश' : 'Total Remaining Balance'}
+            </Text>
+          </View>
+          <View style={[styles.heroBadge, { flexShrink: 0 }]}>
+            <Text style={styles.heroBadgeText} numberOfLines={1}>
+              {isHindi ? `वार्षिक कोटा: ${summary.totalQuota} दिन` : `Quota: ${summary.totalQuota} Days`}
             </Text>
           </View>
         </View>
@@ -390,27 +398,36 @@ export const LeaveApplyScreen: React.FC = () => {
       {/* 3-Column Quota Breakdown Cards (Casual, Sick, Paid) */}
       <View style={styles.quotaGrid}>
         <View style={styles.quotaCard}>
-          <Text style={styles.quotaTitle}>{isHindi ? 'आकस्मिक (CL)' : 'Casual (CL)'}</Text>
-          <Text style={[styles.quotaVal, { color: '#2563EB' }]}>
+          <View style={{ width: ms(30), height: ms(30), borderRadius: ms(10), backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center', marginBottom: ms(6) }}>
+            <Ionicons name="sunny-outline" size={ms(15)} color="#2563EB" />
+          </View>
+          <Text style={styles.quotaTitle} numberOfLines={1} adjustsFontSizeToFit>{isHindi ? 'आकस्मिक (CL)' : 'Casual (CL)'}</Text>
+          <Text style={[styles.quotaVal, { color: '#2563EB' }]} numberOfLines={1} adjustsFontSizeToFit>
             {breakdown['CL']?.remaining ?? 0} / {breakdown['CL']?.quota ?? 0}
           </Text>
-          <Text style={styles.quotaSub}>{isHindi ? 'दिन शेष' : 'Days Left'}</Text>
+          <Text style={styles.quotaSub} numberOfLines={1}>{isHindi ? 'दिन शेष' : 'Days Left'}</Text>
         </View>
 
         <View style={styles.quotaCard}>
-          <Text style={styles.quotaTitle}>{isHindi ? 'बीमारी (SL)' : 'Sick (SL)'}</Text>
-          <Text style={[styles.quotaVal, { color: '#D97706' }]}>
+          <View style={{ width: ms(30), height: ms(30), borderRadius: ms(10), backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center', marginBottom: ms(6) }}>
+            <Ionicons name="medkit-outline" size={ms(15)} color="#D97706" />
+          </View>
+          <Text style={styles.quotaTitle} numberOfLines={1} adjustsFontSizeToFit>{isHindi ? 'बीमारी (SL)' : 'Sick (SL)'}</Text>
+          <Text style={[styles.quotaVal, { color: '#D97706' }]} numberOfLines={1} adjustsFontSizeToFit>
             {breakdown['SL']?.remaining ?? 0} / {breakdown['SL']?.quota ?? 0}
           </Text>
-          <Text style={styles.quotaSub}>{isHindi ? 'दिन शेष' : 'Days Left'}</Text>
+          <Text style={styles.quotaSub} numberOfLines={1}>{isHindi ? 'दिन शेष' : 'Days Left'}</Text>
         </View>
 
         <View style={styles.quotaCard}>
-          <Text style={styles.quotaTitle}>{isHindi ? 'सवेतन (PL)' : 'Paid (PL)'}</Text>
-          <Text style={[styles.quotaVal, { color: '#16A34A' }]}>
+          <View style={{ width: ms(30), height: ms(30), borderRadius: ms(10), backgroundColor: '#DCFCE7', alignItems: 'center', justifyContent: 'center', marginBottom: ms(6) }}>
+            <Ionicons name="wallet-outline" size={ms(15)} color="#16A34A" />
+          </View>
+          <Text style={styles.quotaTitle} numberOfLines={1} adjustsFontSizeToFit>{isHindi ? 'सवेतन (PL)' : 'Paid (PL)'}</Text>
+          <Text style={[styles.quotaVal, { color: '#16A34A' }]} numberOfLines={1} adjustsFontSizeToFit>
             {breakdown['PL']?.remaining ?? 0} / {breakdown['PL']?.quota ?? 0}
           </Text>
-          <Text style={styles.quotaSub}>{isHindi ? 'दिन शेष' : 'Days Left'}</Text>
+          <Text style={styles.quotaSub} numberOfLines={1}>{isHindi ? 'दिन शेष' : 'Days Left'}</Text>
         </View>
       </View>
 
@@ -418,21 +435,21 @@ export const LeaveApplyScreen: React.FC = () => {
         <View style={styles.card}>
           {/* Selected Leave Quota Context Banner */}
           <View style={styles.balanceBox}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.balanceLabel}>
+            <View style={{ flex: 1, marginRight: ms(8) }}>
+              <Text style={styles.balanceLabel} numberOfLines={1} adjustsFontSizeToFit>
                 {isHindi
                   ? `${selectedLeaveMeta?.labelHi || selectedType} कोटा`
                   : `${selectedLeaveMeta?.label || selectedType} Quota`}
               </Text>
-              <Text style={styles.balanceSub}>
+              <Text style={styles.balanceSub} numberOfLines={2}>
                 {isHindi
                   ? `इस वर्ष ${maxAllowed} में से ${balRemaining} दिन उपलब्ध`
                   : `${balRemaining} of ${maxAllowed} Days Available this Year`}
               </Text>
             </View>
-            <View style={styles.quotaBadge}>
-              <Text style={[styles.balanceVal, { color: brandColor }]}>
-                {isHindi ? `${balRemaining} दिन शेष` : `${balRemaining} Days Left`}
+            <View style={[styles.quotaBadge, { flexShrink: 0 }]}>
+              <Text style={[styles.balanceVal, { color: brandColor }]} numberOfLines={1} adjustsFontSizeToFit>
+                {isHindi ? `${balRemaining} दिन शेष` : `${balRemaining} Left`}
               </Text>
             </View>
           </View>
@@ -449,11 +466,18 @@ export const LeaveApplyScreen: React.FC = () => {
                   style={[styles.typeBtn, isSelected && { backgroundColor: brandColor, borderColor: brandColor }]}
                   activeOpacity={0.7}
                 >
-                  <Text style={[styles.typeText, isSelected && styles.typeTextActive]}>
+                  <Text
+                    style={[styles.typeText, isSelected && styles.typeTextActive]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
                     {isHindi ? lt.shortHi : lt.label.split(' ')[0]} ({lt.code})
                   </Text>
                   <View style={[styles.typePill, isSelected && styles.typePillActive]}>
-                    <Text style={[styles.typePillText, isSelected && styles.typePillTextActive]}>
+                    <Text
+                      style={[styles.typePillText, isSelected && styles.typePillTextActive]}
+                      numberOfLines={1}
+                    >
                       {isHindi ? `${rem} शेष` : `${rem} left`}
                     </Text>
                   </View>
@@ -466,21 +490,83 @@ export const LeaveApplyScreen: React.FC = () => {
             label={isHindi ? 'रिपोर्टिंग अधिकारी' : 'Reporting Officer'}
             value={reportingOfficer}
             editable={false}
-            iconLeft="person"
+            iconLeft="ion:person-outline"
           />
 
-          <AppTextInput
-            label={isHindi ? 'प्रारंभ तिथि (DD/MM/YYYY)' : 'Start Date (DD/MM/YYYY)'}
-            value={startDate}
-            onChangeText={setStartDate}
-            iconLeft="calendar"
-          />
+          <View style={{ marginBottom: ms(12) }}>
+            <Text style={{ fontSize: ms(12), fontWeight: '700', color: colors.textSecondary, marginBottom: ms(6) }}>
+              {isHindi ? 'प्रारंभ तिथि' : 'Start Date'}
+            </Text>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setDatePickerField('start')}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: ms(12),
+                backgroundColor: colors.surface,
+                paddingHorizontal: ms(12),
+                height: ms(46),
+                gap: ms(10),
+              }}
+            >
+              <Ionicons name="calendar-outline" size={ms(18)} color={colors.textSecondary} />
+              <Text style={{ flex: 1, fontSize: ms(14), color: startDate ? colors.textPrimary : colors.textMuted, fontWeight: '500' }}>
+                {startDate || 'DD/MM/YYYY'}
+              </Text>
+              <Ionicons name="chevron-down" size={ms(16)} color={colors.textMuted} />
+            </TouchableOpacity>
+          </View>
 
-          <AppTextInput
-            label={isHindi ? 'समाप्ति तिथि (DD/MM/YYYY)' : 'End Date (DD/MM/YYYY)'}
-            value={endDate}
-            onChangeText={setEndDate}
-            iconLeft="calendar"
+          <View style={{ marginBottom: ms(12) }}>
+            <Text style={{ fontSize: ms(12), fontWeight: '700', color: colors.textSecondary, marginBottom: ms(6) }}>
+              {isHindi ? 'समाप्ति तिथि' : 'End Date'}
+            </Text>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setDatePickerField('end')}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: ms(12),
+                backgroundColor: colors.surface,
+                paddingHorizontal: ms(12),
+                height: ms(46),
+                gap: ms(10),
+              }}
+            >
+              <Ionicons name="calendar-outline" size={ms(18)} color={colors.textSecondary} />
+              <Text style={{ flex: 1, fontSize: ms(14), color: endDate ? colors.textPrimary : colors.textMuted, fontWeight: '500' }}>
+                {endDate || 'DD/MM/YYYY'}
+              </Text>
+              <Ionicons name="chevron-down" size={ms(16)} color={colors.textMuted} />
+            </TouchableOpacity>
+          </View>
+
+          <DatePickerModal
+            visible={datePickerField !== null}
+            onClose={() => setDatePickerField(null)}
+            initialDate={datePickerField === 'end' ? endDate : startDate}
+            title={
+              datePickerField === 'end'
+                ? (isHindi ? 'समाप्ति तिथि चुनें' : 'Select End Date')
+                : (isHindi ? 'प्रारंभ तिथि चुनें' : 'Select Start Date')
+            }
+            minYear={new Date().getFullYear() - 1}
+            maxYear={new Date().getFullYear() + 2}
+            onSelect={(_formatted, selectedDate) => {
+              const ddmmyyyy = `${String(selectedDate.getDate()).padStart(2, '0')}/${String(selectedDate.getMonth() + 1).padStart(2, '0')}/${selectedDate.getFullYear()}`;
+              if (datePickerField === 'start') {
+                setStartDate(ddmmyyyy);
+              } else if (datePickerField === 'end') {
+                setEndDate(ddmmyyyy);
+              }
+              setDatePickerField(null);
+            }}
           />
 
           <AppTextInput
@@ -488,7 +574,7 @@ export const LeaveApplyScreen: React.FC = () => {
             placeholder={isHindi ? 'उदा. गृहनगर में पारिवारिक समारोह में शामिल होना' : 'e.g. Attending family function in hometown'}
             value={reason}
             onChangeText={setReason}
-            iconLeft="document"
+            iconLeft="ion:document-text-outline"
             multiline
           />
 
@@ -499,7 +585,7 @@ export const LeaveApplyScreen: React.FC = () => {
                 : (isHindi ? 'अवकाश अनुरोध सबमिट करें' : 'Submit Leave Request')
             }
             onPress={handleSubmitLeave}
-            iconLeft="check"
+            iconLeft="ion:paper-plane-outline"
             style={styles.submitBtn}
             customColor={brandColor}
             disabled={submitting}

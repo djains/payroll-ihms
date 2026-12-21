@@ -109,7 +109,9 @@ class ApiClient {
         const pathPart = urlOrPath.replace(/^https?:\/\/[^\/]+/, '');
         resolvedUri = `${base}${pathPart.startsWith('/') ? pathPart : `/${pathPart}`}`;
       } else {
-        resolvedUri = urlOrPath;
+        resolvedUri = urlOrPath.startsWith('http://')
+          ? `https://${urlOrPath.slice('http://'.length)}`
+          : urlOrPath;
       }
     } else {
       const mediaIdx = urlOrPath.indexOf('/media/');
@@ -176,7 +178,8 @@ class ApiClient {
         path.startsWith('/api/attendance/android-punch') ||
         path.startsWith('/api/attendance/break-punch') ||
         path.startsWith('/api/attendance/mobile-settings') ||
-        path.startsWith('/api/attendance/tracking/'))
+        path.startsWith('/api/attendance/tracking/') ||
+        path.startsWith('/api/auth/delete-account'))
     ) {
       headers['X-API-Key'] = ANDROID_API_KEY;
     }

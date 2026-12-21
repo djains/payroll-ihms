@@ -2121,18 +2121,18 @@ export const UnifiedDashboardScreen: React.FC = () => {
       targetScreen: 'LeaveApply',
       requiredMenus: ['Leave Apply'],
     },
-    // 3b. Attendance Query
-    {
-      id: 'attendance_query',
-      title: 'Attendance Query',
-      getSubtitle: () => 'Missed Punch',
-      icon: 'calendar',
-      bgColor: '#FEF3C7',
-      iconColor: '#D97706',
-      badgeColor: '#B45309',
-      targetScreen: 'AttendanceQuery',
-      requiredMenus: ['Attendance Sheet', 'Android Attendance Logs'],
-    },
+    // 3b. Attendance Query (temporarily hidden)
+    // {
+    //   id: 'attendance_query',
+    //   title: 'Attendance Query',
+    //   getSubtitle: () => 'Missed Punch',
+    //   icon: 'calendar',
+    //   bgColor: '#FEF3C7',
+    //   iconColor: '#D97706',
+    //   badgeColor: '#B45309',
+    //   targetScreen: 'AttendanceQuery',
+    //   requiredMenus: ['Attendance Sheet', 'Android Attendance Logs'],
+    // },
     // 4. KYC Dossier
     {
       id: 'kyc',
@@ -2439,18 +2439,18 @@ export const UnifiedDashboardScreen: React.FC = () => {
       targetScreen: 'CompanyWorkImagesReview',
       isAvailable: () => isCompanyAdmin,
     },
-    // 28. Attendance Query Review (Company Admin)
-    {
-      id: 'admin_attendance_query',
-      title: 'Query Review',
-      getSubtitle: () => 'Punch Corrections',
-      icon: 'calendar',
-      bgColor: '#FEF3C7',
-      iconColor: '#D97706',
-      badgeColor: '#B45309',
-      targetScreen: 'AttendanceQueryAdmin',
-      isAvailable: () => isCompanyAdmin,
-    },
+    // 28. Attendance Query Review (Company Admin) (temporarily hidden)
+    // {
+    //   id: 'admin_attendance_query',
+    //   title: 'Query Review',
+    //   getSubtitle: () => 'Punch Corrections',
+    //   icon: 'calendar',
+    //   bgColor: '#FEF3C7',
+    //   iconColor: '#D97706',
+    //   badgeColor: '#B45309',
+    //   targetScreen: 'AttendanceQueryAdmin',
+    //   isAvailable: () => isCompanyAdmin,
+    // },
     // 29. Assign Tasks (Company Admin)
     {
       id: 'admin_assign_tasks',
@@ -2488,7 +2488,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
         'admin_workers_list',
         'admin_attendance_review',
         'admin_work_images_review',
-        'admin_attendance_query',
+        // 'admin_attendance_query', // temporarily hidden
         'admin_assign_tasks',
         'admin_salary_slips',
         'admin_doc_verify',

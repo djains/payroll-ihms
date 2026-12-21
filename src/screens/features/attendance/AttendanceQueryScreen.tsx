@@ -6,7 +6,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {
-  AppScreenContainer, AppHeader, AppTextInput, CustomAlertModal,
+  AppScreenContainer, AppHeader, AppTextInput, CustomAlertModal, DatePickerModal,
 } from '../../../components/common';
 import { useNavigation } from '../../../navigation/navigationContext';
 import { useAuthStore } from '../../../store/authStore';
@@ -49,6 +49,7 @@ export const AttendanceQueryScreen: React.FC = () => {
 
   // Form state
   const [date, setDate]         = useState(todayISO());
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [inTime, setInTime]     = useState('09:00');
   const [outTime, setOutTime]   = useState('18:00');
   const [reason, setReason]     = useState('');
@@ -153,7 +154,49 @@ export const AttendanceQueryScreen: React.FC = () => {
               </View>
             </View>
 
-            <AppTextInput label={isHindi ? 'दिनांक (YYYY-MM-DD) *' : 'Date (YYYY-MM-DD) *'} placeholder="2026-01-15" value={date} onChangeText={(v) => { setDate(v); if (errors.date) setErrors(p => ({ ...p, date: '' })); }} iconLeft="ion:calendar-outline" error={errors.date} />
+            <View style={{ marginBottom: ms(12) }}>
+              <Text style={{ fontSize: fontSizes.xs, fontWeight: '700', color: '#334155', marginBottom: ms(6) }}>
+                {isHindi ? 'दिनांक *' : 'Date *'}
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setShowDatePicker(true)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  borderWidth: 1,
+                  borderColor: errors.date ? '#EF4444' : '#E2E8F0',
+                  borderRadius: ms(12),
+                  backgroundColor: '#FFFFFF',
+                  paddingHorizontal: ms(12),
+                  height: ms(46),
+                  gap: ms(10),
+                }}
+              >
+                <Ionicons name="calendar-outline" size={ms(18)} color="#64748B" />
+                <Text style={{ flex: 1, fontSize: fontSizes.sm, color: date ? '#0F172A' : '#94A3B8', fontWeight: '500' }}>
+                  {date || 'YYYY-MM-DD'}
+                </Text>
+                <Ionicons name="chevron-down" size={ms(16)} color="#94A3B8" />
+              </TouchableOpacity>
+              {errors.date ? (
+                <Text style={{ fontSize: fontSizes.xxs + 1, color: '#EF4444', marginTop: ms(4) }}>{errors.date}</Text>
+              ) : null}
+            </View>
+            <DatePickerModal
+              visible={showDatePicker}
+              onClose={() => setShowDatePicker(false)}
+              initialDate={date}
+              title={isHindi ? 'दिनांक चुनें' : 'Select Date'}
+              minYear={2020}
+              maxYear={new Date().getFullYear() + 1}
+              onSelect={(_formatted, selectedDate) => {
+                const iso = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
+                setDate(iso);
+                if (errors.date) setErrors(p => ({ ...p, date: '' }));
+                setShowDatePicker(false);
+              }}
+            />
             <View style={{ flexDirection: 'row', gap: ms(10) }}>
               <View style={{ flex: 1 }}>
                 <AppTextInput label={isHindi ? 'IN समय (HH:MM) *' : 'In Time (HH:MM) *'} placeholder="09:00" value={inTime} onChangeText={(v) => { setInTime(v); if (errors.inTime) setErrors(p => ({ ...p, inTime: '' })); }} iconLeft="ion:log-in-outline" keyboardType="numbers-and-punctuation" error={errors.inTime} />

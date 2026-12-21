@@ -830,15 +830,23 @@ export const GeofencePunchScreen: React.FC = () => {
       LiveLoc.getAccurateLocation(PUNCH_TARGET_ACCURACY_M, PUNCH_GPS_MAX_WAIT_MS)
         .then((fix: NativeGpsFix) => applyNativeFix({ ...fix, final: true }))
         .catch((err: any) => {
-          if (currentLat !== null) return; // an earlier fix is still usable
           const isDenied = err?.code === 'NO_PERMISSION';
           const msg = isDenied
             ? (isHindi
               ? 'GPS अनुमति नहीं दी गई है। कृपया लोकेशन अनुमति दें।'
               : 'GPS permission not given. Please allow Location permission.')
             : (isHindi
-              ? 'GPS बंद या अनुपलब्ध है। कृपया डिवाइस की लोकेशन चालू करें।'
-              : 'GPS is off or unavailable. Please turn ON device Location.');
+              ? 'GPS बंद है। कृपया अपने फोन की लोकेशन (GPS) चालू करें।'
+              : 'GPS is off. Please turn ON your phone Location (GPS).');
+          showToast({
+            type: 'error',
+            title: isDenied
+              ? (isHindi ? 'GPS अनुमति अस्वीकृत' : 'GPS Permission Denied')
+              : (isHindi ? 'GPS बंद है' : 'GPS is Off'),
+            message: msg,
+            duration: 3500,
+          });
+          if (currentLat !== null) return; // an earlier fix is still usable
           setGpsLoading(false);
           setGpsError(msg);
         })

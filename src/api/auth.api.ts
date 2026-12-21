@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { API_ENDPOINTS, ANDROID_API_KEY } from './config';
+import { API_ENDPOINTS } from './config';
 
 export interface BackendUserRole {
   id: number;
@@ -132,13 +132,20 @@ export const authApi = {
    * Request Forgot Password (live payroll.coreal.in flow) -> POST /api/auth/forgot-password/
    */
   async requestForgotPassword(loginId: string, mobile: string) {
-    return apiClient.post<{ detail?: string; message?: string; status?: string }>(
+    const res = await apiClient.post<{ detail?: string; message?: string; status?: string }>(
       '/api/auth/forgot-password/',
       {
         login_id: loginId.trim(),
         mobile: mobile.trim(),
       }
     );
+    if (!res.success && res.status === 429) {
+      return {
+        ...res,
+        error: 'Too many attempts. Please wait a few minutes and try again.',
+      };
+    }
+    return res;
   },
 
   /**
@@ -158,15 +165,21 @@ export const authApi = {
    * Self-service Soft Delete Account from App -> POST /api/auth/delete-account/
    */
   async deleteAccount(payload: { login_id: string; password: string; reason?: string }) {
-    return apiClient.post<{ status?: string; message?: string; detail?: string }>(
+    const res = await apiClient.post<{ status?: string; message?: string; detail?: string }>(
       '/api/auth/delete-account/',
       {
         login_id: payload.login_id.trim(),
         password: payload.password,
         ...(payload.reason?.trim() ? { reason: payload.reason.trim() } : {}),
-      },
-      { 'X-API-Key': ANDROID_API_KEY }
+      }
     );
+    if (!res.success && res.status === 429) {
+      return {
+        ...res,
+        error: 'Too many attempts. Please wait a few minutes and try again.',
+      };
+    }
+    return res;
   },
 };
 
