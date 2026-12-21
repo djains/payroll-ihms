@@ -36,6 +36,10 @@ target 'IH' do
         if current < 15.1
           cfg.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.1'
         end
+        if target.name == 'react-native-image-picker'
+          cfg.build_settings['OTHER_LDFLAGS'] ||= ['$(inherited)']
+          cfg.build_settings['OTHER_LDFLAGS'] << '-framework' << 'MobileCoreServices' unless cfg.build_settings['OTHER_LDFLAGS'].include?('MobileCoreServices')
+        end
       end
     end
   end
