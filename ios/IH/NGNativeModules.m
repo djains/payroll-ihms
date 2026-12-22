@@ -298,12 +298,17 @@ RCT_EXPORT_METHOD(getPermissionStatus:(RCTPromiseResolveBlock)resolve rejecter:(
 
 RCT_EXPORT_METHOD(requestLocationPermission:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 {
-  if ([self authStatus] != kCLAuthorizationStatusNotDetermined) {
+  CLAuthorizationStatus status = [self authStatus];
+  if (status == kCLAuthorizationStatusAuthorizedAlways || status == kCLAuthorizationStatusDenied || status == kCLAuthorizationStatusRestricted) {
     resolve([self locationStatusString]);
     return;
   }
   [_authResolvers addObject:resolve];
-  [self.manager requestWhenInUseAuthorization];
+  if (status == kCLAuthorizationStatusAuthorizedWhenInUse) {
+    [self.manager requestAlwaysAuthorization];
+  } else {
+    [self.manager requestWhenInUseAuthorization];
+  }
 }
 
 RCT_EXPORT_METHOD(requestCameraPermission:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)

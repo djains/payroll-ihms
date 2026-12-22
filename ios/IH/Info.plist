@@ -40,6 +40,8 @@
 	<string>NG Global uses the camera to take your attendance selfie at the work site and to photograph documents, receipts and work-proof photos that you submit to your employer.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>NG Global uses your location to check that you are at your assigned work site when you mark attendance, and to show your position on the site map.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>NG Global uses your location in the background during your active shift to maintain accurate live duty tracking and site presence alerts.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>NG Global saves salary slips and images you choose to keep to your Photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
@@ -74,6 +76,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
+		<string>location</string>
 	</array>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
