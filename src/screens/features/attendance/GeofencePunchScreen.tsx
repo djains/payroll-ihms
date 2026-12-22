@@ -26,7 +26,6 @@ import { useNavigation } from '../../../navigation/navigationContext';
 import { useAuthStore } from '../../../store/authStore';
 import { useShiftTrackingStore, WorkMode, getPersistedWorkModeForToday } from '../../../store/shiftTrackingStore';
 import { showToast } from '../../../store/toastStore';
-import { requestIosLocationPermission, requestIosCameraPermission } from '../../../services/permission.service';
 import { staffApi } from '../../../api/staff.api';
 import { apiClient } from '../../../api/client';
 import { colors } from '../../../theme/colors';
@@ -36,11 +35,9 @@ import { useTranslation } from '../../../i18n';
 // Fallback radius if not specified by unit master
 const DEFAULT_GEOFENCE_RADIUS = 50; // metres
 
-// Native fast + accurate GPS (Android FusedLocation, iOS CoreLocation in ios/IH/NGNativeModules.m),
-// with a fake/simulated-location flag on both. Falls back to the WebView geolocation if the module is missing.
+// Native fast + accurate GPS (Android FusedLocation). Falls back to the WebView geolocation elsewhere.
 const LiveLoc = NativeModules.LiveLocationModule;
-const USE_NATIVE_GPS =
-  (Platform.OS === 'android' || Platform.OS === 'ios') && typeof LiveLoc?.getAccurateLocation === 'function';
+const USE_NATIVE_GPS = Platform.OS === 'android' && typeof LiveLoc?.getAccurateLocation === 'function';
 const PUNCH_TARGET_ACCURACY_M = 20; // stop searching once this good
 const PUNCH_GPS_MAX_WAIT_MS = 15000; // otherwise use the best fix after this long
 const MAX_PUNCH_ACCURACY_ONSITE_M = 50; // geofence decisions need a reasonably good fix
@@ -694,28 +691,6 @@ export const GeofencePunchScreen: React.FC = () => {
 
   // ─── Request Permissions ─────────────────────────────────────────────
   const requestAndroidPermissions = async (): Promise<boolean> => {
-    if (Platform.OS === 'ios') {
-      // iOS shows its own "Allow While Using App" prompt the first time.
-      const loc = await requestIosLocationPermission();
-      if (loc !== 'granted') {
-        const msg = isHindi
-          ? 'लोकेशन अनुमति बंद है। कृपया Settings > NG Global > Location में "While Using the App" चुनें।'
-          : 'Location access is off. Please turn it on in Settings > NG Global > Location ("While Using the App").';
-        setGpsLoading(false);
-        setGpsError(msg);
-        showToast({
-          type: 'error',
-          title: isHindi ? 'GPS अनुमति नहीं दी गई' : 'Location Permission Needed',
-          message: msg,
-          duration: 4000,
-        });
-        return false;
-      }
-      setTimeout(() => {
-        refreshGpsLocation();
-      }, 300);
-      return true;
-    }
     if (Platform.OS !== 'android') return true;
     try {
       const perms = [
@@ -855,15 +830,23 @@ export const GeofencePunchScreen: React.FC = () => {
       LiveLoc.getAccurateLocation(PUNCH_TARGET_ACCURACY_M, PUNCH_GPS_MAX_WAIT_MS)
         .then((fix: NativeGpsFix) => applyNativeFix({ ...fix, final: true }))
         .catch((err: any) => {
-          if (currentLat !== null) return; // an earlier fix is still usable
           const isDenied = err?.code === 'NO_PERMISSION';
           const msg = isDenied
             ? (isHindi
               ? 'GPS अनुमति नहीं दी गई है। कृपया लोकेशन अनुमति दें।'
               : 'GPS permission not given. Please allow Location permission.')
             : (isHindi
-              ? 'GPS बंद या अनुपलब्ध है। कृपया डिवाइस की लोकेशन चालू करें।'
-              : 'GPS is off or unavailable. Please turn ON device Location.');
+              ? 'GPS बंद है। कृपया अपने फोन की लोकेशन (GPS) चालू करें।'
+              : 'GPS is off. Please turn ON your phone Location (GPS).');
+          showToast({
+            type: 'error',
+            title: isDenied
+              ? (isHindi ? 'GPS अनुमति अस्वीकृत' : 'GPS Permission Denied')
+              : (isHindi ? 'GPS बंद है' : 'GPS is Off'),
+            message: msg,
+            duration: 3500,
+          });
+          if (currentLat !== null) return; // an earlier fix is still usable
           setGpsLoading(false);
           setGpsError(msg);
         })
@@ -878,20 +861,6 @@ export const GeofencePunchScreen: React.FC = () => {
 
   // ─── Open Front Camera for Selfie Only (NO Gallery) ─────────────────
   const openCamera = async () => {
-    if (Platform.OS === 'ios') {
-      const cam = await requestIosCameraPermission();
-      if (cam === 'denied') {
-        showToast({
-          type: 'error',
-          title: isHindi ? 'कैमरा अनुमति नहीं दी गई' : 'Camera Permission Needed',
-          message: isHindi
-            ? 'सेल्फी के लिए Settings > NG Global > Camera चालू करें।'
-            : 'Turn on Settings > NG Global > Camera to take the attendance selfie.',
-          duration: 4000,
-        });
-        return;
-      }
-    }
     if (Platform.OS === 'android') {
       const camGranted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA);
       if (camGranted !== PermissionsAndroid.RESULTS.GRANTED) {

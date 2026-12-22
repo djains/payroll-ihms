@@ -77,6 +77,15 @@ export const ProfileScreen: React.FC = () => {
           saveToPhotos: false,
         },
         async (response) => {
+          if (response.didCancel) return;
+          if (response.errorCode || response.errorMessage) {
+            showToast({
+              type: 'error',
+              title: 'Camera Error',
+              message: response.errorMessage || `Could not open camera (${response.errorCode}).`,
+            });
+            return;
+          }
           if (response.assets && response.assets.length > 0) {
             const asset = response.assets[0];
             if (asset.uri) {
@@ -100,6 +109,15 @@ export const ProfileScreen: React.FC = () => {
           includeBase64: true,
         },
         async (response) => {
+          if (response.didCancel) return;
+          if (response.errorCode || response.errorMessage) {
+            showToast({
+              type: 'error',
+              title: 'Gallery Error',
+              message: response.errorMessage || `Could not open gallery (${response.errorCode}).`,
+            });
+            return;
+          }
           if (response.assets && response.assets.length > 0) {
             const asset = response.assets[0];
             if (asset.uri) {
@@ -136,12 +154,6 @@ export const ProfileScreen: React.FC = () => {
       cachedProfileData.avatarSource = newSrc;
     }
 
-    showToast({
-      type: 'success',
-      title: 'Profile Photo Updated',
-      message: 'Photo updated and syncing with web portal...',
-    });
-
     // Dual-sync to backend database so photo saves in Web Portal (Employee Master & Docs)
     try {
       if (empCode) {
@@ -149,26 +161,46 @@ export const ProfileScreen: React.FC = () => {
 
         // 1. Upload via modern EmployeeDocument API (for Web Employee Master Documents tab)
         uploadPromises.push(
-          staffApi
-            .uploadEmployeeDoc(
-              empCode,
-              'Original Photo(Passport Size)',
-              uri,
-              `photo_${empCode}.jpg`
-            )
-            .catch((err) => console.warn('[ProfileScreen] Employee doc upload note:', err))
+          staffApi.uploadEmployeeDoc(
+            empCode,
+            'Original Photo(Passport Size)',
+            uri,
+            `photo_${empCode}.jpg`
+          )
         );
 
         // 2. Upload via Mobile Service API (for Web Android Document Verification queue)
         if (base64) {
           uploadPromises.push(
-            staffApi
-              .uploadMobilePhoto(empCode, base64)
-              .catch((err) => console.warn('[ProfileScreen] Mobile photo upload note:', err))
+            staffApi.uploadMobilePhoto(empCode, base64)
           );
         }
 
-        await Promise.allSettled(uploadPromises);
+        const results = await Promise.allSettled(uploadPromises);
+        const anySucceeded = results.some(
+          (r) => r.status === 'fulfilled' && r.value && r.value.success !== false
+        );
+
+        if (anySucceeded) {
+          showToast({
+            type: 'success',
+            title: 'Profile Photo Updated',
+            message: 'Photo uploaded and synced with web portal.',
+          });
+        } else {
+          const firstErr = results.find(
+            (r) => r.status === 'rejected' || (r.status === 'fulfilled' && r.value?.success === false)
+          );
+          const errMsg =
+            firstErr?.status === 'rejected'
+              ? String(firstErr.reason?.message || firstErr.reason || 'Upload failed')
+              : String((firstErr as PromiseFulfilledResult<any>)?.value?.error || 'Could not upload photo to server.');
+          showToast({
+            type: 'error',
+            title: 'Photo Upload Failed',
+            message: errMsg,
+          });
+        }
 
         // Re-fetch the saved server photo URL and bust image cache so Profile & Dashboard show the updated photo
         try {
@@ -600,32 +632,36 @@ export const ProfileScreen: React.FC = () => {
           return `${String(h12).padStart(2, '0')}:${String(min).padStart(2, '0')} ${period}`;
         };
 
-        // 1. Check /api/mobile/GetEmployeeShift/ for exact assigned shift_from & shift_to
-        if (
-          !newProf?.shift_time ||
-          newProf.shift_time.toLowerCase().includes('flexible') ||
-          !newProf.shift_time.includes('-')
-        ) {
-          try {
-            const empShiftRes = await staffApi.getEmployeeShift(empCode);
-            if (empShiftRes.success && empShiftRes.data) {
-              const sd = empShiftRes.data;
-              const todayStr = new Date().toISOString().split('T')[0];
-              const dayMatch = sd.today?.shift_from && sd.today?.shift_to
-                ? sd.today
-                : sd.days?.find((d) => d.date === todayStr && d.shift_from && d.shift_to) ||
-                  sd.days?.find((d) => d.shift_from && d.shift_to);
-              const shiftObj = dayMatch || sd.shifts?.find((s) => s.shift_from && s.shift_to);
-              if (shiftObj?.shift_from && shiftObj?.shift_to) {
-                const label = `${formatTime12(shiftObj.shift_from)} - ${formatTime12(shiftObj.shift_to)}`;
-                newProf = {
-                  ...newProf,
-                  shift_time: shiftObj.shift_name ? `${label} (${shiftObj.shift_name})` : label,
-                };
-              }
+        // 1. Always check /api/mobile/GetEmployeeShift/ FIRST for exact assigned shift_from & shift_to
+        try {
+          const empShiftRes = await staffApi.getEmployeeShift(empCode);
+          if (empShiftRes.success && empShiftRes.data) {
+            const sd = empShiftRes.data;
+            const now = new Date();
+            const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            const dayEntry = sd.today || sd.days?.find((d) => d.date === todayStr || Number(d.day) === now.getDate()) || null;
+            let shiftObj: any = null;
+            if (dayEntry?.shift_from && dayEntry?.shift_to) {
+              shiftObj = dayEntry;
+            } else if (dayEntry?.shift_id != null && Array.isArray(sd.shifts)) {
+              shiftObj = sd.shifts.find((s) => String(s.id) === String(dayEntry.shift_id)) || null;
             }
-          } catch {}
-        }
+            if (shiftObj?.shift_from && shiftObj?.shift_to) {
+              const label = `${formatTime12(shiftObj.shift_from)} - ${formatTime12(shiftObj.shift_to)}`;
+              newProf = {
+                ...newProf,
+                shift_time: shiftObj.shift_name ? `${label} (${shiftObj.shift_name})` : label,
+              };
+            } else {
+              console.log('[ProfileScreen] GetEmployeeShift no exact match:', {
+                todayStr,
+                today: sd.today,
+                dayEntry,
+                shiftsCount: sd.shifts?.length || 0,
+              });
+            }
+          }
+        } catch {}
 
         // 2. Check /api/attendance/assignments/ & /api/attendance/policies/
         if (
@@ -640,27 +676,15 @@ export const ProfileScreen: React.FC = () => {
             );
             if (assignRes.success && assignRes.data) {
               const aList = Array.isArray(assignRes.data) ? assignRes.data : (assignRes.data as any).results || [];
-              const myAssign = aList.find((a: any) => String(a.emp_code).toLowerCase() === empCode.toLowerCase()) || aList[0];
+              const myAssign = aList.find((a: any) => String(a.emp_code || '').trim().toLowerCase() === empCode.trim().toLowerCase()) || null;
               if (myAssign?.policy_id) {
                 const polRes = await apiClient.get<any>(
                   `/api/attendance/policies/?policy_id=${encodeURIComponent(myAssign.policy_id)}`
                 );
                 if (polRes.success && polRes.data) {
                   const pList = Array.isArray(polRes.data) ? polRes.data : (polRes.data as any).results || [];
-                  pol = pList.find((p: any) => String(p.policy_id).trim() === String(myAssign.policy_id).trim()) || pList[0];
+                  pol = pList.find((p: any) => String(p.policy_id).trim() === String(myAssign.policy_id).trim()) || null;
                 }
-              }
-            }
-
-            // Fallback: check unit-level or company attendance policies if no direct assignment
-            if (!pol) {
-              const polUrl = newProf?.unit_code
-                ? `/api/attendance/policies/?unit_code=${encodeURIComponent(newProf.unit_code)}`
-                : '/api/attendance/policies/';
-              const polRes = await apiClient.get<any>(polUrl);
-              if (polRes.success && polRes.data) {
-                const pList = Array.isArray(polRes.data) ? polRes.data : (polRes.data as any).results || [];
-                pol = pList.find((p: any) => Array.isArray(p.shifts) && p.shifts.length > 0) || null;
               }
             }
 
@@ -712,14 +736,13 @@ export const ProfileScreen: React.FC = () => {
                 ? shiftsRes.data
                 : (shiftsRes.data as any).results || [];
               const rawIn = String(newProf?.shift_time || '').trim().slice(0, 5);
-              const matchedShift =
-                (rawIn &&
-                  sList.find(
+              const matchedShift = rawIn
+                ? sList.find(
                     (s) =>
                       String(s.shift_from || s.in_time || '').trim().startsWith(rawIn) &&
                       (s.shift_to || s.out_time)
-                  )) ||
-                sList.find((s) => (s.shift_from || s.in_time) && (s.shift_to || s.out_time));
+                  )
+                : null;
               if (matchedShift) {
                 const sIn = matchedShift.shift_from || matchedShift.in_time;
                 const sOut = matchedShift.shift_to || matchedShift.out_time;
@@ -785,6 +808,7 @@ export const ProfileScreen: React.FC = () => {
               ...newProf,
               ...meData.profile,
               emp_name: newProf?.emp_name || meData.profile?.emp_name,
+              shift_time: newProf?.shift_time || meData.profile?.shift_time,
             };
             console.log('[ProfileScreen] Shift Timing Debug:', {
           empCode,
@@ -1364,7 +1388,43 @@ export const ProfileScreen: React.FC = () => {
 
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>{t('standard_duty_hours')}</Text>
-              <Text style={styles.infoValue}>{profileScope?.working_hours || '—'}</Text>
+              <Text style={styles.infoValue}>
+                {(() => {
+                  const rawShift = profileData?.shift_time?.split('(')[0]?.trim() || '';
+                  const parts = rawShift.split('-').map((s: string) => s.trim());
+                  if (parts.length === 2 && parts[0] && parts[1]) {
+                    const parseMins = (tStr: string): number | null => {
+                      const m = tStr.match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+                      if (!m) return null;
+                      let h = parseInt(m[1], 10);
+                      const min = parseInt(m[2], 10);
+                      const ampm = m[3]?.toUpperCase();
+                      if (ampm === 'PM' && h < 12) h += 12;
+                      if (ampm === 'AM' && h === 12) h = 0;
+                      if (h > 23 || min > 59) return null;
+                      return h * 60 + min;
+                    };
+                    const startM = parseMins(parts[0]);
+                    const endM = parseMins(parts[1]);
+                    if (startM !== null && endM !== null) {
+                      let diff = endM - startM;
+                      if (diff <= 0) diff += 24 * 60;
+                      const hrs = Math.floor(diff / 60);
+                      const mins = diff % 60;
+                      return mins > 0 ? `${hrs} hrs ${mins} min` : `${hrs} hrs`;
+                    }
+                  }
+                  const wh = profileScope?.working_hours;
+                  if (wh !== undefined && wh !== null && String(wh).trim() !== '') {
+                    const num = parseFloat(String(wh));
+                    if (!isNaN(num) && num > 0) {
+                      return `${Number.isInteger(num) ? num : num.toFixed(1)} hrs`;
+                    }
+                    return String(wh);
+                  }
+                  return '—';
+                })()}
+              </Text>
             </View>
           </View>
         )}
