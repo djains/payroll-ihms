@@ -454,6 +454,25 @@ export const staffApi = {
   },
 
   /**
+   * Send remote WFH/OFFSITE alert (LOGOUT or GPS_OFF) -> POST /api/mobile/remote-alert/
+   */
+  async sendRemoteAlert(empCode: string, event: 'LOGOUT' | 'GPS_OFF') {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+    try {
+      return await apiClient.request(API_ENDPOINTS.MOBILE_REMOTE_ALERT, {
+        method: 'POST',
+        body: JSON.stringify({ emp_code: empCode, event }),
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } catch {
+      return { success: false, status: 0, error: 'Remote alert failed' };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  },
+
+  /**
    * Fetch Branch Coordinates from Mobile API -> GET /api/mobile/Getunit_Lattitude_Longtitude_Distance/?EMP_CODE=...
    */
   async getUnitCoords(empCode: string) {
