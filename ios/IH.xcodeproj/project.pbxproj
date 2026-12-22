@@ -11,6 +11,7 @@
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EE2CA45674006654EF /* SceneDelegate.swift */; };
+		761780F12CA45674006654F0 /* SessionCookieInterceptor.m in Sources */ = {isa = PBXBuildFile; fileRef = 761780F02CA45674006654F0 /* SessionCookieInterceptor.m */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		A7C1E0D2F3B4A5C6D7E8F901 /* NGNativeModules.m in Sources */ = {isa = PBXBuildFile; fileRef = A7C1E0D2F3B4A5C6D7E8F900 /* NGNativeModules.m */; };
 		A7C1E0D2F3B4A5C6D7E8F903 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = A7C1E0D2F3B4A5C6D7E8F902 /* GoogleService-Info.plist */; };
@@ -26,6 +27,7 @@
 		5DCACB8F33CDC322A6C60F78 /* libPods-IH.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-IH.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = IH/AppDelegate.swift; sourceTree = "<group>"; };
 		761780EE2CA45674006654EF /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = IH/SceneDelegate.swift; sourceTree = "<group>"; };
+		761780F02CA45674006654F0 /* SessionCookieInterceptor.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = SessionCookieInterceptor.m; path = IH/SessionCookieInterceptor.m; sourceTree = "<group>"; };
 		A7C1E0D2F3B4A5C6D7E8F900 /* NGNativeModules.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = NGNativeModules.m; path = IH/NGNativeModules.m; sourceTree = "<group>"; };
 		A7C1E0D2F3B4A5C6D7E8F902 /* GoogleService-Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = "GoogleService-Info.plist"; path = "IH/GoogleService-Info.plist"; sourceTree = "<group>"; };
 		A7C1E0D2F3B4A5C6D7E8F904 /* IH.entitlements */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.entitlements; name = IH.entitlements; path = IH/IH.entitlements; sourceTree = "<group>"; };
@@ -51,6 +53,7 @@
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
 				761780EE2CA45674006654EF /* SceneDelegate.swift */,
+				761780F02CA45674006654F0 /* SessionCookieInterceptor.m */,
 				A7C1E0D2F3B4A5C6D7E8F900 /* NGNativeModules.m */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				A7C1E0D2F3B4A5C6D7E8F902 /* GoogleService-Info.plist */,
@@ -258,6 +261,7 @@
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
 				761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */,
+				761780F12CA45674006654F0 /* SessionCookieInterceptor.m in Sources */,
 				A7C1E0D2F3B4A5C6D7E8F901 /* NGNativeModules.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

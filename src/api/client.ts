@@ -222,6 +222,15 @@ class ApiClient {
 
       if (contentType.includes('application/json')) {
         data = await response.json();
+        if (data && typeof data === 'object') {
+          const cookieFromPayload = data.session_cookie || (data.sessionid ? `sessionid=${data.sessionid}` : null);
+          if (cookieFromPayload) {
+            this.sessionCookie = cookieFromPayload;
+            if (data.csrf_token && !this.csrfToken) {
+              this.csrfToken = data.csrf_token;
+            }
+          }
+        }
       } else if (contentType.includes('application/pdf')) {
         data = await response.blob();
       } else {

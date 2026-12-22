@@ -3,6 +3,7 @@ import notifee, { AndroidImportance } from '@notifee/react-native';
 import {
   getMessaging,
   getToken,
+  registerDeviceForRemoteMessages,
   onMessage,
   onNotificationOpenedApp,
   getInitialNotification,
@@ -187,6 +188,9 @@ export async function initFcmNotifications(user: {
   const messagingInstance = getMessaging();
 
   try {
+    if (Platform.OS === 'ios') {
+      await registerDeviceForRemoteMessages(messagingInstance);
+    }
     const token = await getToken(messagingInstance);
 
     if (token) {
