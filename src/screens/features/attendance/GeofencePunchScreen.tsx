@@ -846,6 +846,12 @@ export const GeofencePunchScreen: React.FC = () => {
             message: msg,
             duration: 3500,
           });
+          if (!isDenied) {
+            const alertEmpCode = currentUser?.empCode || currentUser?.username;
+            if (alertEmpCode) {
+              staffApi.sendRemoteAlert(alertEmpCode, 'GPS_OFF').catch(() => {});
+            }
+          }
           if (currentLat !== null) return; // an earlier fix is still usable
           setGpsLoading(false);
           setGpsError(msg);

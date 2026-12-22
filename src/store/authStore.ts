@@ -761,6 +761,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (user && user.role !== 'SUPER_ADMIN' && user.role !== 'COMPANY_ADMIN') {
       const empCode = user.empCode || user.username;
       const compCode = user.companyId || (user.scope as any)?.comp_code || '';
+      if (empCode) {
+        import('../api/staff.api')
+          .then(({ staffApi }) => staffApi.sendRemoteAlert(empCode, 'LOGOUT'))
+          .catch(() => {});
+      }
       getDeviceId()
         .then((deviceId) => mobileSettingsApi.unlockDevice(empCode, deviceId, user.name, compCode))
         .catch(() => {});

@@ -59,6 +59,7 @@ export const API_ENDPOINTS = {
   ATTENDANCE_BREAK: '/api/attendance/break-punch/',
   MOBILE_SETTINGS: '/api/attendance/mobile-settings/',
   MOBILE_GPS_OFF_ALERT: '/api/mobile/gps-off-alert/',
+  MOBILE_REMOTE_ALERT: '/api/mobile/remote-alert/',
   MOBILE_MONTH_ATTENDANCE: '/api/mobile/Getemployeemonthattendances/',
   MOBILE_EMPLOYEE_SHIFT: '/api/mobile/GetEmployeeShift/',
   MOBILE_INOUT_TIME: '/api/mobile/GETINOUTTIME/',
