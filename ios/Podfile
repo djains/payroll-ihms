@@ -48,13 +48,19 @@ target 'IH' do
       agg.user_project.targets.each do |user_target|
         next unless user_target.name == 'IH'
         phase_name = '[RNVectorIcons] Copy Fonts to App Bundle'
-        next if user_target.shell_script_build_phases.any? { |p| p.name == phase_name }
-        phase = user_target.new_shell_script_build_phase(phase_name)
+        existing = user_target.shell_script_build_phases.find { |p| p.name == phase_name }
+        phase = existing || user_target.new_shell_script_build_phase(phase_name)
         phase.shell_script = <<~SH
-          if [ -d "${BUILT_PRODUCTS_DIR}/RNVectorIcons.framework" ]; then
-            cp -f "${BUILT_PRODUCTS_DIR}/RNVectorIcons.framework/"*.ttf "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/" 2>/dev/null || true
+          FONTS_DIR="${SRCROOT}/../node_modules/react-native-vector-icons/Fonts"
+          DEST_DIR="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
+          if [ -d "$FONTS_DIR" ]; then
+            mkdir -p "$DEST_DIR"
+            cp -f "$FONTS_DIR/Ionicons.ttf" "$DEST_DIR/"
+            cp -f "$FONTS_DIR/MaterialCommunityIcons.ttf" "$DEST_DIR/"
+            cp -f "$FONTS_DIR/Feather.ttf" "$DEST_DIR/"
           fi
         SH
+        phase.always_out_of_date = '1'
         agg.user_project.save
       end
     end
