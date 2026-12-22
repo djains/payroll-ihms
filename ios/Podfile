@@ -43,5 +43,20 @@ target 'IH' do
         end
       end
     end
+    # Copy react-native-vector-icons .ttf fonts into main IH.app bundle (needed with dynamic frameworks)
+    installer.aggregate_targets.each do |agg|
+      agg.user_project.targets.each do |user_target|
+        next unless user_target.name == 'IH'
+        phase_name = '[RNVectorIcons] Copy Fonts to App Bundle'
+        next if user_target.shell_script_build_phases.any? { |p| p.name == phase_name }
+        phase = user_target.new_shell_script_build_phase(phase_name)
+        phase.shell_script = <<~SH
+          if [ -d "${BUILT_PRODUCTS_DIR}/RNVectorIcons.framework" ]; then
+            cp -f "${BUILT_PRODUCTS_DIR}/RNVectorIcons.framework/"*.ttf "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/" 2>/dev/null || true
+          fi
+        SH
+        agg.user_project.save
+      end
+    end
   end
 end

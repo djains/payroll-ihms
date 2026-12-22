@@ -202,10 +202,14 @@ class ApiClient {
       });
 
       const rawCookie = response.headers.get('set-cookie');
-      if (rawCookie) {
-        const match = rawCookie.match(/sessionid=([^;]+)/);
-        if (match) {
-          this.sessionCookie = `sessionid=${match[1]}`;
+      if (rawCookie && response.ok) {
+        const sessionMatch = rawCookie.match(/sessionid=([^;,\s]+)/);
+        if (sessionMatch) {
+          this.sessionCookie = `sessionid=${sessionMatch[1]}`;
+        }
+        const csrfMatch = rawCookie.match(/csrftoken=([^;,\s]+)/);
+        if (csrfMatch) {
+          this.csrfToken = csrfMatch[1];
         }
       }
 
