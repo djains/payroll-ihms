@@ -50,7 +50,7 @@ export const LeaveApplyScreen: React.FC = () => {
     const d = new Date();
     return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
   });
-  const [reportingOfficer, setReportingOfficer] = useState<string>('');
+  const [reportingOfficer, setReportingOfficer] = useState<string>('Company Admin');
   const [reason, setReason] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -113,9 +113,8 @@ export const LeaveApplyScreen: React.FC = () => {
         } else {
           setLeaveBalances({});
         }
-        if ((res.data as any).manager) {
-          setReportingOfficer((res.data as any).manager);
-        }
+        const mgr = String((res.data as any).manager || '').trim();
+        setReportingOfficer(mgr || 'Company Admin');
       }
     } catch (err) {
       console.warn('Could not load leave balances from backend:', err);
