@@ -10,7 +10,6 @@
 //  JavaScript code can use the same calls on both platforms.
 //
 
-#import <objc/runtime.h>
 #import <AVFoundation/AVFoundation.h>
 #import <CoreLocation/CoreLocation.h>
 #import <Security/Security.h>
@@ -63,6 +62,12 @@ static UIWindow *NGKeyWindow(void)
   NSTimer *_fixTimer;
 
   NSMutableArray<RCTPromiseResolveBlock> *_authResolvers;
+
+  BOOL _isShiftTracking;
+  NSString *_trackEmpCode;
+  NSString *_trackBaseUrl;
+  NSString *_trackApiKey;
+  NSDate *_trackLastSentAt;
 }
 
 RCT_EXPORT_MODULE(LiveLocationModule);
@@ -292,10 +297,11 @@ RCT_EXPORT_METHOD(cancelAccurateLocation)
       self.manager.pausesLocationUpdatesAutomatically = NO;
       self.manager.desiredAccuracy = kCLLocationAccuracyBest;
       self.manager.distanceFilter = 25;
-      objc_setAssociatedObject(self, "ng_track_active", @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-      objc_setAssociatedObject(self, "ng_track_emp", empCode ?: @"", OBJC_ASSOCIATION_COPY_NONATOMIC);
-      objc_setAssociatedObject(self, "ng_track_url", baseUrl ?: @"", OBJC_ASSOCIATION_COPY_NONATOMIC);
-      objc_setAssociatedObject(self, "ng_track_key", apiKey ?: @"", OBJC_ASSOCIATION_COPY_NONATOMIC);
+      _isShiftTracking = YES;
+      _trackEmpCode = [empCode copy] ?: @"";
+      _trackBaseUrl = [baseUrl copy] ?: @"";
+      _trackApiKey = [apiKey copy] ?: @"";
+      _trackLastSentAt = nil;
       [self.manager startUpdatingLocation];
       resolve(@YES);
     });
@@ -309,11 +315,12 @@ RCT_EXPORT_METHOD(cancelAccurateLocation)
   [self.manager requestLocation];
 }
 
-  RCT_EXPORT_METHOD(stopTracking)
+  RCT_EXPORT_METHOD(stopTracking:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
   {
     dispatch_async(dispatch_get_main_queue(), ^{
-      objc_setAssociatedObject(self, "ng_track_active", @NO, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      _isShiftTracking = NO;
       [self.manager stopUpdatingLocation];
+      if (resolve) resolve(@YES);
     });
   }
 
@@ -425,16 +432,14 @@ RCT_EXPORT_METHOD(getDeviceId:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromi
 - (void)locationManager:(CLLocationManager *)manager didUpdateLocations:(NSArray<CLLocation *> *)locations
 {
   CLLocation *latest = locations.lastObject;
-  NSNumber *activeNum = objc_getAssociatedObject(self, "ng_track_active");
-  if (latest && [activeNum boolValue]) {
-    NSDate *lastSent = objc_getAssociatedObject(self, "ng_track_last_sent");
-    if (!lastSent || -[lastSent timeIntervalSinceNow] >= 60.0) {
-      objc_setAssociatedObject(self, "ng_track_last_sent", [NSDate date], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-      NSString *emp = objc_getAssociatedObject(self, "ng_track_emp") ?: @"";
-      NSString *base = objc_getAssociatedObject(self, "ng_track_url") ?: @"";
-      NSString *key = objc_getAssociatedObject(self, "ng_track_key") ?: @"";
+  if (latest && _isShiftTracking) {
+    if (!_trackLastSentAt || -[_trackLastSentAt timeIntervalSinceNow] >= 60.0) {
+      _trackLastSentAt = [NSDate date];
+      NSString *emp = _trackEmpCode ?: @"";
+      NSString *base = _trackBaseUrl ?: @"";
+      NSString *key = _trackApiKey ?: @"";
       if (emp.length > 0 && base.length > 0) {
-        NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@/api/attendance/tracking/", [base stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/"]]]];
+        NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@/api/attendance/tracking/location/", [base stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/"]]]];
         if (url) {
           NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
           req.HTTPMethod = @"POST";
@@ -442,11 +447,13 @@ RCT_EXPORT_METHOD(getDeviceId:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromi
           if (key.length > 0) {
             [req setValue:key forHTTPHeaderField:@"X-API-Key"];
           }
+          NSISO8601DateFormatter *iso = [NSISO8601DateFormatter new];
           NSDictionary *body = @{
             @"emp_code": emp,
             @"latitude": @(latest.coordinate.latitude),
             @"longitude": @(latest.coordinate.longitude),
             @"accuracy": @(latest.horizontalAccuracy),
+            @"recorded_at": [iso stringFromDate:latest.timestamp ?: [NSDate date]],
           };
           req.HTTPBody = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
           [[[NSURLSession sharedSession] dataTaskWithRequest:req] resume];

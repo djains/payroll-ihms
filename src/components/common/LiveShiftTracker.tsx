@@ -234,10 +234,11 @@ export const LiveShiftTracker: React.FC = () => {
   // 3. Android Native Foreground Service & Background Location Permission
   // Use native background tracking service on both Android & iOS (CoreLocation NSURLSession upload)
   const useNativeAndroidTracker = Boolean(LiveLocationModule?.startTracking);
-  // iOS: foreground tracking with native CoreLocation (ios/IH/NGNativeModules.m) instead of a hidden
-  // WebView, so iOS never shows a web "use your location" prompt. Tracking runs while the app is open.
+  // iOS: only use JS foreground polling when native startTracking is unavailable
   const useNativeIosTracker =
-    Platform.OS === 'ios' && typeof LiveLocationModule?.getAccurateLocation === 'function';
+    Platform.OS === 'ios' &&
+    !useNativeAndroidTracker &&
+    typeof LiveLocationModule?.getAccurateLocation === 'function';
   const handleMessageRef = useRef<((event: any) => Promise<void>) | null>(null);
   const lastGpsOffAlertRef = useRef<number>(0);
 
@@ -276,31 +277,40 @@ export const LiveShiftTracker: React.FC = () => {
     }
 
     if (!isTrackableWorker || !isShiftActive) {
-      LiveLocationModule.stopTracking?.().catch(() => {});
+      Promise.resolve(LiveLocationModule?.stopTracking?.()).catch(() => {});
       return;
     }
 
     let cancelled = false;
     const ensurePermissionsAndStart = async () => {
       try {
-        let fineGranted = await PermissionsAndroid.check(
-          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
-        );
-        if (!fineGranted) {
-          const res = await PermissionsAndroid.request(
+        if (Platform.OS === 'android') {
+          let fineGranted = await PermissionsAndroid.check(
             PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
           );
-          fineGranted = res === PermissionsAndroid.RESULTS.GRANTED;
-        }
-        if (!fineGranted || cancelled) return;
+          if (!fineGranted) {
+            const res = await PermissionsAndroid.request(
+              PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
+            );
+            fineGranted = res === PermissionsAndroid.RESULTS.GRANTED;
+          }
+          if (!fineGranted || cancelled) return;
 
-        // Android 10+ (API 29+) requires ACCESS_BACKGROUND_LOCATION for tracking after app close.
-        // Show unified permission disclosure modal if permission is not yet granted.
-        if (typeof Platform.Version === 'number' && Platform.Version >= 29) {
-          const bgPerm = 'android.permission.ACCESS_BACKGROUND_LOCATION' as any;
-          const bgGranted = await PermissionsAndroid.check(bgPerm);
-          if (!bgGranted) {
-            usePermissionStore.getState().showModal();
+          // Android 10+ (API 29+) requires ACCESS_BACKGROUND_LOCATION for tracking after app close.
+          // Show unified permission disclosure modal if permission is not yet granted.
+          if (typeof Platform.Version === 'number' && Platform.Version >= 29) {
+            const bgPerm = 'android.permission.ACCESS_BACKGROUND_LOCATION' as any;
+            const bgGranted = await PermissionsAndroid.check(bgPerm);
+            if (!bgGranted) {
+              usePermissionStore.getState().showModal();
+            }
+          }
+        } else {
+          // iOS: verify/request native CoreLocation permission (WhenInUse -> Always)
+          const perm = await LiveLocationModule.getPermissionStatus?.();
+          if (perm?.location !== 'granted') {
+            const locRes = await LiveLocationModule.requestLocationPermission?.();
+            if (locRes !== 'granted' || cancelled) return;
           }
         }
 
