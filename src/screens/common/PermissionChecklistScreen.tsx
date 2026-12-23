@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { AppIcon } from '../../components/common';
 import { usePermissionStore } from '../../store/permissionStore';
+import { showToast } from '../../store/toastStore';
 import { useAuthStore } from '../../store/authStore';
 import { openAppSettings } from '../../services/permission.service';
 import { useResponsive } from '../../theme/responsive';
@@ -129,6 +130,27 @@ export const PermissionChecklistScreen: React.FC = () => {
       try {
         await requestPermissions();
         await checkPermissions();
+        const latest = usePermissionStore.getState();
+        const stillMissing =
+          (key === 'location' && !latest.status?.location) ||
+          (key === 'background' && !latest.isBackgroundGranted) ||
+          (key === 'camera' && !latest.status?.camera) ||
+          (key === 'notifications' && !latest.status?.notifications);
+        if (stillMissing) {
+          showToast({
+            type: 'warning',
+            title: isHindi ? 'अनुमति आवश्यक है' : 'Permission Required',
+            message:
+              key === 'background'
+                ? isHindi
+                  ? 'कृपया Settings → NG Global → Location में जाकर "Always" चुनें।'
+                  : 'Please go to Settings → NG Global → Location and select "Always".'
+                : isHindi
+                  ? 'कृपया Settings → NG Global में जाकर यह अनुमति चालू करें।'
+                  : 'Please open Settings → NG Global and enable this permission.',
+            duration: 4000,
+          });
+        }
       } finally {
         setBusy(false);
       }

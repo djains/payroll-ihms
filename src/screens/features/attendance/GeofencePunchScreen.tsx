@@ -37,7 +37,7 @@ const DEFAULT_GEOFENCE_RADIUS = 50; // metres
 
 // Native fast + accurate GPS (Android FusedLocation). Falls back to the WebView geolocation elsewhere.
 const LiveLoc = NativeModules.LiveLocationModule;
-const USE_NATIVE_GPS = Platform.OS === 'android' && typeof LiveLoc?.getAccurateLocation === 'function';
+const USE_NATIVE_GPS = typeof LiveLoc?.getAccurateLocation === 'function';
 const PUNCH_TARGET_ACCURACY_M = 20; // stop searching once this good
 const PUNCH_GPS_MAX_WAIT_MS = 15000; // otherwise use the best fix after this long
 const MAX_PUNCH_ACCURACY_ONSITE_M = 50; // geofence decisions need a reasonably good fix
