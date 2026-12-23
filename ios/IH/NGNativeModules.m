@@ -92,9 +92,6 @@ RCT_EXPORT_MODULE(LiveLocationModule);
     _manager.delegate = self;
     _manager.desiredAccuracy = kCLLocationAccuracyBest;
     _manager.distanceFilter = kCLDistanceFilterNone;
-    _manager.allowsBackgroundLocationUpdates = YES;
-    _manager.pausesLocationUpdatesAutomatically = NO;
-    _manager.showsBackgroundLocationIndicator = YES;
   }
   return _manager;
 }
@@ -287,9 +284,12 @@ RCT_EXPORT_METHOD(cancelAccurateLocation)
                   rejecter:(RCTPromiseRejectBlock)reject)
   {
     dispatch_async(dispatch_get_main_queue(), ^{
-      self.manager.allowsBackgroundLocationUpdates = YES;
+      NSArray *bgModes = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"UIBackgroundModes"];
+      if ([bgModes isKindOfClass:[NSArray class]] && [bgModes containsObject:@"location"]) {
+        self.manager.allowsBackgroundLocationUpdates = YES;
+        self.manager.showsBackgroundLocationIndicator = YES;
+      }
       self.manager.pausesLocationUpdatesAutomatically = NO;
-      self.manager.showsBackgroundLocationIndicator = YES;
       self.manager.desiredAccuracy = kCLLocationAccuracyBest;
       self.manager.distanceFilter = 25;
       objc_setAssociatedObject(self, "ng_track_active", @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
