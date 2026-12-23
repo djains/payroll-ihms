@@ -107,7 +107,8 @@ export const PermissionChecklistScreen: React.FC = () => {
       : []),
   ];
 
-  const items: PermItem[] = isIOS ? allItems.filter((i) => i.key === 'deviceLock') : allItems;
+  // Device Lock temporarily bypassed; show all permission cards on both Android & iOS
+  const items: PermItem[] = allItems.filter((i) => i.key !== 'deviceLock');
 
   const grantedCount = items.filter((i) => i.granted).length;
 
@@ -123,7 +124,16 @@ export const PermissionChecklistScreen: React.FC = () => {
       }
       return;
     }
-    if (Platform.OS !== 'android') return;
+    if (Platform.OS !== 'android') {
+      setBusy(true);
+      try {
+        await requestPermissions();
+        await checkPermissions();
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     setBusy(true);
     try {
       if (key === 'location') {
@@ -215,13 +225,7 @@ export const PermissionChecklistScreen: React.FC = () => {
         {/* Header */}
         <View style={styles.header}>
           <Text style={[styles.title, { fontSize: isCompact ? ms(18) : ms(20) }]}>
-            {isIOS
-              ? isHindi
-                ? 'डिवाइस सेटअप'
-                : 'Device Setup'
-              : isHindi
-              ? 'अनुमतियां आवश्यक हैं'
-              : 'Permissions Required'}
+            {isHindi ? 'अनुमतियां आवश्यक हैं' : 'Permissions Required'}
           </Text>
           <Text
             style={[
@@ -372,7 +376,7 @@ export const PermissionChecklistScreen: React.FC = () => {
 
         {/* Footer Actions */}
         <View style={[styles.footer, { gap: isCompact ? ms(7) : ms(9) }]}>
-          {!isIOS && (
+          {true && (
           <>
           <TouchableOpacity
             style={[
