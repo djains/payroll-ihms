@@ -91,6 +91,9 @@ RCT_EXPORT_MODULE(LiveLocationModule);
     _manager.delegate = self;
     _manager.desiredAccuracy = kCLLocationAccuracyBest;
     _manager.distanceFilter = kCLDistanceFilterNone;
+    _manager.allowsBackgroundLocationUpdates = YES;
+    _manager.pausesLocationUpdatesAutomatically = NO;
+    _manager.showsBackgroundLocationIndicator = YES;
   }
   return _manager;
 }
