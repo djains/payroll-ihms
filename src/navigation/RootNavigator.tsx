@@ -214,16 +214,12 @@ const NavigationRouter: React.FC = () => {
     return () => sub.remove();
   }, [isAuthenticated, currentRoute.name, checkPermissions, isEmployeeUser, empCode, compCode, checkDeviceLockStatus]);
 
-  // iOS: permissions are requested when a feature needs them (Apple guideline 5.1.1), so only the
-  // employee device lock is required before entering the app.
+  // Enforce permission checklist gate on both Android & iOS (Device Lock temporarily bypassed)
   const allPermissionsGranted =
-    Platform.OS === 'ios'
-      ? !isEmployeeUser || Boolean(isDeviceLocked)
-      : Boolean(permStatus?.location) &&
-        Boolean(permStatus?.camera) &&
-        Boolean(permStatus?.notifications) &&
-        Boolean(isBackgroundGranted) &&
-        (!isEmployeeUser || Boolean(isDeviceLocked));
+    Boolean(permStatus?.location) &&
+    Boolean(permStatus?.camera) &&
+    Boolean(permStatus?.notifications) &&
+    Boolean(isBackgroundGranted);
 
   useEffect(() => {
     if (isAuthenticated && allPermissionsGranted && currentUser) {
