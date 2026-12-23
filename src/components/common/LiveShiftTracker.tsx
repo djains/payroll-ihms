@@ -232,7 +232,8 @@ export const LiveShiftTracker: React.FC = () => {
   }, [isTrackableWorker, isShiftActive, empCode, loginUnitLat, loginUnitLon, loginUnitRadius, userUnit]);
 
   // 3. Android Native Foreground Service & Background Location Permission
-  const useNativeAndroidTracker = Platform.OS === 'android' && Boolean(LiveLocationModule);
+  // Use native background tracking service on both Android & iOS (CoreLocation NSURLSession upload)
+  const useNativeAndroidTracker = Boolean(LiveLocationModule?.startTracking);
   // iOS: foreground tracking with native CoreLocation (ios/IH/NGNativeModules.m) instead of a hidden
   // WebView, so iOS never shows a web "use your location" prompt. Tracking runs while the app is open.
   const useNativeIosTracker =

@@ -10,6 +10,7 @@
 //  JavaScript code can use the same calls on both platforms.
 //
 
+#import <objc/runtime.h>
 #import <AVFoundation/AVFoundation.h>
 #import <CoreLocation/CoreLocation.h>
 #import <Security/Security.h>
@@ -273,7 +274,34 @@ RCT_EXPORT_METHOD(cancelAccurateLocation)
   [self finishAccurateFix];
 }
 
-RCT_EXPORT_METHOD(warmUpLocation)
+  RCT_EXPORT_METHOD(startTracking:(NSString *)empCode
+                  empName:(NSString *)empName
+                  compCode:(NSString *)compCode
+                  baseUrl:(NSString *)baseUrl
+                  apiKey:(NSString *)apiKey
+                  unitLabel:(NSString *)unitLabel
+                  unitLat:(double)unitLat
+                  unitLon:(double)unitLon
+                  radius:(double)radius
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+  {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      self.manager.allowsBackgroundLocationUpdates = YES;
+      self.manager.pausesLocationUpdatesAutomatically = NO;
+      self.manager.showsBackgroundLocationIndicator = YES;
+      self.manager.desiredAccuracy = kCLLocationAccuracyBest;
+      self.manager.distanceFilter = 25;
+      objc_setAssociatedObject(self, "ng_track_active", @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      objc_setAssociatedObject(self, "ng_track_emp", empCode ?: @"", OBJC_ASSOCIATION_COPY_NONATOMIC);
+      objc_setAssociatedObject(self, "ng_track_url", baseUrl ?: @"", OBJC_ASSOCIATION_COPY_NONATOMIC);
+      objc_setAssociatedObject(self, "ng_track_key", apiKey ?: @"", OBJC_ASSOCIATION_COPY_NONATOMIC);
+      [self.manager startUpdatingLocation];
+      resolve(@YES);
+    });
+  }
+
+  RCT_EXPORT_METHOD(warmUpLocation)
 {
   if (![self hasLocationPermission] || _fixResolve != nil) {
     return;
@@ -281,7 +309,15 @@ RCT_EXPORT_METHOD(warmUpLocation)
   [self.manager requestLocation];
 }
 
-RCT_EXPORT_METHOD(isGpsEnabled:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+  RCT_EXPORT_METHOD(stopTracking)
+  {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      objc_setAssociatedObject(self, "ng_track_active", @NO, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      [self.manager stopUpdatingLocation];
+    });
+  }
+
+  RCT_EXPORT_METHOD(isGpsEnabled:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 {
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     BOOL enabled = [CLLocationManager locationServicesEnabled];
@@ -388,6 +424,36 @@ RCT_EXPORT_METHOD(getDeviceId:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromi
 
 - (void)locationManager:(CLLocationManager *)manager didUpdateLocations:(NSArray<CLLocation *> *)locations
 {
+  CLLocation *latest = locations.lastObject;
+  NSNumber *activeNum = objc_getAssociatedObject(self, "ng_track_active");
+  if (latest && [activeNum boolValue]) {
+    NSDate *lastSent = objc_getAssociatedObject(self, "ng_track_last_sent");
+    if (!lastSent || -[lastSent timeIntervalSinceNow] >= 60.0) {
+      objc_setAssociatedObject(self, "ng_track_last_sent", [NSDate date], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      NSString *emp = objc_getAssociatedObject(self, "ng_track_emp") ?: @"";
+      NSString *base = objc_getAssociatedObject(self, "ng_track_url") ?: @"";
+      NSString *key = objc_getAssociatedObject(self, "ng_track_key") ?: @"";
+      if (emp.length > 0 && base.length > 0) {
+        NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@/api/attendance/tracking/", [base stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/"]]]];
+        if (url) {
+          NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
+          req.HTTPMethod = @"POST";
+          [req setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+          if (key.length > 0) {
+            [req setValue:key forHTTPHeaderField:@"X-API-Key"];
+          }
+          NSDictionary *body = @{
+            @"emp_code": emp,
+            @"latitude": @(latest.coordinate.latitude),
+            @"longitude": @(latest.coordinate.longitude),
+            @"accuracy": @(latest.horizontalAccuracy),
+          };
+          req.HTTPBody = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
+          [[[NSURLSession sharedSession] dataTaskWithRequest:req] resume];
+        }
+      }
+    }
+  }
   if (_fixResolve == nil) {
     return; // warm-up result: CoreLocation caches it for the next request
   }
