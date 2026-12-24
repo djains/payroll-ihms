@@ -755,6 +755,16 @@ export const GeofencePunchScreen: React.FC = () => {
         setDistanceMeters(dist);
         setGpsLoading(false);
         setGpsError(null);
+        if (acc && acc > 100) {
+          showToast({
+            type: 'warning',
+            title: isHindi ? 'कमज़ोर GPS सिग्नल' : 'Weak GPS Signal',
+            message: isHindi
+              ? `GPS सटीकता कम है (±${acc}m)। बेहतर सिग्नल के लिए खुली जगह पर जाएँ।`
+              : `GPS accuracy is low (±${acc}m). Move to an open area for better signal.`,
+            duration: 3500,
+          });
+        }
         console.log('[GPS Device] Real coordinates received:', lat, lon, '| Dist:', dist, 'm | Acc:', acc, 'm');
       } else if (data.type === 'GPS_ERROR') {
         const isDenied = data.code === 1;

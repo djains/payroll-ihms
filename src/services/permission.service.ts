@@ -185,6 +185,13 @@ export async function requestAppPermissions(): Promise<AppPermissionStatus> {
  */
 export async function openAppSettings(): Promise<void> {
   try {
+    if (Platform.OS === 'ios') {
+      const canOpen = await Linking.canOpenURL('app-settings:');
+      if (canOpen) {
+        await Linking.openURL('app-settings:');
+        return;
+      }
+    }
     await Linking.openSettings();
   } catch (e) {
     console.warn('[PermissionService] Could not open app settings:', e);

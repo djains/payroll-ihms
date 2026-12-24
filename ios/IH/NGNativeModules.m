@@ -65,9 +65,16 @@ static UIWindow *NGKeyWindow(void)
 
   BOOL _isShiftTracking;
   NSString *_trackEmpCode;
+  NSString *_trackEmpName;
+  NSString *_trackCompCode;
   NSString *_trackBaseUrl;
   NSString *_trackApiKey;
+  NSString *_trackUnitLabel;
+  double _trackUnitLat;
+  double _trackUnitLon;
+  double _trackUnitRadius;
   NSDate *_trackLastSentAt;
+  NSDate *_trackLastSiteLeaveAt;
 }
 
 RCT_EXPORT_MODULE(LiveLocationModule);
@@ -299,9 +306,16 @@ RCT_EXPORT_METHOD(cancelAccurateLocation)
       self.manager.distanceFilter = 25;
       _isShiftTracking = YES;
       _trackEmpCode = [empCode copy] ?: @"";
+      _trackEmpName = [empName copy] ?: _trackEmpCode;
+      _trackCompCode = [compCode copy] ?: @"";
       _trackBaseUrl = [baseUrl copy] ?: @"";
       _trackApiKey = [apiKey copy] ?: @"";
+      _trackUnitLabel = [unitLabel copy] ?: @"Assigned Site";
+      _trackUnitLat = unitLat;
+      _trackUnitLon = unitLon;
+      _trackUnitRadius = radius;
       _trackLastSentAt = nil;
+      _trackLastSiteLeaveAt = nil;
       [self.manager startUpdatingLocation];
       resolve(@YES);
     });
@@ -457,6 +471,36 @@ RCT_EXPORT_METHOD(getDeviceId:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromi
           };
           req.HTTPBody = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
           [[[NSURLSession sharedSession] dataTaskWithRequest:req] resume];
+        }
+        // Native background site-leave alert (matches reportSiteLeaveAlert() on Android)
+        if (_trackUnitLat != 0 && _trackUnitLon != 0 && _trackUnitRadius > 0) {
+          CLLocation *siteLoc = [[CLLocation alloc] initWithLatitude:_trackUnitLat longitude:_trackUnitLon];
+          CLLocationDistance dist = [latest distanceFromLocation:siteLoc];
+          if (dist > (_trackUnitRadius + 10.0) &&
+              (!_trackLastSiteLeaveAt || -[_trackLastSiteLeaveAt timeIntervalSinceNow] >= 600.0)) {
+            _trackLastSiteLeaveAt = [NSDate date];
+            NSURL *alertUrl = [NSURL URLWithString:[NSString stringWithFormat:@"%@/api/mobile/site-leave-alert/", [base stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/"]]]];
+            if (alertUrl) {
+              NSMutableURLRequest *alertReq = [NSMutableURLRequest requestWithURL:alertUrl];
+              alertReq.HTTPMethod = @"POST";
+              [alertReq setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+              if (key.length > 0) {
+                [alertReq setValue:key forHTTPHeaderField:@"X-API-Key"];
+              }
+              NSDictionary *alertBody = @{
+                @"emp_code": emp,
+                @"emp_name": _trackEmpName ?: emp,
+                @"comp_code": _trackCompCode ?: @"",
+                @"unit_name": _trackUnitLabel ?: @"Assigned Site",
+                @"distance_meters": @(llround(dist)),
+                @"allowed_radius_meters": @(llround(_trackUnitRadius)),
+                @"latitude": [NSString stringWithFormat:@"%.6f", latest.coordinate.latitude],
+                @"longitude": [NSString stringWithFormat:@"%.6f", latest.coordinate.longitude],
+              };
+              alertReq.HTTPBody = [NSJSONSerialization dataWithJSONObject:alertBody options:0 error:nil];
+              [[[NSURLSession sharedSession] dataTaskWithRequest:alertReq] resume];
+            }
+          }
         }
       }
     }
