@@ -313,8 +313,14 @@ class ApiClient {
       };
     } catch (err: any) {
       const durationMs = Date.now() - startMs;
-      const errorMsg = err?.message || 'Network connection error. Is backend running?';
-      console.log(`[API ERROR] <- ${method} ${path} | Time: ${durationMs}ms | Error:`, errorMsg);
+      const isSlowOrTimeout =
+        err?.name === 'AbortError' ||
+        /timeout|timed out/i.test(String(err?.message || '')) ||
+        durationMs >= 10000;
+      const errorMsg = isSlowOrTimeout
+        ? 'Your network seems slow. Please check or change your network and try again.'
+        : 'Unable to load data. Please check or change your network and try again.';
+      console.log(`[API ERROR] <- ${method} ${path} | Time: ${durationMs}ms | Error:`, err?.message || errorMsg);
       return {
         success: false,
         error: errorMsg,
