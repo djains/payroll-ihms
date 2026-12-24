@@ -113,6 +113,28 @@ export const PermissionChecklistScreen: React.FC = () => {
 
   const grantedCount = items.filter((i) => i.granted).length;
 
+  const showMissingPermissionsToast = () => {
+    const latest = usePermissionStore.getState();
+    const missing: string[] = [];
+    if (!latest.status?.location) missing.push(isHindi ? 'लोकेशन' : 'Location');
+    if (!latest.isBackgroundGranted)
+      missing.push(
+        isHindi ? 'बैकग्राउंड लोकेशन (Always Allow)' : 'Background Location (Always Allow)'
+      );
+    if (!latest.status?.camera) missing.push(isHindi ? 'कैमरा' : 'Camera');
+    if (!latest.status?.notifications) missing.push(isHindi ? 'नोटिफिकेशन' : 'Notifications');
+    if (missing.length > 0) {
+      showToast({
+        type: 'warning',
+        title: isHindi ? 'अनुमति अभी बाकी है' : 'Permissions Still Needed',
+        message: isHindi
+          ? `कृपया चालू करें: ${missing.join(', ')}`
+          : `Please allow: ${missing.join(', ')}.`,
+        duration: 4500,
+      });
+    }
+  };
+
   const handleAllowSingle = async (key: PermItem['key']) => {
     if (busy) return;
     if (key === 'deviceLock') {
@@ -197,6 +219,9 @@ export const PermissionChecklistScreen: React.FC = () => {
         }
       }
       await checkPermissions(true);
+      showMissingPermissionsToast();
+    } catch {
+      showMissingPermissionsToast();
     } finally {
       setBusy(false);
     }
@@ -215,6 +240,9 @@ export const PermissionChecklistScreen: React.FC = () => {
         }
       }
       await checkPermissions(true);
+      showMissingPermissionsToast();
+    } catch {
+      showMissingPermissionsToast();
     } finally {
       setBusy(false);
     }
