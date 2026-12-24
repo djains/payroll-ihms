@@ -218,8 +218,7 @@ const NavigationRouter: React.FC = () => {
     Boolean(permStatus?.location) &&
     Boolean(permStatus?.camera) &&
     Boolean(permStatus?.notifications) &&
-    Boolean(isBackgroundGranted) &&
-    (!isEmployeeUser || Boolean(isDeviceLocked));
+    Boolean(isBackgroundGranted);
 
   useEffect(() => {
     if (isAuthenticated && allPermissionsGranted && currentUser) {

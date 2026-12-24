@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { AppIcon } from '../../components/common';
 import { usePermissionStore } from '../../store/permissionStore';
+import { showToast } from '../../store/toastStore';
 import { useAuthStore } from '../../store/authStore';
 import { openAppSettings } from '../../services/permission.service';
 import { useResponsive } from '../../theme/responsive';
@@ -52,8 +53,10 @@ export const PermissionChecklistScreen: React.FC = () => {
   const { height } = useWindowDimensions();
   const isCompact = height < 700;
   const [busy, setBusy] = useState(false);
+  // iOS only reaches this screen for the employee device lock (permissions are asked when needed).
+  const isIOS = Platform.OS === 'ios';
 
-  const items: PermItem[] = [
+  const allItems: PermItem[] = [
     {
       key: 'location',
       title: isHindi ? 'लोकेशन एक्सेस' : 'Location Access',
@@ -105,7 +108,32 @@ export const PermissionChecklistScreen: React.FC = () => {
       : []),
   ];
 
+  // Device Lock temporarily bypassed; show all permission cards on both Android & iOS
+  const items: PermItem[] = allItems.filter((i) => i.key !== 'deviceLock');
+
   const grantedCount = items.filter((i) => i.granted).length;
+
+  const showMissingPermissionsToast = () => {
+    const latest = usePermissionStore.getState();
+    const missing: string[] = [];
+    if (!latest.status?.location) missing.push(isHindi ? 'लोकेशन' : 'Location');
+    if (!latest.isBackgroundGranted)
+      missing.push(
+        isHindi ? 'बैकग्राउंड लोकेशन (Always Allow)' : 'Background Location (Always Allow)'
+      );
+    if (!latest.status?.camera) missing.push(isHindi ? 'कैमरा' : 'Camera');
+    if (!latest.status?.notifications) missing.push(isHindi ? 'नोटिफिकेशन' : 'Notifications');
+    if (missing.length > 0) {
+      showToast({
+        type: 'warning',
+        title: isHindi ? 'अनुमति अभी बाकी है' : 'Permissions Still Needed',
+        message: isHindi
+          ? `कृपया चालू करें: ${missing.join(', ')}`
+          : `Please allow: ${missing.join(', ')}.`,
+        duration: 4500,
+      });
+    }
+  };
 
   const handleAllowSingle = async (key: PermItem['key']) => {
     if (busy) return;
@@ -119,7 +147,37 @@ export const PermissionChecklistScreen: React.FC = () => {
       }
       return;
     }
-    if (Platform.OS !== 'android') return;
+    if (Platform.OS !== 'android') {
+      setBusy(true);
+      try {
+        await requestPermissions();
+        await checkPermissions();
+        const latest = usePermissionStore.getState();
+        const stillMissing =
+          (key === 'location' && !latest.status?.location) ||
+          (key === 'background' && !latest.isBackgroundGranted) ||
+          (key === 'camera' && !latest.status?.camera) ||
+          (key === 'notifications' && !latest.status?.notifications);
+        if (stillMissing) {
+          showToast({
+            type: 'warning',
+            title: isHindi ? 'अनुमति आवश्यक है' : 'Permission Required',
+            message:
+              key === 'background'
+                ? isHindi
+                  ? 'कृपया Settings → NG Global → Location में जाकर "Always" चुनें।'
+                  : 'Please go to Settings → NG Global → Location and select "Always".'
+                : isHindi
+                  ? 'कृपया Settings → NG Global में जाकर यह अनुमति चालू करें।'
+                  : 'Please open Settings → NG Global and enable this permission.',
+            duration: 4000,
+          });
+        }
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     setBusy(true);
     try {
       if (key === 'location') {
@@ -161,6 +219,9 @@ export const PermissionChecklistScreen: React.FC = () => {
         }
       }
       await checkPermissions(true);
+      showMissingPermissionsToast();
+    } catch {
+      showMissingPermissionsToast();
     } finally {
       setBusy(false);
     }
@@ -179,6 +240,9 @@ export const PermissionChecklistScreen: React.FC = () => {
         }
       }
       await checkPermissions(true);
+      showMissingPermissionsToast();
+    } catch {
+      showMissingPermissionsToast();
     } finally {
       setBusy(false);
     }
@@ -225,7 +289,11 @@ export const PermissionChecklistScreen: React.FC = () => {
             ]}
             numberOfLines={2}
           >
-            {isHindi
+            {isIOS
+              ? isHindi
+                ? 'जारी रखने के लिए इस फ़ोन को अपने कर्मचारी खाते से जोड़ें।'
+                : 'Link this phone to your employee account to continue.'
+              : isHindi
               ? 'ऐप एक्सेस अनलॉक करने के लिए नीचे दी गई सभी अनुमतियां दें।'
               : 'Allow all permissions below to unlock app access.'}
           </Text>
@@ -240,7 +308,11 @@ export const PermissionChecklistScreen: React.FC = () => {
             ]}
           >
             <Text style={[styles.progressText, { fontSize: ms(11.5) }]}>
-              {isHindi
+              {isIOS
+                ? isHindi
+                  ? `${items.length} में से ${grantedCount} पूर्ण`
+                  : `${grantedCount} of ${items.length} Completed`
+                : isHindi
                 ? `${items.length} में से ${grantedCount} अनुमतियां मिलीं`
                 : `${grantedCount} of ${items.length} Permissions Granted`}
             </Text>
@@ -354,6 +426,8 @@ export const PermissionChecklistScreen: React.FC = () => {
 
         {/* Footer Actions */}
         <View style={[styles.footer, { gap: isCompact ? ms(7) : ms(9) }]}>
+          {true && (
+          <>
           <TouchableOpacity
             style={[
               styles.primaryBtn,
@@ -385,6 +459,8 @@ export const PermissionChecklistScreen: React.FC = () => {
               {isHindi ? 'ऐप सेटिंग्स खोलें' : 'Open App Settings'}
             </Text>
           </TouchableOpacity>
+          </>
+          )}
 
           <TouchableOpacity
             style={[styles.logoutBtn, { paddingVertical: ms(4) }]}
