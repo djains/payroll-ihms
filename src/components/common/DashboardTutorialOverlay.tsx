@@ -4,13 +4,15 @@ import {
   Text,
   Modal,
   TouchableOpacity,
+  ScrollView,
   StyleSheet,
   useWindowDimensions,
   Platform,
+  LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import { ms } from '../../theme/responsive';
+import { useResponsive } from '../../theme/responsive';
 
 export interface DashboardTutorialStep {
   id: string;
@@ -51,8 +53,10 @@ export const DashboardTutorialOverlay: React.FC<DashboardTutorialOverlayProps> =
 }) => {
   const [stepIndex, setStepIndex] = useState(0);
   const [rect, setRect] = useState<SpotlightRect | null>(null);
+  const [cardHeight, setCardHeight] = useState(210);
   const { width: winWidth, height: winHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { isSmallDevice, isTablet, isLandscape, ms: dynamicMs } = useResponsive();
 
   const currentStep = steps[stepIndex];
 
@@ -81,7 +85,7 @@ export const DashboardTutorialOverlay: React.FC<DashboardTutorialOverlayProps> =
       setRect(null);
       return;
     }
-    const timer = setTimeout(measureTarget, 120);
+    const timer = setTimeout(measureTarget, 140);
     return () => clearTimeout(timer);
   }, [visible, stepIndex, measureTarget, winWidth, winHeight]);
 
@@ -90,8 +94,8 @@ export const DashboardTutorialOverlay: React.FC<DashboardTutorialOverlayProps> =
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === steps.length - 1;
   const accent = currentStep.accentColor || '#C62828';
-  const pad = currentStep.padding ?? ms(6);
-  const spotRadius = currentStep.borderRadius ?? ms(14);
+  const pad = currentStep.padding ?? dynamicMs(6);
+  const spotRadius = currentStep.borderRadius ?? dynamicMs(14);
 
   const spotX = rect ? Math.max(0, rect.x - pad) : 0;
   const spotY = rect ? Math.max(0, rect.y - pad) : 0;
@@ -99,23 +103,42 @@ export const DashboardTutorialOverlay: React.FC<DashboardTutorialOverlayProps> =
   const spotH = rect ? Math.min(winHeight - spotY, rect.height + pad * 2) : 0;
 
   const hasSpot = Boolean(rect && spotW > 0 && spotH > 0);
-  const spotCenterY = hasSpot ? spotY + spotH / 2 : winHeight / 2;
-  const showCardBelow = hasSpot ? spotCenterY < winHeight * 0.52 : false;
+  const topSafe = Math.max(insets.top, Platform.OS === 'android' ? 24 : 16) + dynamicMs(8);
+  const bottomSafe = Math.max(insets.bottom, Platform.OS === 'android' ? 20 : 16) + dynamicMs(8);
+  const gap = isLandscape ? dynamicMs(8) : dynamicMs(12);
 
-  const topSafe = Math.max(insets.top, Platform.OS === 'android' ? 24 : 16) + ms(10);
-  const bottomSafe = Math.max(insets.bottom, Platform.OS === 'android' ? 20 : 16) + ms(10);
+  const spaceBelow = hasSpot ? winHeight - (spotY + spotH + gap) - bottomSafe : 0;
+  const spaceAbove = hasSpot ? spotY - gap - topSafe : 0;
+  const showCardBelow = hasSpot ? spaceBelow >= spaceAbove : false;
 
+  const availableHeight = Math.max(180, winHeight - topSafe - bottomSafe);
+  const sideSpace = showCardBelow ? spaceBelow : spaceAbove;
+  const cardMaxHeight = hasSpot
+    ? Math.min(availableHeight, Math.max(180, sideSpace))
+    : availableHeight;
+
+  const measuredH = Math.min(cardMaxHeight, Math.max(150, cardHeight));
   const cardTop = hasSpot
     ? showCardBelow
-      ? Math.min(spotY + spotH + ms(14), winHeight - bottomSafe - ms(220))
+      ? Math.max(topSafe, Math.min(spotY + spotH + gap, winHeight - bottomSafe - measuredH))
       : undefined
     : undefined;
 
   const cardBottom = hasSpot
     ? !showCardBelow
-      ? Math.min(winHeight - spotY + ms(14), winHeight - topSafe - ms(220))
+      ? Math.max(bottomSafe, Math.min(winHeight - spotY + gap, winHeight - topSafe - measuredH))
       : undefined
     : undefined;
+
+  const sideMargin = isSmallDevice ? 12 : dynamicMs(16);
+  const cardMaxWidth = isTablet ? (isLandscape ? 480 : 460) : isLandscape ? 440 : undefined;
+
+  const handleCardLayout = (e: LayoutChangeEvent) => {
+    const h = e.nativeEvent.layout.height;
+    if (h > 0 && Math.abs(h - cardHeight) > 2) {
+      setCardHeight(h);
+    }
+  };
 
   return (
     <Modal
@@ -123,33 +146,30 @@ export const DashboardTutorialOverlay: React.FC<DashboardTutorialOverlayProps> =
       transparent
       animationType="fade"
       statusBarTranslucent
+      supportedOrientations={['portrait', 'landscape']}
       onRequestClose={onFinish}
     >
       <View style={styles.root} pointerEvents="box-none">
         {hasSpot ? (
           <>
-            {/* Top dark backdrop */}
             <View
               style={[
                 styles.backdrop,
                 { top: 0, left: 0, right: 0, height: spotY },
               ]}
             />
-            {/* Bottom dark backdrop */}
             <View
               style={[
                 styles.backdrop,
                 { top: spotY + spotH, left: 0, right: 0, bottom: 0 },
               ]}
             />
-            {/* Left dark backdrop */}
             <View
               style={[
                 styles.backdrop,
                 { top: spotY, left: 0, width: spotX, height: spotH },
               ]}
             />
-            {/* Right dark backdrop */}
             <View
               style={[
                 styles.backdrop,
@@ -161,7 +181,6 @@ export const DashboardTutorialOverlay: React.FC<DashboardTutorialOverlayProps> =
                 },
               ]}
             />
-            {/* Highlight ring around target */}
             <View
               pointerEvents="none"
               style={[
@@ -181,30 +200,57 @@ export const DashboardTutorialOverlay: React.FC<DashboardTutorialOverlayProps> =
           <View style={[styles.backdrop, StyleSheet.absoluteFill]} />
         )}
 
-        {/* Tooltip Card */}
+        {/* Responsive Tooltip Card */}
         <View
+          onLayout={handleCardLayout}
           style={[
             styles.cardWrap,
+            {
+              left: sideMargin,
+              right: sideMargin,
+              alignItems: 'center',
+            },
             hasSpot
               ? showCardBelow
                 ? { top: cardTop }
                 : { bottom: cardBottom }
-              : { top: winHeight * 0.3 },
+              : { top: Math.max(topSafe, (winHeight - measuredH) / 2) },
           ]}
         >
-          <View style={styles.card}>
+          <View
+            style={[
+              styles.card,
+              {
+                width: '100%',
+                maxWidth: cardMaxWidth,
+                maxHeight: cardMaxHeight,
+                borderRadius: dynamicMs(18),
+                padding: isSmallDevice ? 13 : dynamicMs(16),
+              },
+            ]}
+          >
             {/* Header Row */}
-            <View style={styles.cardHeader}>
-              <View style={[styles.iconBadge, { backgroundColor: `${accent}18` }]}>
-                <Ionicons name={currentStep.icon} size={ms(20)} color={accent} />
+            <View style={[styles.cardHeader, { gap: dynamicMs(10), marginBottom: dynamicMs(10) }]}>
+              <View
+                style={[
+                  styles.iconBadge,
+                  {
+                    width: dynamicMs(38),
+                    height: dynamicMs(38),
+                    borderRadius: dynamicMs(12),
+                    backgroundColor: `${accent}18`,
+                  },
+                ]}
+              >
+                <Ionicons name={currentStep.icon} size={dynamicMs(20)} color={accent} />
               </View>
               <View style={styles.titleCol}>
-                <Text style={styles.stepCounter}>
+                <Text style={[styles.stepCounter, { fontSize: dynamicMs(10) }]}>
                   {isHindi
                     ? `चरण ${stepIndex + 1} / ${steps.length}`
                     : `STEP ${stepIndex + 1} OF ${steps.length}`}
                 </Text>
-                <Text style={styles.cardTitle}>
+                <Text style={[styles.cardTitle, { fontSize: isSmallDevice ? 14.5 : dynamicMs(15.5) }]}>
                   {isHindi ? currentStep.titleHi : currentStep.titleEn}
                 </Text>
               </View>
@@ -213,26 +259,40 @@ export const DashboardTutorialOverlay: React.FC<DashboardTutorialOverlayProps> =
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 style={styles.skipBtn}
               >
-                <Text style={styles.skipText}>
+                <Text style={[styles.skipText, { fontSize: dynamicMs(12) }]}>
                   {isHindi ? 'छोड़ें' : 'Skip'}
                 </Text>
               </TouchableOpacity>
             </View>
 
-            {/* Description */}
-            <Text style={styles.cardDesc}>
-              {isHindi ? currentStep.descHi : currentStep.descEn}
-            </Text>
+            {/* Description (scrollable on very compact/landscape screens) */}
+            <ScrollView
+              style={{ flexShrink: 1, marginBottom: dynamicMs(12) }}
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+            >
+              <Text
+                style={[
+                  styles.cardDesc,
+                  {
+                    fontSize: isSmallDevice ? 12.5 : dynamicMs(13.5),
+                    lineHeight: isSmallDevice ? 18.5 : dynamicMs(20),
+                  },
+                ]}
+              >
+                {isHindi ? currentStep.descHi : currentStep.descEn}
+              </Text>
+            </ScrollView>
 
             {/* Progress Dots */}
-            <View style={styles.dotsRow}>
+            <View style={[styles.dotsRow, { gap: dynamicMs(5), marginBottom: dynamicMs(14) }]}>
               {steps.map((s, idx) => (
                 <View
                   key={s.id}
                   style={[
                     styles.dot,
                     idx === stepIndex
-                      ? [styles.dotActive, { backgroundColor: accent }]
+                      ? { width: dynamicMs(18), backgroundColor: accent }
                       : styles.dotInactive,
                   ]}
                 />
@@ -244,11 +304,18 @@ export const DashboardTutorialOverlay: React.FC<DashboardTutorialOverlayProps> =
               {!isFirst ? (
                 <TouchableOpacity
                   onPress={() => setStepIndex((i) => Math.max(0, i - 1))}
-                  style={styles.backBtn}
+                  style={[
+                    styles.backBtn,
+                    {
+                      paddingHorizontal: dynamicMs(12),
+                      paddingVertical: dynamicMs(9),
+                      borderRadius: dynamicMs(10),
+                    },
+                  ]}
                   activeOpacity={0.75}
                 >
-                  <Ionicons name="arrow-back" size={ms(16)} color="#475569" />
-                  <Text style={styles.backBtnText}>
+                  <Ionicons name="arrow-back" size={dynamicMs(16)} color="#475569" />
+                  <Text style={[styles.backBtnText, { fontSize: dynamicMs(13) }]}>
                     {isHindi ? 'पीछे' : 'Back'}
                   </Text>
                 </TouchableOpacity>
@@ -264,10 +331,18 @@ export const DashboardTutorialOverlay: React.FC<DashboardTutorialOverlayProps> =
                     setStepIndex((i) => Math.min(steps.length - 1, i + 1));
                   }
                 }}
-                style={[styles.nextBtn, { backgroundColor: accent }]}
+                style={[
+                  styles.nextBtn,
+                  {
+                    backgroundColor: accent,
+                    paddingHorizontal: dynamicMs(16),
+                    paddingVertical: dynamicMs(10),
+                    borderRadius: dynamicMs(10),
+                  },
+                ]}
                 activeOpacity={0.85}
               >
-                <Text style={styles.nextBtnText}>
+                <Text style={[styles.nextBtnText, { fontSize: dynamicMs(13.5) }]}>
                   {isLast
                     ? isHindi
                       ? 'समझ गया, शुरू करें'
@@ -278,7 +353,7 @@ export const DashboardTutorialOverlay: React.FC<DashboardTutorialOverlayProps> =
                 </Text>
                 <Ionicons
                   name={isLast ? 'checkmark-circle' : 'arrow-forward'}
-                  size={ms(16)}
+                  size={dynamicMs(16)}
                   color="#FFFFFF"
                 />
               </TouchableOpacity>
@@ -310,14 +385,10 @@ const styles = StyleSheet.create({
   },
   cardWrap: {
     position: 'absolute',
-    left: ms(16),
-    right: ms(16),
     zIndex: 20,
   },
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: ms(18),
-    padding: ms(16),
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.25,
@@ -329,13 +400,8 @@ const styles = StyleSheet.create({
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: ms(10),
-    marginBottom: ms(10),
   },
   iconBadge: {
-    width: ms(40),
-    height: ms(40),
-    borderRadius: ms(12),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -343,49 +409,38 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   stepCounter: {
-    fontSize: ms(10),
     fontWeight: '800',
     color: '#94A3B8',
     letterSpacing: 0.6,
-    marginBottom: ms(2),
+    marginBottom: 2,
   },
   cardTitle: {
-    fontSize: ms(15.5),
     fontWeight: '800',
     color: '#0F172A',
   },
   skipBtn: {
-    paddingHorizontal: ms(10),
-    paddingVertical: ms(5),
-    borderRadius: ms(8),
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
     backgroundColor: '#F1F5F9',
   },
   skipText: {
-    fontSize: ms(12),
     fontWeight: '700',
     color: '#64748B',
   },
   cardDesc: {
-    fontSize: ms(13.5),
-    lineHeight: ms(20),
     color: '#334155',
-    marginBottom: ms(12),
   },
   dotsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: ms(5),
-    marginBottom: ms(14),
   },
   dot: {
-    height: ms(6),
-    borderRadius: ms(3),
-  },
-  dotActive: {
-    width: ms(18),
+    height: 6,
+    borderRadius: 3,
   },
   dotInactive: {
-    width: ms(6),
+    width: 6,
     backgroundColor: '#E2E8F0',
   },
   actionsRow: {
@@ -396,29 +451,21 @@ const styles = StyleSheet.create({
   backBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: ms(4),
-    paddingHorizontal: ms(12),
-    paddingVertical: ms(9),
-    borderRadius: ms(10),
+    gap: 4,
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },
   backBtnText: {
-    fontSize: ms(13),
     fontWeight: '700',
     color: '#475569',
   },
   nextBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: ms(6),
-    paddingHorizontal: ms(16),
-    paddingVertical: ms(10),
-    borderRadius: ms(10),
+    gap: 6,
   },
   nextBtnText: {
-    fontSize: ms(13.5),
     fontWeight: '800',
     color: '#FFFFFF',
   },
