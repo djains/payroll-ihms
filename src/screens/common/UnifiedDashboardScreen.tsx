@@ -30,6 +30,8 @@ import {
   CustomAlertModal,
   CustomAlertButton,
   LanguageToggle,
+  DashboardTutorialOverlay,
+  DashboardTutorialStep,
 } from '../../components/common';
 import { useTranslation } from '../../i18n';
 import { useAuthStore } from '../../store/authStore';
@@ -37,6 +39,7 @@ import { useTenantStore } from '../../store/tenantStore';
 import { useSuperAdminStore } from '../../store/superAdminStore';
 import { useNotificationStore } from '../../store/notificationStore';
 import { useShiftTrackingStore } from '../../store/shiftTrackingStore';
+import { useTutorialStore } from '../../store/tutorialStore';
 import { useNavigation, useNavigationState } from '../../navigation/navigationContext';
 import { ScreenName } from '../../navigation/types';
 import { staffApi, authApi, apiClient, API_ENDPOINTS, BreakPunchItem } from '../../api';
@@ -256,6 +259,22 @@ export const UnifiedDashboardScreen: React.FC = () => {
   const [logoutModalVisible, setLogoutModalVisible] = useState<boolean>(false);
   const [policyInfoModalVisible, setPolicyInfoModalVisible] = useState<boolean>(false);
   const { unreadCount, syncNotifications } = useNotificationStore();
+
+  // First-time Employee Dashboard Tutorial
+  const {
+    hydratedForEmp,
+    dashboardDone,
+    hydrateForEmployee,
+    markDashboardDone,
+    skipAllTutorials,
+  } = useTutorialStore();
+  const [showDashboardTutorial, setShowDashboardTutorial] = useState<boolean>(false);
+  const profileHeaderRef = useRef<any>(null);
+  const headerActionsRef = useRef<any>(null);
+  const punchDialRef = useRef<any>(null);
+  const timeStatsRef = useRef<any>(null);
+  const monthlyAttendanceIconRef = useRef<any>(null);
+  const bottomBarRef = useRef<any>(null);
   const [alertConfig, setAlertConfig] = useState<{
     visible: boolean;
     title: string;
@@ -2535,6 +2554,132 @@ export const UnifiedDashboardScreen: React.FC = () => {
     !isCompanyAdmin &&
     (hasMenuAccess('Attendance Sheet') || hasMenuAccess('Android Attendance Logs'));
 
+  useEffect(() => {
+    if (!isCompanyAdmin && !isSuperAdmin && empCode) {
+      hydrateForEmployee(empCode);
+    }
+  }, [isCompanyAdmin, isSuperAdmin, empCode, hydrateForEmployee]);
+
+  useEffect(() => {
+    const normalizedEmp = (empCode || '').trim().toUpperCase();
+    if (
+      isCompanyAdmin ||
+      isSuperAdmin ||
+      !normalizedEmp ||
+      hydratedForEmp !== normalizedEmp ||
+      dashboardDone
+    ) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setShowDashboardTutorial(true);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [isCompanyAdmin, isSuperAdmin, empCode, hydratedForEmp, dashboardDone]);
+
+  const dashboardTutorialSteps = useMemo<DashboardTutorialStep[]>(() => {
+    const steps: DashboardTutorialStep[] = [
+      {
+        id: 'profile_header',
+        targetRef: profileHeaderRef,
+        icon: 'person-circle-outline',
+        accentColor: '#C62828',
+        borderRadius: ms(16),
+        titleEn: 'Welcome to Your Dashboard',
+        titleHi: 'आपके डैशबोर्ड में स्वागत है',
+        descEn:
+          'Here you can see your name, role, and employee code. Tap your profile anytime to view your Digital ID Card, shift details, or switch language (English / हिंदी).',
+        descHi:
+          'यहाँ आपका नाम, पद और एम्प्लॉयी कोड दिखता है। अपना डिजिटल आईडी कार्ड, शिफ्ट विवरण देखने या भाषा (English / हिंदी) बदलने के लिए यहाँ टैप करें।',
+      },
+      {
+        id: 'header_actions',
+        targetRef: headerActionsRef,
+        icon: 'information-circle-outline',
+        accentColor: '#2563EB',
+        borderRadius: ms(18),
+        titleEn: 'Policy Rules & Notifications',
+        titleHi: 'उपस्थिति नियम और सूचनाएं',
+        descEn:
+          'Tap the (i) icon to check Attendance Rules (Present, Half Day, Absent, Onsite/Offsite/WFH & GPS tips). Tap the Bell icon for shift alerts and leave updates.',
+        descHi:
+          'उपस्थिति नियम (P / HD / A, Onsite/Offsite/WFH और GPS मदद) देखने के लिए (i) आइकन दबाएं। शिफ्ट अलर्ट और छुट्टी अपडेट के लिए घंटी (Bell) आइकन देखें।',
+      },
+    ];
+
+    if (canAccessPunch) {
+      steps.push(
+        {
+          id: 'punch_dial',
+          targetRef: punchDialRef,
+          icon: 'finger-print-outline',
+          accentColor: '#C62828',
+          borderRadius: ms(28),
+          titleEn: 'Tap Here for Punch In / Punch Out',
+          titleHi: 'पंच इन / पंच आउट के लिए यहाँ टैप करें',
+          descEn:
+            'Tap the center PUNCH IN circle to mark your daily attendance with live GPS and selfie. Once punched in, swipe left/right on this dial to Start or End your Break!',
+          descHi:
+            'रोज़ाना उपस्थिति दर्ज करने (लाइव GPS और सेल्फी के साथ) के लिए बीच वाले PUNCH IN बटन पर टैप करें। पंच-इन के बाद, ब्रेक शुरू/समाप्त करने के लिए इस डायल को बाएँ/दाएँ स्वाइप करें!',
+        },
+        {
+          id: 'time_stats',
+          targetRef: timeStatsRef,
+          icon: 'timer-outline',
+          accentColor: '#059669',
+          borderRadius: ms(14),
+          titleEn: 'Today’s Duty Time Summary',
+          titleHi: 'आज की ड्यूटी का समय',
+          descEn:
+            'Track your live In Time, Out Time, and Total Working Hours right here so you never miss your full shift duration.',
+          descHi:
+            'यहाँ आपका आज का इन-टाइम, आउट-टाइम और कुल काम के घंटे लाइव दिखते हैं, ताकि आपकी शिफ्ट पूरी होने का सही हिसाब रहे।',
+        }
+      );
+    }
+
+    const hasMonthlyInPrimary = visibleCards
+      .slice(0, 3)
+      .some((c) => c.targetScreen === 'MonthlyCalendar');
+
+    if (hasMonthlyInPrimary) {
+      steps.push({
+        id: 'monthly_attendance',
+        targetRef: monthlyAttendanceIconRef,
+        icon: 'calendar-outline',
+        accentColor: '#D97706',
+        borderRadius: ms(16),
+        titleEn: 'Monthly Attendance Icon',
+        titleHi: 'मासिक उपस्थिति (Monthly Attendance) आइकन',
+        descEn:
+          'Tap this Attendance icon in the bottom bar to open your Monthly Calendar. It shows Present (Green), Half Day (Amber), Absent (Red), Holidays, and daily punch-in/out logs.',
+        descHi:
+          'अपना मासिक कैलेंडर देखने के लिए नीचे दिए गए इस उपस्थिति (Attendance) आइकन पर टैप करें। इसमें Present (हरा), Half Day (पीला), Absent (लाल), छुट्टियाँ और रोज़ के पंच लॉग दिखते हैं।',
+      });
+    }
+
+    if (visibleCards.length > 0) {
+      const hasExtra = visibleCards.length > 3;
+      steps.push({
+        id: 'bottom_bar',
+        targetRef: bottomBarRef,
+        icon: 'apps-outline',
+        accentColor: '#7C3AED',
+        borderRadius: ms(24),
+        titleEn: hasExtra ? 'Leave & More Features' : 'Quick Access Modules',
+        titleHi: hasExtra ? 'छुट्टी और अन्य सुविधाएं' : 'त्वरित सुविधाएं',
+        descEn: hasExtra
+          ? 'Use the bottom bar to check Leave Balance & Apply Leave, and tap "More" to access KYC Documents, Work Proof Photos, Site Audit, and Emergency Contacts.'
+          : 'Use these bottom bar icons to quickly open your Attendance Calendar and Leave requests.',
+        descHi: hasExtra
+          ? 'नीचे दिए गए बार से छुट्टी के लिए आवेदन करें और KYC दस्तावेज़, कार्य फ़ोटो, साइट ऑडिट व अन्य विकल्प खोलने के लिए "और (More)" पर टैप करें।'
+          : 'नीचे दिए गए आइकनों से आप उपस्थिति कैलेंडर और छुट्टी की जानकारी तुरंत देख सकते हैं।',
+      });
+    }
+
+    return steps;
+  }, [canAccessPunch, visibleCards]);
+
   const stickyCompanyDetailsHeader =
     !isCompanyAdmin && (assignedUnitName || companyName)
       ? (() => {
@@ -2784,8 +2929,9 @@ export const UnifiedDashboardScreen: React.FC = () => {
         <View style={{ position: 'relative', zIndex: 3 }}>
           {/* Top Row: Larger Avatar (No Badge) + Greeting + Properly Aligned Bell & Logout */}
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: ms(10) }}>
+            <View ref={profileHeaderRef} collapsable={false} style={{ flex: 1, marginRight: ms(10) }}>
             <TouchableOpacity
-              style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: ms(10), gap: ms(12) }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: ms(12) }}
               onPress={() => {
                 if (!isCompanyAdmin && !isSuperAdmin) {
                   navigate('ProfileTab');
@@ -2841,8 +2987,9 @@ export const UnifiedDashboardScreen: React.FC = () => {
                 </Text>
               </View>
             </TouchableOpacity>
+            </View>
 
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: ms(6), flexShrink: 0, zIndex: 5 }}>
+            <View ref={headerActionsRef} collapsable={false} style={{ flexDirection: 'row', alignItems: 'center', gap: ms(6), flexShrink: 0, zIndex: 5 }}>
               <TouchableOpacity
                 style={[styles.bellButton, { width: ms(34), height: ms(34), borderRadius: ms(17), backgroundColor: '#FFFFFF', borderColor: '#F2C6C6' }]}
                 onPress={() => setPolicyInfoModalVisible(true)}
@@ -3504,6 +3651,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
             </View>
 
             {/* Center Stage: Both dials stay mounted; swipe morphs one down to the side and the other up to center */}
+            <View ref={punchDialRef} collapsable={false} style={{ width: '100%', alignItems: 'center', marginBottom: ms(14) }}>
             <Animated.View
               {...(punchInfo.isDutyActive ? dialPanResponder.panHandlers : {})}
               style={{
@@ -3511,7 +3659,6 @@ export const UnifiedDashboardScreen: React.FC = () => {
                 height: ms(225),
                 alignItems: 'center',
                 justifyContent: 'center',
-                marginBottom: ms(14),
               }}
             >
               {/* PUNCH DIAL (morphs from center scale 1 -> left side scale 0.34) */}
@@ -3787,6 +3934,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
               </Animated.View>
               )}
             </Animated.View>
+            </View>
 
             {punchInfo.isDutyActive && (
               <Text
@@ -3804,7 +3952,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
               </Text>
             )}
 
-            <View style={styles.timeStatsRow}>
+            <View ref={timeStatsRef} collapsable={false} style={styles.timeStatsRow}>
               <View style={styles.statItem}>
                 <Ionicons
                   name={activeDial === 'break' ? 'cafe-outline' : 'log-in-outline'}
@@ -4567,6 +4715,8 @@ export const UnifiedDashboardScreen: React.FC = () => {
 
       return (
         <View
+          ref={bottomBarRef}
+          collapsable={false}
           style={{
             zIndex: 30,
             backgroundColor: '#FFF5F5',
@@ -4586,16 +4736,22 @@ export const UnifiedDashboardScreen: React.FC = () => {
           >
             {primaryCards.map((card) => {
               const ionIconName = ION_MAP[card.targetScreen] || 'apps-outline';
+              const isMonthlyAttendanceCard = card.targetScreen === 'MonthlyCalendar';
               return (
-                <TouchableOpacity
+                <View
                   key={card.id}
+                  ref={isMonthlyAttendanceCard ? monthlyAttendanceIconRef : undefined}
+                  collapsable={false}
+                  style={{ flex: 1 }}
+                >
+                <TouchableOpacity
                   activeOpacity={0.75}
                   onPress={() => {
                     if (isBottomDrawerOpen) toggleBottomDrawer();
                     navigate(card.targetScreen);
                   }}
                   accessibilityLabel={card.title}
-                  style={{ flex: 1, alignItems: 'center' }}
+                  style={{ alignItems: 'center' }}
                 >
                   <View
                     style={{
@@ -4615,6 +4771,7 @@ export const UnifiedDashboardScreen: React.FC = () => {
                     {tabLabel(card)}
                   </Text>
                 </TouchableOpacity>
+                </View>
               );
             })}
 
@@ -4797,6 +4954,20 @@ export const UnifiedDashboardScreen: React.FC = () => {
         </View>
       </View>
     </Modal>
+
+    <DashboardTutorialOverlay
+      visible={showDashboardTutorial && !isCompanyAdmin && !isSuperAdmin}
+      steps={dashboardTutorialSteps}
+      isHindi={isHindi}
+      onFinish={() => {
+        setShowDashboardTutorial(false);
+        markDashboardDone(empCode);
+      }}
+      onSkipAll={() => {
+        setShowDashboardTutorial(false);
+        skipAllTutorials(empCode);
+      }}
+    />
     </View>
   );
 };
