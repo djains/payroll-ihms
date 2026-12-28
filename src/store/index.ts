@@ -9,3 +9,4 @@ export * from './superAdminStore';
 export * from './tenantStore';
 export * from './offlineQueueStore';
 export * from './notificationStore';
+export * from './tutorialStore';

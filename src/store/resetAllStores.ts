@@ -3,6 +3,7 @@ import { usePermissionStore } from './permissionStore';
 import { useShiftTrackingStore } from './shiftTrackingStore';
 import { useNotificationStore } from './notificationStore';
 import { useOfflineQueueStore } from './offlineQueueStore';
+import { useTutorialStore } from './tutorialStore';
 import { clearDashboardCache } from '../screens/common/UnifiedDashboardScreen';
 import { clearProfileCache } from '../screens/common/ProfileScreen';
 import { clearSiteUnitsCache } from '../screens/features/superadmin/SiteUnitsScreen';
@@ -21,6 +22,7 @@ export function resetAllStores(): void {
   useShiftTrackingStore.getState().setShiftActive(false);
   useNotificationStore.getState().resetScope();
   useOfflineQueueStore.getState().clearQueue();
+  useTutorialStore.getState().resetInMemory();
 
   clearDashboardCache();
   clearProfileCache();
